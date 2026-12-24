@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "art": "python3 tools/export_art.py",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests tools",
     "test": "node --test tests/*.test.ts",

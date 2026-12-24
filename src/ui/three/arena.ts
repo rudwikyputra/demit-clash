@@ -56,7 +56,7 @@ function groundTexture(): CanvasTexture {
     const color = village
       ? ["#9bb356", "#c9a36a", "#4d6d2e", "#b0894f", "#789444"][i % 5]
       : ["#7a679c", "#241b3c", "#5b6b62", "#8a7480", "#332a55"][i % 5];
-    blob(x, y, 4 + rnd() * 24, 3 + rnd() * 12, color ?? "#777", 0.1 + rnd() * 0.24);
+    blob(x, y, 4 + rnd() * 20, 3 + rnd() * 10, color ?? "#777", 0.07 + rnd() * 0.16);
   }
   // helai rumput
   c.lineCap = "round";
@@ -74,17 +74,17 @@ function groundTexture(): CanvasTexture {
   c.globalAlpha = 1;
   // jalan setapak di tengah
   for (let i = 0; i < 260; i++) {
-    blob(px((rnd() - 0.5) * 12), pz((rnd() - 0.5) * 1.3), 6 + rnd() * 20, 4 + rnd() * 9, i % 2 ? "#d0ab72" : "#7d6046", 0.28);
+    blob(px((rnd() - 0.5) * 12), pz((rnd() - 0.5) * 0.9), 5 + rnd() * 14, 3 + rnd() * 6, i % 2 ? "#c29c68" : "#72573f", 0.2);
   }
   // kerikil dan retakan
   for (let i = 0; i < 420; i++) blob(rnd() * w, rnd() * h, 1.5 + rnd() * 3.5, 1 + rnd() * 2.5, ["#1f1832", "#cdb8ae", "#43342b"][i % 3] ?? "#000", 0.55);
   // alas tempat berdiri yang samar, bukan kotak
   for (let row = 0; row < 6; row++) {
     for (let col = 0; col < 5; col++) {
-      c.globalAlpha = 0.13;
-      c.fillStyle = "#ffffff";
+      c.globalAlpha = 0.12;
+      c.fillStyle = "#14092a";
       c.beginPath();
-      c.ellipse(px(cellX(col)), pz(cellZ(row)), (0.55 / GROUND_W) * w, (0.45 / GROUND_D) * h, 0, 0, PI * 2);
+      c.ellipse(px(cellX(col)), pz(cellZ(row)), (0.5 / GROUND_W) * w, (0.36 / GROUND_D) * h, 0, 0, PI * 2);
       c.fill();
     }
   }

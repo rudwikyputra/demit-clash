@@ -52,15 +52,15 @@ export class Bag {
 }
 
 /* bentuk dasar */
-export const sphere = (r: number, w = 18, h = 14): BufferGeometry => new SphereGeometry(r, w, h);
-export const dome = (r: number, part = 0.5): BufferGeometry => new SphereGeometry(r, 18, 10, 0, Math.PI * 2, 0, Math.PI * part);
-export const capsule = (r: number, len: number): BufferGeometry => new CapsuleGeometry(r, len, 4, 12);
+export const sphere = (r: number, w = 14, h = 11): BufferGeometry => new SphereGeometry(r, w, h);
+export const dome = (r: number, part = 0.5): BufferGeometry => new SphereGeometry(r, 16, 8, 0, Math.PI * 2, 0, Math.PI * part);
+export const capsule = (r: number, len: number): BufferGeometry => new CapsuleGeometry(r, len, 3, 10);
 export const tube = (top: number, bottom: number, h: number, seg = 14, open = false): BufferGeometry => new CylinderGeometry(top, bottom, h, seg, 1, open);
 export const cone = (r: number, h: number, seg = 10): BufferGeometry => new ConeGeometry(r, h, seg);
-export const ring = (r: number, thick: number, arc = Math.PI * 2): BufferGeometry => new TorusGeometry(r, thick, 8, 24, arc);
-export const box = (w: number, h: number, d: number, round = 0.04): BufferGeometry => new RoundedBoxGeometry(w, h, d, 2, Math.min(round, w / 2, h / 2, d / 2));
+export const ring = (r: number, thick: number, arc = Math.PI * 2): BufferGeometry => new TorusGeometry(r, thick, 6, 20, arc);
+export const box = (w: number, h: number, d: number, round = 0.04): BufferGeometry => new RoundedBoxGeometry(w, h, d, 1, Math.min(round, w / 2, h / 2, d / 2));
 /** Bentuk putar dari daftar [jari-jari, tinggi]. */
-export const lathe = (profile: readonly (readonly [number, number])[], seg = 20): BufferGeometry =>
+export const lathe = (profile: readonly (readonly [number, number])[], seg = 16): BufferGeometry =>
   new LatheGeometry(profile.map(([r, y]) => new Vector2(r, y)), seg);
 
 export interface Materials {

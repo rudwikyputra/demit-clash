@@ -118,19 +118,20 @@ test("tameng nahan damage", () => {
   assert.equal(hansip?.hp, hansip?.maxHp);
 });
 
-test("meteor kena area 3x3, tengahnya paling sakit", () => {
-  const battle = createBattle(
-    [u("gende", 2, 2), u("gende", 3, 2), u("gende", 0, 2)],
-    [u("bocah", 2, 5)],
-  );
+test("meteor nyampe dulu baru ngelukain area 3x3, tengahnya paling sakit", () => {
+  const battle = createBattle([u("gende", 2, 2), u("gende", 3, 2), u("gende", 0, 2)], [u("bocah", 2, 5)]);
+  // dibekuin biar nggak pada jalan selama meteornya jatuh
+  for (const f of battle.fighters) f.frozenUntil = 5;
+  const left = fighterAt(battle, { col: 0, row: 2 });
+  const mid = fighterAt(battle, { col: 2, row: 2 });
+  const side = fighterAt(battle, { col: 3, row: 2 });
+  assert.ok(left && mid && side);
   battle.energy.penjaga = 10;
   assert.ok(cast(battle, "penjaga", "meteor", { col: 2, row: 2 }));
-  const lost = (col: number): number => {
-    const f = fighterAt(battle, { col, row: 2 });
-    return f ? f.maxHp - f.hp : -1;
-  };
-  assert.ok(lost(2) > lost(3) && lost(3) > 0);
-  assert.equal(lost(0), 0);
+  assert.equal(mid.hp, mid.maxHp, "belum nyampe tanah");
+  run(battle, 0.55);
+  assert.ok(mid.maxHp - mid.hp > side.maxHp - side.hp && side.hp < side.maxHp);
+  assert.equal(left.hp, left.maxHp);
 });
 
 test("data simpanan yang rusak ditolak atau dibersihin", () => {

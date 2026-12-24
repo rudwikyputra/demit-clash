@@ -13,6 +13,8 @@ const SHIELD_SECONDS = 5;
 const SHIELD_HP = 100;
 const METEOR_CENTER = 75;
 const METEOR_AROUND = 45;
+/** jeda dari dilempar sampai meteornya nyampe tanah */
+export const METEOR_FALL = 0.5;
 /** selama ini nunggu temen yang ngehalangin, baru nyelip serong */
 export const PATIENCE = 1.2;
 const BURN_SECONDS = 3;
@@ -35,6 +37,8 @@ export interface Fighter extends Cell {
   moveStart: number;
   moveDur: number;
   jumping: boolean;
+  /** pindah dengan cara ngilang, bukan jalan */
+  teleporting: boolean;
   nextAttack: number;
   nextHeal: number;
   nextScream: number;
@@ -76,6 +80,7 @@ export interface Battle {
   energy: Record<Side, number>;
   events: BattleEvent[];
   winner: Winner | null;
+  meteors: { at: Cell; side: Side; hitsAt: number }[];
 }
 
 export function createBattle(hantu: Army, penjaga: Army): Battle {
@@ -89,13 +94,13 @@ export function createBattle(hantu: Army, penjaga: Army): Battle {
     const spec = specOf(p.kind, p.mate);
     return {
       id: id++, kind: p.kind, mate: p.mate, spec, side: spec.side, col: p.col, row: p.row, hp: spec.hp, maxHp: spec.hp,
-      fromCol: p.col, fromRow: p.row, moveStart: 0, moveDur: 0, jumping: false,
+      fromCol: p.col, fromRow: p.row, moveStart: 0, moveDur: 0, jumping: false, teleporting: false,
       nextAttack: 0.5 + spec.cooldown * 0.3, nextHeal: 3, nextScream: 3, nextDrum: 3,
       struck: 0, burnUntil: 0, nextBurn: 0, stunUntil: 0, frozenUntil: 0,
       shield: 0, shieldUntil: 0, hits: 0, jumped: false, blockedSince: null,
     };
   });
-  return { time: 0, fighters, energy: { hantu: ENERGY_START, penjaga: ENERGY_START }, events: [], winner: null };
+  return { time: 0, fighters, energy: { hantu: ENERGY_START, penjaga: ENERGY_START }, events: [], winner: null, meteors: [] };
 }
 
 export function alive(battle: Battle, side?: Side): Fighter[] {
@@ -126,6 +131,7 @@ function moveTo(battle: Battle, f: Fighter, cell: Cell, dur: number, jumping = f
   f.moveStart = battle.time;
   f.moveDur = dur;
   f.jumping = jumping;
+  f.teleporting = false;
 }
 
 function has(f: Fighter, ability: Ability): boolean {
@@ -238,6 +244,7 @@ function tryAmbush(battle: Battle, f: Fighter): boolean {
       const from = cellOf(f);
       f.jumped = true;
       moveTo(battle, f, { col, row }, 0.5);
+      f.teleporting = true;
       battle.events.push({ type: "teleport", id: f.id, from, to: { col, row } });
       return true;
     }
@@ -288,7 +295,7 @@ function strike(battle: Battle, f: Fighter, target: Fighter, damage: number): vo
   if (has(f, "tembus")) heal(battle, f, (before - target.hp) * LIFESTEAL);
   if (has(f, "bara") && target.hp > 0) {
     target.burnUntil = battle.time + BURN_SECONDS;
-    target.nextBurn = Math.max(target.nextBurn, battle.time + 0.5);
+    if (target.nextBurn === 0) target.nextBurn = battle.time + 0.5;
   }
   if (has(f, "dorong") && f.hits % 3 === 0) knockback(battle, target);
 }
@@ -354,12 +361,26 @@ function judge(battle: Battle): void {
   battle.winner = hantu ? "hantu" : penjaga ? "penjaga" : "seri";
 }
 
+function land(battle: Battle): void {
+  const due = battle.meteors.filter((m) => battle.time >= m.hitsAt);
+  if (due.length === 0) return;
+  battle.meteors = battle.meteors.filter((m) => battle.time < m.hitsAt);
+  for (const { at, side } of due) {
+    for (const f of alive(battle, other(side))) {
+      const dc = Math.abs(f.col - at.col);
+      const dr = Math.abs(f.row - at.row);
+      if (dc <= 1 && dr <= 1) hurt(battle, f, dc === 0 && dr === 0 ? METEOR_CENTER : METEOR_AROUND);
+    }
+  }
+}
+
 export function step(battle: Battle): void {
   if (battle.winner) return;
   battle.time += TICK;
   for (const side of ["hantu", "penjaga"] as const) {
     battle.energy[side] = Math.min(ENERGY_MAX, battle.energy[side] + ENERGY_PER_SEC * TICK);
   }
+  land(battle);
   for (const f of battle.fighters) {
     burn(battle, f);
     act(battle, f);
@@ -397,12 +418,7 @@ export function cast(battle: Battle, side: Side, skill: SkillKind, cell: Cell): 
       f.shieldUntil = battle.time + SHIELD_SECONDS;
     }
   } else {
-    for (const f of alive(battle, other(side))) {
-      const dc = Math.abs(f.col - cell.col);
-      const dr = Math.abs(f.row - cell.row);
-      if (dc <= 1 && dr <= 1) hurt(battle, f, dc === 0 && dr === 0 ? METEOR_CENTER : METEOR_AROUND);
-    }
-    judge(battle);
+    battle.meteors.push({ at: cellOf(cell), side, hitsAt: battle.time + METEOR_FALL });
   }
   return true;
 }

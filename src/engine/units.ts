@@ -54,7 +54,7 @@ export const UNITS: Record<UnitKind, UnitSpec> = {
   bocah: {
     name: "Bocah Ketapel", short: "Ketapel", side: "penjaga", role: "Jarak jauh",
     desc: "Nembak batu dari belakang, batu ke-4 dobel.",
-    lines: ["belakang"], hp: 64, dmg: 21, cooldown: 1.15, range: 5, move: 0.45, style: "batu", ability: "jitu", tag: "Ketapel",
+    lines: ["belakang"], hp: 63, dmg: 23, cooldown: 1.15, range: 5, move: 0.45, style: "batu", ability: "jitu", tag: "Ketapel",
   },
   emak: {
     name: "Emak Sapu", short: "Emak", side: "penjaga", role: "Pengusir",
@@ -89,7 +89,7 @@ export const UNITS: Record<UnitKind, UnitSpec> = {
   kunti: {
     name: "Kuntilanak", short: "Kunti", side: "hantu", role: "Pengganggu",
     desc: "Teriakannya bikin lawan diem.",
-    lines: ["belakang"], hp: 49, dmg: 11, cooldown: 1.4, range: 5, move: 0.5, style: "teriak", ability: "jerit", tag: "Jerit",
+    lines: ["belakang"], hp: 44, dmg: 11, cooldown: 1.4, range: 5, move: 0.5, style: "teriak", ability: "jerit", tag: "Jerit",
   },
   gende: {
     name: "Genderuwo", short: "Genderuwo", side: "hantu", role: "Penahan",
@@ -99,7 +99,7 @@ export const UNITS: Record<UnitKind, UnitSpec> = {
   banas: {
     name: "Banaspati", short: "Banaspati", side: "hantu", role: "Pembakar",
     desc: "Kepala api terbang, lemparannya bikin kebakar.",
-    lines: ["tengah", "belakang"], hp: 90, dmg: 14, cooldown: 1.5, range: 4, move: 0.45, style: "api", ability: "bara", tag: "Api",
+    lines: ["tengah", "belakang"], hp: 90, dmg: 15, cooldown: 1.5, range: 4, move: 0.45, style: "api", ability: "bara", tag: "Api",
   },
   sundel: {
     name: "Sundel Bolong", short: "Sundel", side: "hantu", role: "Penyusup",
@@ -153,7 +153,7 @@ export interface Spec {
 }
 
 /** Bonus fusion di atas gabungan dua bahan. */
-export const FUSION = { hp: 1.042, dmg: 0.398, cooldown: 1 };
+export const FUSION = { hp: 1.042, dmg: 0.374, cooldown: 1 };
 
 const cache = new Map<string, Spec>();
 
