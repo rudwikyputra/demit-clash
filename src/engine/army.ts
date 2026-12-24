@@ -1,5 +1,5 @@
 import { type Army, type Cell, COLS, type Line, type Placement, ROWS, type Side, SLOTS, type UnitKind } from "./types.ts";
-import { isUnitKind, recipeFor, UNITS } from "./units.ts";
+import { canFuse, isUnitKind, specOf, UNITS } from "./units.ts";
 
 const LINE_ORDER: readonly Line[] = ["depan", "tengah", "belakang"];
 
@@ -30,18 +30,18 @@ export function unitAt(army: Army, cell: Cell): Placement | undefined {
 }
 
 export function slotsUsed(army: Army): number {
-  return army.reduce((n, p) => n + UNITS[p.kind].slots, 0);
+  return army.reduce((n, p) => n + specOf(p.kind, p.mate).slots, 0);
 }
 
-export function allowedCell(kind: UnitKind, cell: Cell): boolean {
-  const spec = UNITS[kind];
+export function allowedCell(kind: UnitKind, cell: Cell, mate: UnitKind | null = null): boolean {
+  const spec = specOf(kind, mate);
   return inBoard(cell) && sideOfRow(cell.row) === spec.side && spec.lines.includes(lineOfRow(cell.row));
 }
 
-export function place(army: Army, kind: UnitKind, cell: Cell): Army | null {
-  if (!allowedCell(kind, cell) || unitAt(army, cell)) return null;
-  if (slotsUsed(army) + UNITS[kind].slots > SLOTS) return null;
-  return [...army, { kind, col: cell.col, row: cell.row }];
+export function place(army: Army, kind: UnitKind, cell: Cell, mate: UnitKind | null = null): Army | null {
+  if (!allowedCell(kind, cell, mate) || unitAt(army, cell)) return null;
+  if (slotsUsed(army) + specOf(kind, mate).slots > SLOTS) return null;
+  return [...army, { kind, mate, col: cell.col, row: cell.row }];
 }
 
 export function remove(army: Army, cell: Cell): Army {
@@ -50,18 +50,18 @@ export function remove(army: Army, cell: Cell): Army {
 
 export function move(army: Army, from: Cell, to: Cell): Army | null {
   const unit = unitAt(army, from);
-  if (!unit || !allowedCell(unit.kind, to) || unitAt(army, to)) return null;
-  return army.map((p) => (p === unit ? { kind: p.kind, col: to.col, row: to.row } : p));
+  if (!unit || !allowedCell(unit.kind, to, unit.mate) || unitAt(army, to)) return null;
+  return army.map((p) => (p === unit ? { kind: p.kind, mate: p.mate, col: to.col, row: to.row } : p));
 }
 
-/** Petak kosong yang boleh buat `kind`, paling deket ke `near`. */
-function nearestFree(army: Army, kind: UnitKind, near: Cell): Cell | null {
+/** Petak kosong yang boleh buat bidak ini, paling deket ke `near`. */
+function nearestFree(army: Army, kind: UnitKind, mate: UnitKind | null, near: Cell): Cell | null {
   let best: Cell | null = null;
   let bestScore = Infinity;
   for (let row = 0; row < ROWS; row++) {
     for (let col = 0; col < COLS; col++) {
       const cell = { col, row };
-      if (!allowedCell(kind, cell) || unitAt(army, cell)) continue;
+      if (!allowedCell(kind, cell, mate) || unitAt(army, cell)) continue;
       const score = Math.abs(col - near.col) * 10 + Math.abs(row - near.row);
       if (score < bestScore) {
         best = cell;
@@ -73,25 +73,23 @@ function nearestFree(army: Army, kind: UnitKind, near: Cell): Cell | null {
 }
 
 /**
- * Gabung bidak di `target` sama bahan kedua. Bahan kedua diambil dari bangku
- * (`{ kind }`) atau dari lapangan (`{ cell }`).
+ * Gabung bidak di `target` (badannya) sama bahan kedua, dari bangku (`{ kind }`)
+ * atau dari lapangan (`{ cell }`). Dua-duanya harus belum pernah di-fusion.
  */
 export function fuse(army: Army, target: Cell, partner: { kind: UnitKind } | { cell: Cell }): { army: Army; cell: Cell } | null {
   const first = unitAt(army, target);
-  if (!first) return null;
+  if (!first || first.mate) return null;
   const second = "cell" in partner ? unitAt(army, partner.cell) : undefined;
-  if ("cell" in partner && (!second || second === first)) return null;
-  const secondKind = "cell" in partner ? second?.kind : partner.kind;
-  if (!secondKind) return null;
-  const result = recipeFor(first.kind, secondKind);
-  if (!result) return null;
+  if ("cell" in partner && (!second || second === first || second.mate)) return null;
+  const mate = "cell" in partner ? second?.kind : partner.kind;
+  if (!mate || !canFuse(first.kind, mate)) return null;
 
   const rest = army.filter((p) => p !== first && p !== second);
-  if (slotsUsed(rest) + UNITS[result].slots > SLOTS) return null;
+  if (slotsUsed(rest) + specOf(first.kind, mate).slots > SLOTS) return null;
   const preferred: Cell[] = second ? [first, second] : [first];
-  const cell = preferred.find((c) => allowedCell(result, c)) ?? nearestFree(rest, result, first);
+  const cell = preferred.find((c) => allowedCell(first.kind, c, mate)) ?? nearestFree(rest, first.kind, mate, first);
   if (!cell) return null;
-  return { army: [...rest, { kind: result, col: cell.col, row: cell.row }], cell: { col: cell.col, row: cell.row } };
+  return { army: [...rest, { kind: first.kind, mate, col: cell.col, row: cell.row }], cell: { col: cell.col, row: cell.row } };
 }
 
 /** Susun ulang susunan yang disimpen lewat aturan yang sama, yang nggak sah dibuang. */
@@ -101,9 +99,10 @@ export function parseArmy(value: unknown, side: Side): Army {
   for (const item of value) {
     if (typeof item !== "object" || item === null || !("kind" in item) || !("col" in item) || !("row" in item)) continue;
     const { kind, col, row } = item;
-    if (!isUnitKind(kind) || UNITS[kind].side !== side || typeof col !== "number" || typeof row !== "number") continue;
-    if (!Number.isInteger(col) || !Number.isInteger(row)) continue;
-    army = place(army, kind, { col, row }) ?? army;
+    const mate = "mate" in item && isUnitKind(item.mate) ? item.mate : null;
+    if (!isUnitKind(kind) || UNITS[kind].side !== side || (mate && !canFuse(kind, mate))) continue;
+    if (typeof col !== "number" || typeof row !== "number" || !Number.isInteger(col) || !Number.isInteger(row)) continue;
+    army = place(army, kind, { col, row }, mate) ?? army;
   }
   return army;
 }

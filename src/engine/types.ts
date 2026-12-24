@@ -1,8 +1,8 @@
 export type Side = "hantu" | "penjaga";
 
 export type UnitKind =
-  | "hansip" | "bocah" | "emak" | "ustaz" | "ronda"
-  | "pocong" | "tuyul" | "kunti" | "gende" | "pocil";
+  | "hansip" | "bocah" | "emak" | "ustaz" | "bakso" | "silat"
+  | "pocong" | "tuyul" | "kunti" | "gende" | "banas" | "sundel";
 
 export type Line = "depan" | "tengah" | "belakang";
 
@@ -14,8 +14,10 @@ export interface Cell {
   row: number;
 }
 
+/** `mate` terisi kalau bidaknya hasil fusion: badan ikut `kind`, kekuatan gabungan. */
 export interface Placement extends Cell {
   kind: UnitKind;
+  mate: UnitKind | null;
 }
 
 export type Army = readonly Placement[];
