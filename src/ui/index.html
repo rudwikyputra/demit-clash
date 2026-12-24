@@ -35,7 +35,8 @@ header{display:flex;align-items:center;justify-content:space-between;gap:6px;fon
 .chip.fused{border-color:var(--gold);background:linear-gradient(#4a3670,#332259)}
 .chip.fused[aria-pressed=true]{border-color:var(--go)}
 .chip em{position:absolute;top:-6px;right:-3px;background:var(--gold);color:#190d2b;border-radius:99px;font:600 9.5px var(--body);font-style:normal;padding:0 5px}
-.row{display:flex;gap:6px}
+.row{display:flex;gap:6px}.row .act{white-space:nowrap}
+@media (max-width:380px){.row .act{padding:7px 9px;font-size:13px}.row .act.go{font-size:15px}}
 .act{border:2px solid var(--line);border-bottom-width:4px;border-radius:13px;background:var(--panel);color:var(--text);font:600 14px var(--body);padding:7px 12px;cursor:pointer}
 .act.go{flex:1;background:#1f9d68;border-color:#7dffb4;font:400 17px var(--display);letter-spacing:.5px}
 .act.gold{border-color:var(--gold);background:#5a4118}
