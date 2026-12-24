@@ -2,9 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { alive, type Battle, cast, createBattle, fighterAt, step } from "../src/engine/battle.ts";
 import { botArmy, botThink, createBot } from "../src/engine/bot.ts";
+import { specOf } from "../src/engine/units.ts";
 import { champion, createMatch, finishRound, parseMatch } from "../src/engine/match.ts";
 import { parseArmy, slotsUsed } from "../src/engine/army.ts";
-import { SLOTS } from "../src/engine/types.ts";
+import { type Placement, SLOTS, type UnitKind } from "../src/engine/types.ts";
+
+function u(kind: UnitKind, col: number, row: number): Placement {
+  return { kind, col, row, mate: null };
+}
 
 function run(battle: Battle, seconds: number): void {
   for (let t = 0; t < seconds && !battle.winner; t += 0.05) step(battle);
@@ -16,7 +21,7 @@ function finish(battle: Battle): void {
 }
 
 test("kolom kosong: geser satu kolom ke lawan", () => {
-  const battle = createBattle([{ kind: "gende", col: 2, row: 2 }], [{ kind: "hansip", col: 0, row: 3 }]);
+  const battle = createBattle([u("gende", 2, 2)], [u("hansip", 0, 3)]);
   step(battle);
   const cols = alive(battle).map((f) => f.col).sort();
   assert.ok(Math.abs((cols[0] ?? 0) - (cols[1] ?? 0)) < 2, "jaraknya mengecil");
@@ -24,8 +29,8 @@ test("kolom kosong: geser satu kolom ke lawan", () => {
 
 test("petak sebelah keisi temen: nunggu", () => {
   const battle = createBattle(
-    [{ kind: "gende", col: 1, row: 2 }],
-    [{ kind: "hansip", col: 0, row: 3 }, { kind: "hansip", col: 1, row: 3 }],
+    [u("gende", 1, 2)],
+    [u("hansip", 0, 3), u("hansip", 1, 3)],
   );
   step(battle);
   assert.ok(fighterAt(battle, { col: 0, row: 3 }), "masih di tempat");
@@ -47,19 +52,19 @@ test("nggak pernah ada dua karakter di satu petak", () => {
 test("saling beda kolom dan beda baris pun tetep kelar", () => {
   for (let h = 0; h < 5; h++) {
     for (let p = 0; p < 5; p++) {
-      finish(createBattle([{ kind: "gende", col: h, row: 2 }], [{ kind: "hansip", col: p, row: 3 }]));
+      finish(createBattle([u("gende", h, 2)], [u("hansip", p, 3)]));
     }
   }
 });
 
 test("kubu yang karakternya abis kalah", () => {
-  const battle = createBattle([{ kind: "gende", col: 2, row: 2 }], [{ kind: "bocah", col: 2, row: 5 }]);
+  const battle = createBattle([u("gende", 2, 2)], [u("bocah", 2, 5)]);
   finish(battle);
   assert.equal(battle.winner, "hantu");
 });
 
 test("jurus butuh energi dan sasaran yang sah", () => {
-  const battle = createBattle([{ kind: "gende", col: 2, row: 2 }], [{ kind: "bocah", col: 2, row: 5 }]);
+  const battle = createBattle([u("gende", 2, 2)], [u("bocah", 2, 5)]);
   assert.equal(cast(battle, "penjaga", "meteor", { col: 2, row: 2 }), false, "energi belum cukup");
   battle.energy.penjaga = 10;
   assert.equal(cast(battle, "penjaga", "beku", { col: 0, row: 2 }), false, "kolom kosong");
@@ -70,7 +75,7 @@ test("jurus butuh energi dan sasaran yang sah", () => {
 });
 
 test("pocong lompatin barisan depan sekali", () => {
-  const battle = createBattle([{ kind: "pocong", col: 2, row: 2 }], [{ kind: "hansip", col: 2, row: 3 }]);
+  const battle = createBattle([u("pocong", 2, 2)], [u("hansip", 2, 3)]);
   run(battle, 1);
   const pocong = alive(battle, "hantu")[0];
   assert.equal(pocong?.row, 4);
@@ -97,15 +102,15 @@ test("bot selalu ngisi pasukan sesuai slot", () => {
 
 test("ketutup temen kelamaan: nyelip serong, nggak macet selamanya", () => {
   const battle = createBattle(
-    [{ kind: "gende", col: 2, row: 2 }],
-    [{ kind: "hansip", col: 1, row: 3 }, { kind: "hansip", col: 2, row: 3 }],
+    [u("gende", 2, 2)],
+    [u("hansip", 1, 3), u("hansip", 2, 3)],
   );
   run(battle, 4);
   assert.equal(fighterAt(battle, { col: 1, row: 3 }), undefined, "yang nunggu udah jalan");
 });
 
 test("tameng nahan damage", () => {
-  const battle = createBattle([{ kind: "gende", col: 2, row: 2 }], [{ kind: "hansip", col: 2, row: 3 }]);
+  const battle = createBattle([u("gende", 2, 2)], [u("hansip", 2, 3)]);
   battle.energy.penjaga = 10;
   assert.ok(cast(battle, "penjaga", "tameng", { col: 2, row: 3 }));
   run(battle, 3);
@@ -113,25 +118,59 @@ test("tameng nahan damage", () => {
   assert.equal(hansip?.hp, hansip?.maxHp);
 });
 
-test("meteor kena area 3x3, tengahnya paling sakit", () => {
-  const battle = createBattle(
-    [{ kind: "gende", col: 2, row: 2 }, { kind: "gende", col: 3, row: 2 }, { kind: "gende", col: 0, row: 2 }],
-    [{ kind: "bocah", col: 2, row: 5 }],
-  );
+test("meteor nyampe dulu baru ngelukain area 3x3, tengahnya paling sakit", () => {
+  const battle = createBattle([u("gende", 2, 2), u("gende", 3, 2), u("gende", 0, 2)], [u("bocah", 2, 5)]);
+  // dibekuin biar nggak pada jalan selama meteornya jatuh
+  for (const f of battle.fighters) f.frozenUntil = 5;
+  const left = fighterAt(battle, { col: 0, row: 2 });
+  const mid = fighterAt(battle, { col: 2, row: 2 });
+  const side = fighterAt(battle, { col: 3, row: 2 });
+  assert.ok(left && mid && side);
   battle.energy.penjaga = 10;
   assert.ok(cast(battle, "penjaga", "meteor", { col: 2, row: 2 }));
-  const lost = (col: number): number => {
-    const f = fighterAt(battle, { col, row: 2 });
-    return f ? f.maxHp - f.hp : -1;
-  };
-  assert.ok(lost(2) > lost(3) && lost(3) > 0);
-  assert.equal(lost(0), 0);
+  assert.equal(mid.hp, mid.maxHp, "belum nyampe tanah");
+  run(battle, 0.55);
+  assert.ok(mid.maxHp - mid.hp > side.maxHp - side.hp && side.hp < side.maxHp);
+  assert.equal(left.hp, left.maxHp);
 });
 
 test("data simpanan yang rusak ditolak atau dibersihin", () => {
   assert.equal(parseMatch(null), null);
   assert.equal(parseMatch({ player: "penjaga", round: 1, lives: { hantu: 9, penjaga: 3 } }), null);
   assert.ok(parseMatch(createMatch("hantu")));
-  const army = parseArmy([{ kind: "naga", col: 0, row: 3 }, { kind: "gende", col: 0, row: 2 }, { kind: "hansip", col: 0, row: 3 }, { kind: "hansip", col: 0, row: 3 }], "penjaga");
-  assert.deepEqual(army, [{ kind: "hansip", col: 0, row: 3 }]);
+  const army = parseArmy([{ kind: "naga", col: 0, row: 3 }, u("gende", 0, 2), u("hansip", 0, 3), u("hansip", 0, 3)], "penjaga");
+  assert.deepEqual(army, [u("hansip", 0, 3)]);
+  assert.equal(parseArmy([{ kind: "hansip", mate: "bocah", col: 0, row: 3 }], "penjaga")[0]?.mate, "bocah");
+});
+
+test("sundel bolong nongol di belakang lawan", () => {
+  const battle = createBattle([u("sundel", 2, 2)], [u("hansip", 2, 3)]);
+  run(battle, 3);
+  assert.equal(alive(battle, "hantu")[0]?.row, 5);
+});
+
+test("banaspati bikin kebakar", () => {
+  const battle = createBattle([u("banas", 2, 0)], [u("hansip", 2, 3)]);
+  let burns = 0;
+  for (let i = 0; i < 100; i++) {
+    step(battle);
+    burns += battle.events.filter((e) => e.type === "burn").length;
+    battle.events.length = 0;
+  }
+  assert.ok(burns > 0);
+});
+
+test("pendekar silat ngeles tiap serangan ke-3", () => {
+  const battle = createBattle([u("pocong", 2, 2)], [u("silat", 2, 3)]);
+  let dodges = 0;
+  while (!battle.winner) {
+    step(battle);
+    dodges += battle.events.filter((e) => e.type === "dodge").length;
+    battle.events.length = 0;
+  }
+  assert.ok(dodges > 0);
+});
+
+test("fusion bawa kemampuan dua bahan", () => {
+  assert.deepEqual([...specOf("hansip", "ustaz").abilities].sort(), ["sembuh", "tebal"]);
 });

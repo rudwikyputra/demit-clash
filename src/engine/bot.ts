@@ -2,7 +2,7 @@ import { allowedCell, fuse, place, slotsUsed, unitAt } from "./army.ts";
 import { alive, type Battle, canTarget, cast, fighterAt } from "./battle.ts";
 import { makeRng, pick, type Rng } from "./rng.ts";
 import { type Army, type Cell, COLS, other, ROWS, type Side, type SkillKind, SLOTS, type UnitKind } from "./types.ts";
-import { RECIPES, ROSTER, SKILLS, UNITS } from "./units.ts";
+import { ROSTER, SKILLS, UNITS } from "./units.ts";
 
 function cellsFor(army: Army, kind: UnitKind): Cell[] {
   const cells: Cell[] = [];
@@ -25,24 +25,26 @@ function chooseCell(rng: Rng, army: Army, kind: UnitKind): Cell | undefined {
 export function botArmy(side: Side, seed: number, fusionChance = 0.45): Army {
   const rng = makeRng(seed);
   let army: Army = [];
-  const add = (kind: UnitKind): boolean => {
+  const add = (kind: UnitKind): Cell | null => {
     const cell = chooseCell(rng, army, kind);
     const next = cell ? place(army, kind, cell) : null;
-    if (next) army = next;
-    return next !== null;
+    if (!next || !cell) return null;
+    army = next;
+    return cell;
   };
 
-  const recipe = RECIPES.find((r) => UNITS[r.result].side === side);
-  if (recipe && rng() < fusionChance && add(recipe.parts[0])) {
-    const first = army[army.length - 1];
-    const fused = first ? fuse(army, first, { kind: recipe.parts[1] }) : null;
+  if (rng() < fusionChance) {
+    const body = pick(rng, ROSTER[side]);
+    const mate = pick(rng, ROSTER[side]);
+    const cell = body ? add(body) : null;
+    const fused = cell && mate ? fuse(army, cell, { kind: mate }) : null;
     if (fused) army = fused.army;
   }
   const tank: UnitKind = side === "hantu" ? "gende" : "hansip";
   add(tank);
-  for (let guard = 0; guard < 30 && slotsUsed(army) < SLOTS; guard++) {
+  for (let guard = 0; guard < 40 && slotsUsed(army) < SLOTS; guard++) {
     const kind = pick(rng, ROSTER[side]);
-    if (!kind) break;
+    if (!kind || UNITS[kind].side !== side) break;
     add(kind);
   }
   return army;

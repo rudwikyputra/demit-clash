@@ -1,6 +1,6 @@
 import { inBoard } from "./army.ts";
 import { type Army, type Cell, COLS, other, type Side, type SkillKind, type UnitKind } from "./types.ts";
-import { type AttackStyle, ENERGY_MAX, SKILLS, UNITS } from "./units.ts";
+import { type Ability, type AttackStyle, ENERGY_MAX, SKILLS, type Spec, specOf } from "./units.ts";
 
 export const TICK = 0.05;
 /** mulai detik ini damage makin sakit, biar babak pasti kelar */
@@ -13,12 +13,22 @@ const SHIELD_SECONDS = 5;
 const SHIELD_HP = 100;
 const METEOR_CENTER = 75;
 const METEOR_AROUND = 45;
+/** jeda dari dilempar sampai meteornya nyampe tanah */
+export const METEOR_FALL = 0.5;
 /** selama ini nunggu temen yang ngehalangin, baru nyelip serong */
 export const PATIENCE = 1.2;
+const BURN_SECONDS = 3;
+const BURN_DPS = 6;
+const SPLASH = 0.55;
+const LIFESTEAL = 0.4;
+/** detik ke berapa Sundel Bolong nongol di belakang lawan */
+const AMBUSH_AT = 2.2;
 
 export interface Fighter extends Cell {
   id: number;
   kind: UnitKind;
+  mate: UnitKind | null;
+  spec: Spec;
   side: Side;
   hp: number;
   maxHp: number;
@@ -27,8 +37,16 @@ export interface Fighter extends Cell {
   moveStart: number;
   moveDur: number;
   jumping: boolean;
+  /** pindah dengan cara ngilang, bukan jalan */
+  teleporting: boolean;
   nextAttack: number;
-  nextSpecial: number;
+  nextHeal: number;
+  nextScream: number;
+  nextDrum: number;
+  /** berapa kali kena serang, buat ngeles */
+  struck: number;
+  burnUntil: number;
+  nextBurn: number;
   stunUntil: number;
   frozenUntil: number;
   shield: number;
@@ -47,6 +65,10 @@ export type BattleEvent =
   | { type: "jump"; id: number }
   | { type: "scream"; from: Cell; to: Cell }
   | { type: "kentongan"; at: Cell }
+  | { type: "splash"; at: Cell }
+  | { type: "dodge"; at: Cell }
+  | { type: "burn"; at: Cell }
+  | { type: "teleport"; id: number; from: Cell; to: Cell }
   | { type: "steal"; at: Cell; side: Side }
   | { type: "skill"; skill: SkillKind; side: Side; at: Cell };
 
@@ -58,6 +80,7 @@ export interface Battle {
   energy: Record<Side, number>;
   events: BattleEvent[];
   winner: Winner | null;
+  meteors: { at: Cell; side: Side; hitsAt: number }[];
 }
 
 export function createBattle(hantu: Army, penjaga: Army): Battle {
@@ -68,15 +91,16 @@ export function createBattle(hantu: Army, penjaga: Army): Battle {
     lists.flatMap((list) => list.slice(i, i + 1)),
   ).flat();
   const fighters = order.map((p): Fighter => {
-    const spec = UNITS[p.kind];
+    const spec = specOf(p.kind, p.mate);
     return {
-      id: id++, kind: p.kind, side: spec.side, col: p.col, row: p.row, hp: spec.hp, maxHp: spec.hp,
-      fromCol: p.col, fromRow: p.row, moveStart: 0, moveDur: 0, jumping: false,
-      nextAttack: 0.5 + spec.cooldown * 0.3, nextSpecial: 3, stunUntil: 0, frozenUntil: 0,
+      id: id++, kind: p.kind, mate: p.mate, spec, side: spec.side, col: p.col, row: p.row, hp: spec.hp, maxHp: spec.hp,
+      fromCol: p.col, fromRow: p.row, moveStart: 0, moveDur: 0, jumping: false, teleporting: false,
+      nextAttack: 0.5 + spec.cooldown * 0.3, nextHeal: 3, nextScream: 3, nextDrum: 3,
+      struck: 0, burnUntil: 0, nextBurn: 0, stunUntil: 0, frozenUntil: 0,
       shield: 0, shieldUntil: 0, hits: 0, jumped: false, blockedSince: null,
     };
   });
-  return { time: 0, fighters, energy: { hantu: ENERGY_START, penjaga: ENERGY_START }, events: [], winner: null };
+  return { time: 0, fighters, energy: { hantu: ENERGY_START, penjaga: ENERGY_START }, events: [], winner: null, meteors: [] };
 }
 
 export function alive(battle: Battle, side?: Side): Fighter[] {
@@ -107,6 +131,11 @@ function moveTo(battle: Battle, f: Fighter, cell: Cell, dur: number, jumping = f
   f.moveStart = battle.time;
   f.moveDur = dur;
   f.jumping = jumping;
+  f.teleporting = false;
+}
+
+function has(f: Fighter, ability: Ability): boolean {
+  return f.spec.abilities.includes(ability);
 }
 
 function suddenDeath(time: number): number {
@@ -116,7 +145,7 @@ function suddenDeath(time: number): number {
 function hurt(battle: Battle, target: Fighter, raw: number): void {
   if (target.hp <= 0) return;
   let amount = raw * suddenDeath(battle.time);
-  if (target.kind === "hansip") amount *= 0.75;
+  if (has(target, "tebal")) amount *= 0.75;
   if (target.shield > 0 && battle.time < target.shieldUntil) {
     const blocked = Math.min(target.shield, amount);
     target.shield -= blocked;
@@ -174,7 +203,7 @@ function shiftColumn(battle: Battle, f: Fighter): void {
   const col = f.col + Math.sign(goal.col - f.col);
   const side = { col, row: f.row };
   const blocker = fighterAt(battle, side);
-  const dur = UNITS[f.kind].move;
+  const dur = f.spec.move;
   if (!blocker) {
     f.blockedSince = null;
     moveTo(battle, f, side, dur);
@@ -193,7 +222,7 @@ function shiftColumn(battle: Battle, f: Fighter): void {
 }
 
 function tryJump(battle: Battle, f: Fighter, target: Fighter): boolean {
-  if (f.jumped || (f.kind !== "pocong" && f.kind !== "pocil")) return false;
+  if (f.jumped || !has(f, "lompat")) return false;
   const dir = Math.sign(target.row - f.row);
   if (dir === 0 || Math.abs(target.row - f.row) > 1) return false;
   const landing = { col: f.col, row: target.row + dir };
@@ -204,53 +233,112 @@ function tryJump(battle: Battle, f: Fighter, target: Fighter): boolean {
   return true;
 }
 
+/** Nongol di petak kosong paling belakang di wilayah lawan, sekali per babak. */
+function tryAmbush(battle: Battle, f: Fighter): boolean {
+  if (f.jumped || !has(f, "tembus") || battle.time < AMBUSH_AT) return false;
+  const rows = f.side === "hantu" ? [5, 4, 3] : [0, 1, 2];
+  const cols = [f.col, f.col - 1, f.col + 1, f.col - 2, f.col + 2];
+  for (const row of rows) {
+    for (const col of cols) {
+      if (!free(battle, { col, row })) continue;
+      const from = cellOf(f);
+      f.jumped = true;
+      moveTo(battle, f, { col, row }, 0.5);
+      f.teleporting = true;
+      battle.events.push({ type: "teleport", id: f.id, from, to: { col, row } });
+      return true;
+    }
+  }
+  return false;
+}
+
 function special(battle: Battle, f: Fighter): void {
-  if (battle.time < f.nextSpecial) return;
-  if (f.kind === "ustaz") {
+  if (has(f, "sembuh") && battle.time >= f.nextHeal) {
     const hurtFriend = alive(battle, f.side)
       .filter((a) => a.hp < a.maxHp && Math.abs(a.col - f.col) <= 2 && Math.abs(a.row - f.row) <= 2)
       .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
-    if (!hurtFriend) return;
-    heal(battle, hurtFriend, 26);
-    f.nextSpecial = battle.time + 2.4;
-  } else if (f.kind === "kunti") {
+    if (hurtFriend) {
+      heal(battle, hurtFriend, f.mate ? 34 : 26);
+      f.nextHeal = battle.time + 2.4;
+    }
+  }
+  if (has(f, "jerit") && battle.time >= f.nextScream) {
     const target = targetInColumn(battle, f);
-    if (!target) return;
-    target.stunUntil = Math.max(target.stunUntil, battle.time + 1.6);
-    battle.events.push({ type: "scream", from: cellOf(f), to: cellOf(target) });
-    f.nextSpecial = battle.time + 5;
-  } else if (f.kind === "ronda") {
+    if (target) {
+      target.stunUntil = Math.max(target.stunUntil, battle.time + 1.5);
+      battle.events.push({ type: "scream", from: cellOf(f), to: cellOf(target) });
+      f.nextScream = battle.time + 5;
+    }
+  }
+  if (has(f, "kentongan") && battle.time >= f.nextDrum) {
     const near = alive(battle, other(f.side)).filter((e) => Math.abs(e.col - f.col) <= 1 && Math.abs(e.row - f.row) <= 1);
-    if (near.length === 0) return;
-    for (const e of near) e.stunUntil = Math.max(e.stunUntil, battle.time + 1.3);
-    battle.events.push({ type: "kentongan", at: cellOf(f) });
-    f.nextSpecial = battle.time + 5;
+    if (near.length > 0) {
+      for (const e of near) e.stunUntil = Math.max(e.stunUntil, battle.time + 1.3);
+      battle.events.push({ type: "kentongan", at: cellOf(f) });
+      f.nextDrum = battle.time + 5;
+    }
   }
 }
 
+/** Satu pukulan ke satu sasaran, lengkap dengan efek nempelnya. */
+function strike(battle: Battle, f: Fighter, target: Fighter, damage: number): void {
+  if (target.hp <= 0) return;
+  if (has(target, "kelit")) {
+    target.struck += 1;
+    if (target.struck % 3 === 0) {
+      battle.events.push({ type: "dodge", at: cellOf(target) });
+      return;
+    }
+  }
+  const before = target.hp;
+  hurt(battle, target, damage);
+  if (has(f, "tembus")) heal(battle, f, (before - target.hp) * LIFESTEAL);
+  if (has(f, "bara") && target.hp > 0) {
+    target.burnUntil = battle.time + BURN_SECONDS;
+    if (target.nextBurn === 0) target.nextBurn = battle.time + 0.5;
+  }
+  if (has(f, "dorong") && f.hits % 3 === 0) knockback(battle, target);
+}
+
 function attack(battle: Battle, f: Fighter, target: Fighter): void {
-  const spec = UNITS[f.kind];
-  f.nextAttack = battle.time + spec.cooldown;
+  const spec = f.spec;
+  const rage = has(f, "amuk") && f.hp < f.maxHp / 2 ? 0.65 : 1;
+  f.nextAttack = battle.time + spec.cooldown * rage;
   f.hits += 1;
   battle.events.push({ type: "attack", from: cellOf(f), to: cellOf(target), attacker: f.id, style: spec.style });
-  if (f.kind === "ronda") {
+  const damage = has(f, "jitu") && f.hits % 4 === 0 ? spec.dmg * 2 : spec.dmg;
+  const enemies = alive(battle, other(f.side));
+  if (has(f, "sapu")) {
     // sapu satu jalur sejauh jangkauannya
-    const swept = alive(battle, other(f.side)).filter((e) => e.col === f.col && Math.abs(e.row - f.row) <= spec.range);
-    for (const e of swept) {
-      hurt(battle, e, spec.dmg);
-      if (f.hits % 3 === 0) knockback(battle, e);
+    for (const e of enemies.filter((o) => o.col === f.col && Math.abs(o.row - f.row) <= spec.range)) strike(battle, f, e, damage);
+  } else {
+    const around = has(f, "kuah")
+      ? enemies.filter((o) => o !== target && Math.abs(o.col - target.col) <= 1 && Math.abs(o.row - target.row) <= 1)
+      : [];
+    strike(battle, f, target, damage);
+    if (has(f, "kuah")) {
+      battle.events.push({ type: "splash", at: cellOf(target) });
+      for (const e of around) strike(battle, f, e, damage * SPLASH);
     }
+  }
+  if (has(f, "nyolong")) steal(battle, f, f.mate ? 0.22 : 0.15);
+}
+
+function burn(battle: Battle, f: Fighter): void {
+  if (f.hp <= 0 || f.nextBurn === 0 || battle.time < f.nextBurn) return;
+  if (f.nextBurn > f.burnUntil) {
+    f.nextBurn = 0;
     return;
   }
-  hurt(battle, target, spec.dmg);
-  if (f.kind === "emak" && f.hits % 3 === 0) knockback(battle, target);
-  if (f.kind === "tuyul") steal(battle, f, 0.15);
-  if (f.kind === "pocil") steal(battle, f, 0.25);
+  f.nextBurn += 0.5;
+  battle.events.push({ type: "burn", at: cellOf(f) });
+  hurt(battle, f, BURN_DPS * 0.5);
 }
 
 function act(battle: Battle, f: Fighter): void {
   if (f.hp <= 0 || battle.time < f.stunUntil || battle.time < f.frozenUntil || isMoving(battle, f)) return;
   special(battle, f);
+  if (tryAmbush(battle, f)) return;
   const target = targetInColumn(battle, f);
   if (!target) {
     shiftColumn(battle, f);
@@ -258,13 +346,12 @@ function act(battle: Battle, f: Fighter): void {
   }
   f.blockedSince = null;
   if (tryJump(battle, f, target)) return;
-  const spec = UNITS[f.kind];
-  if (Math.abs(target.row - f.row) <= spec.range) {
+  if (Math.abs(target.row - f.row) <= f.spec.range) {
     if (battle.time >= f.nextAttack && !isMoving(battle, target)) attack(battle, f, target);
     return;
   }
   const ahead = { col: f.col, row: f.row + Math.sign(target.row - f.row) };
-  if (free(battle, ahead)) moveTo(battle, f, ahead, spec.move);
+  if (free(battle, ahead)) moveTo(battle, f, ahead, f.spec.move);
 }
 
 function judge(battle: Battle): void {
@@ -274,13 +361,30 @@ function judge(battle: Battle): void {
   battle.winner = hantu ? "hantu" : penjaga ? "penjaga" : "seri";
 }
 
+function land(battle: Battle): void {
+  const due = battle.meteors.filter((m) => battle.time >= m.hitsAt);
+  if (due.length === 0) return;
+  battle.meteors = battle.meteors.filter((m) => battle.time < m.hitsAt);
+  for (const { at, side } of due) {
+    for (const f of alive(battle, other(side))) {
+      const dc = Math.abs(f.col - at.col);
+      const dr = Math.abs(f.row - at.row);
+      if (dc <= 1 && dr <= 1) hurt(battle, f, dc === 0 && dr === 0 ? METEOR_CENTER : METEOR_AROUND);
+    }
+  }
+}
+
 export function step(battle: Battle): void {
   if (battle.winner) return;
   battle.time += TICK;
   for (const side of ["hantu", "penjaga"] as const) {
     battle.energy[side] = Math.min(ENERGY_MAX, battle.energy[side] + ENERGY_PER_SEC * TICK);
   }
-  for (const f of battle.fighters) act(battle, f);
+  land(battle);
+  for (const f of battle.fighters) {
+    burn(battle, f);
+    act(battle, f);
+  }
   if (battle.time >= DRAIN_AT) {
     for (const f of alive(battle)) {
       f.hp = Math.max(0, f.hp - f.maxHp * 0.08 * TICK);
@@ -314,12 +418,7 @@ export function cast(battle: Battle, side: Side, skill: SkillKind, cell: Cell): 
       f.shieldUntil = battle.time + SHIELD_SECONDS;
     }
   } else {
-    for (const f of alive(battle, other(side))) {
-      const dc = Math.abs(f.col - cell.col);
-      const dr = Math.abs(f.row - cell.row);
-      if (dc <= 1 && dr <= 1) hurt(battle, f, dc === 0 && dr === 0 ? METEOR_CENTER : METEOR_AROUND);
-    }
-    judge(battle);
+    battle.meteors.push({ at: cellOf(cell), side, hitsAt: battle.time + METEOR_FALL });
   }
   return true;
 }

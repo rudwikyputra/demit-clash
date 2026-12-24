@@ -8,7 +8,8 @@
 | Petak | `Cell` (`col` 0-4, `row` 0-5) | Tempat berdiri. Row 0-2 hantu, 3-5 penjaga |
 | Barisan | `Line` (`depan`, `tengah`, `belakang`) | Jarak dari garis tengah |
 | Slot | `slots` | Jatah pasukan, total 5 |
-| Fusion | `fuse`, `RECIPES` | Gabung dua karakter jadi satu yang makan 2 slot |
+| Fusion | `fuse`, `mate`, `specOf` | Gabung dua karakter sekubu jadi satu yang makan 2 slot. `kind` badannya, `mate` bahan keduanya |
+| Kemampuan | `Ability` | Jurus bawaan karakter, kebawa waktu fusion |
 | Geser | `shiftColumn` | Pindah kolom kalau kolomnya nggak ada lawan |
 | Jurus | `SkillKind` | Skill pemain: beku, tameng, meteor |
 | Babak | `round` | Satu kali perang sampai salah satu kubu abis |
