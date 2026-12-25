@@ -1,4 +1,4 @@
-import { CanvasTexture, DataTexture, LinearFilter, NearestFilter, RedFormat, SRGBColorSpace } from "three";
+import { CanvasTexture, LinearFilter, SRGBColorSpace } from "three";
 import { makeRng } from "../../engine/rng.ts";
 
 /** Satu gambar tekstur buat semua model, dibagi 4x4 petak. */
@@ -170,12 +170,4 @@ export function atlasTexture(): CanvasTexture {
   texture.magFilter = LinearFilter;
   texture.anisotropy = 4;
   return texture;
-}
-
-/** Tangga terang-gelap buat gaya kartun. */
-export function toonRamp(): DataTexture {
-  const ramp = new DataTexture(new Uint8Array([105, 150, 215, 255]), 4, 1, RedFormat);
-  ramp.minFilter = ramp.magFilter = NearestFilter;
-  ramp.needsUpdate = true;
-  return ramp;
 }

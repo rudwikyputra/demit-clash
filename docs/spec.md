@@ -27,14 +27,14 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 - Semua karakter sekubu bisa di-fusion, ada efek waktu gabung.
 - Pemain hantu ada di posisi bawah (kamera pindah).
 - Jalan lebih halus; karakter baru tiap kubu (Bakso, Silat, Banaspati, Sundel Bolong).
-- Visual three.js agak 3D, bertekstur, tanpa putar 360.
+- Visual three.js 3D: bahan halus, lapangan berbentuk panggung batu, tanpa putar 360.
 - Karakter bisa ditarik ke lapangan.
 
 ### Keputusan yang diambil agent di versi 2 (belum dikonfirmasi Wik)
 - Fusion: badan dan barisan ikut karakter yang di lapangan, kemampuan dua-duanya, 2 slot, nggak bisa fusion dua kali. Lima pasangan punya nama dan jurus tambahan.
 - Tarik ke atas temen = fusion; tarik ke luar lapangan = buang.
 - Musik dan efek dibikin di WebAudio (tanpa file).
-- Grafis "hemat" (tanpa bayangan dan garis tepi) nyala sendiri kalau HP keteteran.
+- Grafis "hemat" (tanpa bayangan) nyala sendiri kalau HP keteteran.
 - Lawan bot nggak diubah gayanya.
 
 ## Versi 3 (permintaan Wik, 25 Des)

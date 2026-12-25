@@ -7,6 +7,7 @@ Game auto battle 3D di browser HP. TypeScript strict, tanpa framework, three.js.
 - `npm run check` : typecheck, lint, test, build
 - `npm run build` : hasilnya satu file `dist/index.html`
 - `npm run balance` : adu bot lawan bot buat ngecek keseimbangan
+- `npm run preview` : halaman `dist/preview.html` buat nilai tampilan (perang otomatis + lihat karakter)
 
 ## Peta kode
 - `src/engine/` aturan murni tanpa DOM (bisa di-test)
@@ -17,3 +18,4 @@ Game auto battle 3D di browser HP. TypeScript strict, tanpa framework, three.js.
 
 ## Dokumen
 [CONTEXT.md](CONTEXT.md) · [docs/spec.md](docs/spec.md) · [docs/adr](docs/adr) · [docs/coding-standards.md](docs/coding-standards.md)
+- `npm run bake`: panggang ulang model karakter (`src/ui/three/clay/cast.bin`) tiap rancangan di `clay/` diubah.
