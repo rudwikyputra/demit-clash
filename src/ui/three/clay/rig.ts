@@ -1,5 +1,5 @@
 /** Bangun bidak dari model yang udah dipanggang: satu jaring bertulang, sekali gambar. */
-import { Bone, BufferAttribute, BufferGeometry, Group, Matrix4, type MeshStandardMaterial, Skeleton, SkinnedMesh } from "three";
+import { Bone, BufferAttribute, BufferGeometry, Group, type Material, Matrix4, type MeshStandardMaterial, Skeleton, SkinnedMesh } from "three";
 import { unzlibSync } from "fflate";
 import type { UnitKind } from "../../../engine/types.ts";
 import cast from "./cast.bin";
@@ -37,6 +37,17 @@ function pivots(m: Meta): Record<BoneName, readonly [number, number, number]> {
   return { body: [0, 0, 0], head: [0, m.neck, 0], eyes: [0, m.eyes, 0], armL: [-sx, sy, sz], armR: [sx, sy, sz], legL: [-hx, hy, hz], legR: [hx, hy, hz] };
 }
 
+/** Warna dipekatin dan diterangin dikit, biar karakternya nggak tenggelam di atas lantai. */
+function vivid(color: Float32Array, from: number, count: number): void {
+  for (let i = from * 3; i < (from + count) * 3; i += 3) {
+    const r = color[i] ?? 0;
+    const g = color[i + 1] ?? 0;
+    const b = color[i + 2] ?? 0;
+    const grey = r * 0.3 + g * 0.6 + b * 0.1;
+    [r, g, b].forEach((v, c) => (color[i + c] = Math.max(0, Math.min(1, (grey + (v - grey) * 1.22) * 1.12))));
+  }
+}
+
 /** Badan `kind`, ditambah bawaan `mate` kalau fusion (kembar dapet mahkota). */
 function geometry(kind: UnitKind, mate: UnitKind | null): BufferGeometry {
   const key = `${kind}+${mate ?? ""}`;
@@ -69,6 +80,7 @@ function geometry(kind: UnitKind, mate: UnitKind | null): BufferGeometry {
     position.set(geo.positions, base * 3);
     normal.set(geo.normals, base * 3);
     color.set(geo.colors, base * 3);
+    vivid(color, base, geo.mats.length);
     geo.mats.forEach((mat, i) => {
       const bone = geo.bones[i] ?? 0;
       const name = BONES[bone] ?? "body";
@@ -99,7 +111,7 @@ export interface ClayParts {
   meta: Meta;
 }
 
-export function buildClay(kind: UnitKind, mate: UnitKind | null, material: MeshStandardMaterial): ClayParts {
+export function buildClay(kind: UnitKind, mate: UnitKind | null, material: MeshStandardMaterial, outline: Material | null = null): ClayParts {
   const m = meta(kind);
   const at = pivots(m);
   const root = new Group();
@@ -128,6 +140,14 @@ export function buildClay(kind: UnitKind, mate: UnitKind | null, material: MeshS
   mesh.frustumCulled = false;
   root.add(mesh);
   root.updateMatrixWorld(true);
-  mesh.bind(new Skeleton(BONES.map((name) => bones[name])), new Matrix4());
+  const skeleton = new Skeleton(BONES.map((name) => bones[name]));
+  mesh.bind(skeleton, new Matrix4());
+  if (outline) {
+    const shell = new SkinnedMesh(mesh.geometry, outline);
+    shell.name = "garis-tepi";
+    shell.frustumCulled = false;
+    root.add(shell);
+    shell.bind(skeleton, new Matrix4());
+  }
   return { root, bones, meta: m };
 }
