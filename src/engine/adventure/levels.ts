@@ -109,9 +109,11 @@ const EASE: Record<Side, readonly [number, number, number]> = { penjaga: [0, 0.0
  * naruh asal kalah, dan makin ke belakang makin mepet. Level 1 sengaja dilonggarin buat belajar.
  */
 const TUNED: Record<Side, readonly number[]> = {
-  penjaga: [1.35, 1.8, 2.09, 1.59, 1.35, 0.9, 0.9, 0.69, 0.8, 0.54, 2.63, 1.77, 1.65, 1.3, 1.33, 1.08, 1.05, 0.69, 0.69, 0.9, 1.91, 1.69, 1.44, 0.94, 1.15, 0.94, 0.94, 0.94, 0.83, 0.87],
-  hantu: [1.4, 1.7, 1.91, 1.66, 1.55, 1.15, 0.94, 0.98, 0.98, 0.87, 2.38, 1.84, 1.15, 1.23, 1.44, 1.41, 1.15, 0.94, 0.85, 0.83, 2.09, 1.55, 1.26, 1.19, 1.26, 1.08, 1.08, 1.23, 1.01, 1.15],
+  penjaga: [1.35, 1.8, 2.4, 1.56, 1.46, 1.04, 0.76, 0.98, 0.81, 0.68, 2.57, 1.85, 1.9, 1.45, 1.44, 1.17, 1.21, 0.89, 0.77, 0.91, 1.87, 1.59, 1.66, 1.11, 1.16, 1.08, 0.89, 0.92, 0.81, 1.03],
+  hantu: [1.4, 1.7, 2, 1.68, 1.41, 1.12, 1.02, 1.06, 0.82, 0.82, 2.33, 1.67, 1.56, 1.5, 1.51, 1.14, 1.01, 0.95, 1.09, 0.84, 2.33, 1.57, 1.32, 1.25, 1.28, 1.24, 1.24, 1.16, 0.99, 1.24],
 };
+
+export const tunedAt = (side: Side, index: number): number => TUNED[side][index] ?? 1;
 
 export function levelAt(side: Side, index: number, tuned?: number): Level {
   const at = Math.max(0, Math.min(LEVEL_COUNT - 1, Math.floor(index)));
@@ -127,7 +129,7 @@ export function levelAt(side: Side, index: number, tuned?: number): Level {
   // level bos: kerumunannya kayak level 7, sisanya urusan bosnya
   const heat = boss ? 7 : number;
   const crowd = (CROWD[side][world] ?? 1) * (1 - (EASE[side][world] ?? 0) * (heat - 1));
-  const scale = tuned ?? TUNED[side][at] ?? 1;
+  const scale = tuned ?? tunedAt(side, at);
   const waves = boss ? 6 : 4 + Math.floor(number / 2);
   return {
     index: at, number, side, land,

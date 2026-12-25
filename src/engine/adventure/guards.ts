@@ -23,8 +23,8 @@ export interface ProducerInfo {
 }
 
 export const PRODUCERS: Record<ProducerKind, ProducerInfo> = {
-  jamu: { name: "Mbok Jamu", short: "Mbok Jamu", side: "penjaga", desc: "Racikannya ngasilin power terus-terusan. Taruh di belakang." },
-  jenglot: { name: "Jenglot", short: "Jenglot", side: "hantu", desc: "Kecil, tapi ngumpulin power terus-terusan. Taruh di belakang." },
+  jamu: { name: "Mbok Jamu", short: "Mbok Jamu", side: "penjaga", desc: "Racikannya ngasilin power terus-terusan. Bisa fusion sama siapa aja: powernya tetep keluar." },
+  jenglot: { name: "Jenglot", short: "Jenglot", side: "hantu", desc: "Kecil, tapi ngumpulin power terus-terusan. Bisa fusion sama siapa aja: powernya tetep keluar." },
 };
 
 interface ExtraInfo extends ProducerInfo {
@@ -53,6 +53,10 @@ export const isProducer = (kind: GuardKind): kind is ProducerKind => kind === "j
 export const isExtra = (kind: GuardKind): kind is ExtraKind => Object.hasOwn(EXTRAS, kind);
 export const isTrap = (kind: GuardKind): kind is TrapKind => isExtra(kind) && EXTRAS[kind].role === "jebakan";
 export const isMount = (kind: GuardKind): kind is MountKind => isExtra(kind) && EXTRAS[kind].role === "tunggangan";
+/** Berapa penghasil power yang ada di badan ini; tiap satu ngeluarin satu jatah power. */
+export const makersIn = (kind: GuardKind, recipe: readonly GuardKind[]): number => [kind, ...recipe].filter(isProducer).length;
+/** Ada yang bisa berantem di badan ini. Penghasil power polos cuma ngasilin power. */
+export const canFight = (kind: GuardKind, recipe: readonly GuardKind[] = []): boolean => [kind, ...recipe].some((k) => isMeld(k) || isMount(k));
 export const isMeld = (kind: GuardKind): kind is MeldKind => !isProducer(kind) && !isTrap(kind) && !isMount(kind);
 const isExtraKey = (key: string): key is ExtraKind => Object.hasOwn(EXTRAS, key);
 export const EXTRA_KINDS: readonly ExtraKind[] = Object.keys(EXTRAS).filter(isExtraKey);
@@ -149,7 +153,7 @@ const FIGHTING: Record<ReachKind | MountKind, Omit<Base, "name" | "side" | "cost
 function base(kind: GuardKind): Base {
   if (isProducer(kind)) {
     const { name, side } = PRODUCERS[kind];
-    return { name, side, cost: PRODUCER.cost, recharge: PRODUCER.recharge, hp: PRODUCER.hp, dmg: 0, cooldown: 1, reach: 0, style: "doa", abilities: [], tag: "" };
+    return { name, side, cost: PRODUCER.cost, recharge: PRODUCER.recharge, hp: PRODUCER.hp, dmg: 0, cooldown: 1, reach: 0, style: "doa", abilities: [], tag: kind === "jamu" ? "Jamu" : "Jenglot" };
   }
   if (isTrap(kind)) {
     const { name, side, cost, recharge } = EXTRAS[kind];
@@ -182,10 +186,8 @@ export interface Tile {
 /** Hasil naruh `extra` di atas petak yang udah keisi; null = nggak bisa. */
 export function merge(there: Tile, extra: GuardKind): Tile | null {
   if (sideOf(there.kind) !== sideOf(extra) || isTrap(there.kind) || isTrap(extra)) return null;
-  if (isMount(extra)) return isMeld(there.kind) && !there.mount ? { ...there, mount: extra } : null;
+  if (isMount(extra)) return !isMount(there.kind) && canFight(there.kind, there.recipe) && !there.mount ? { ...there, mount: extra } : null;
   if (isMount(there.kind)) return isMeld(extra) ? { kind: extra, recipe: [], mount: there.kind } : null;
-  const same = isProducer(there.kind) || isProducer(extra);
-  if (same && there.kind !== extra) return null;
   if (there.recipe.length >= MAX_FUSION) return null;
   return { ...there, recipe: [...there.recipe, extra] };
 }
@@ -220,7 +222,11 @@ function build(kind: GuardKind, recipe: readonly GuardKind[]): GuardSpec {
   const mates = recipe.map(base);
   const all = [host, ...mates];
   const fusions = recipe.length;
-  const tier = isProducer(kind) ? 0 : tierOf(fusions);
+  const fights = canFight(kind, recipe);
+  // penghasil power nggak ikut nentuin cara nyerangnya, dia cuma nyumbang darah
+  const fighters = [kind, ...recipe].filter((k) => !isProducer(k)).map(base);
+  const lead = fighters[0] ?? host;
+  const tier = fights ? tierOf(fusions) : 0;
   const title = TIER_NAME[tier];
   const strongest = Math.max(...all.map((b) => b.dmg));
   const damage = all.reduce((n, b) => n + b.dmg, 0);
@@ -229,17 +235,17 @@ function build(kind: GuardKind, recipe: readonly GuardKind[]): GuardSpec {
   for (const a of specialOf(kind, recipe)?.extra ?? []) boost[a] ??= 1;
   const abilities = [...new Set<Ability>([...all.flatMap((b) => b.abilities), ...(specialOf(kind, recipe)?.extra ?? [])])];
   const reach = Math.max(...all.map((b) => b.reach));
-  const thrower = host.reach < 3 ? mates.find((m) => m.reach > 3) : undefined;
+  const thrower = lead.reach < 3 ? fighters.find((m) => m.reach > 3) : undefined;
   return {
     kind, recipe, tier, side: host.side,
     name: title ? `${fusionName(kind, recipe)} ${title}` : fusionName(kind, recipe),
     cost: all.reduce((n, b) => n + b.cost, 0), recharge: host.recharge,
     hp: Math.round(all.reduce((n, b) => n + b.hp, 0) * (fusions > 0 ? 1.1 : 1)),
     dmg: Math.round(strongest + 0.72 * (damage - strongest)),
-    cooldown: Math.min(...all.map((b) => b.cooldown)) * 0.985 ** fusions,
+    cooldown: Math.min(...(fights ? fighters : all).map((b) => b.cooldown)) * 0.985 ** fusions,
     // badan jarak deket yang udah berevolusi jangkauannya nambah
     reach: reach < 3 && tier > 0 ? reach + 0.9 : reach,
-    style: thrower?.style ?? host.style,
+    style: thrower?.style ?? lead.style,
     abilities, boost,
   };
 }

@@ -3,7 +3,7 @@
  * Targetnya: yang mikir menang, yang asal kalah.
  */
 import type { UnitKind } from "../types.ts";
-import { type GuardKind, guardSpec, isMeld, isMount, isProducer, isTrap, MAX_FUSION, PRODUCER_OF, sideOf } from "./guards.ts";
+import { canFight, type GuardKind, guardSpec, isMeld, isMount, isProducer, isTrap, makersIn, MAX_FUSION, PRODUCER_OF, sideOf } from "./guards.ts";
 import type { Level } from "./levels.ts";
 import { canMerge, type Card, collect, createSiege, type Guard, guardAt, LANES, play, refusal, type Siege, step, suggestDeck, TILES } from "./siege.ts";
 
@@ -14,16 +14,17 @@ export interface Skill {
   catch: number;
   /** naruh asal, nggak pake mikir */
   careless?: boolean;
+  /** suka ngelebur penghasil power ke penembak dari awal: powernya deres dan cepet berevolusi */
+  brew?: boolean;
 }
 
 const dps = (g: Guard): number => (g.spec.dmg / g.spec.cooldown) * (g.spec.reach > 3 ? 1 + 0.35 * g.spec.tier : 0.5) + (g.mount ? (g.mount.spec.dmg / g.mount.spec.cooldown) * 0.8 : 0);
 
-function choose(s: Siege): void {
+function choose(s: Siege, brew: boolean): void {
   const cards = s.cards.map((card, index) => ({ card, index, spec: guardSpec(card.kind) }));
   const can = (card: Card): boolean => s.time >= card.readyAt && s.power >= card.cost;
   const free = (cols: readonly number[], row: number): number | undefined => cols.find((c) => !guardAt(s, c, row));
-  const makers = s.guards.filter((g) => isProducer(g.kind));
-  const producers = makers.reduce((n, g) => n + 1 + g.recipe.length, 0);
+  const producers = s.guards.reduce((n, g) => n + makersIn(g.kind, g.recipe), 0);
   const maker = cards.find((c) => isProducer(c.card.kind));
   const fighters = cards.filter((c) => isMeld(c.card.kind));
   const shooters = fighters.filter((c) => c.spec.reach > 3).sort((a, b) => b.spec.dmg / b.spec.cooldown - a.spec.dmg / a.spec.cooldown);
@@ -34,7 +35,7 @@ function choose(s: Siege): void {
 
   const rows = Array.from({ length: LANES }, (_, row) => {
     const foes = s.raiders.filter((r) => r.row === row);
-    const mine = s.guards.filter((g) => g.row === row && !isProducer(g.kind) && !isTrap(g.kind));
+    const mine = s.guards.filter((g) => g.row === row && canFight(g.kind, g.recipe));
     const threat = foes.reduce((n, r) => n + r.hp * (r.x < 5 ? 1.6 : 1), 0);
     return { row, foes, mine, threat, power: mine.reduce((n, g) => n + dps(g), 0), nearest: Math.min(99, ...foes.map((r) => r.x)) };
   });
@@ -45,7 +46,7 @@ function choose(s: Siege): void {
     return pick ? play(s, pick.index, col, row) : false;
   };
   const stack = (row: number, list: typeof cards): boolean => {
-    const hosts = s.guards.filter((g) => g.row === row && isMeld(g.kind) && g.spec.reach > 3 && g.recipe.length < MAX_FUSION).sort((a, b) => b.recipe.length - a.recipe.length);
+    const hosts = s.guards.filter((g) => g.row === row && canFight(g.kind, g.recipe) && !isMount(g.kind) && g.spec.reach > 3 && g.recipe.length < MAX_FUSION).sort((a, b) => b.recipe.length - a.recipe.length);
     for (const host of hosts) for (const c of list) if (can(c.card) && canMerge(host, c.card.kind) && refusal(s, c.card, host.col, row) === null) return play(s, c.index, host.col, row);
     return false;
   };
@@ -61,10 +62,15 @@ function choose(s: Siege): void {
     if (stack(urgent.row, shooters)) return;
     if (producers >= 3) return;
   }
-  const want = Math.min(10, 2 + Math.floor(s.time / 11));
+  const want = brew ? Math.min(30, 2 + Math.floor(s.time / 9)) : Math.min(10, 2 + Math.floor(s.time / 11));
   if (maker && producers < want) {
     if (!can(maker.card)) return;
-    for (const col of [0, 1]) for (const row of [2, 1, 3, 0, 4]) if (!guardAt(s, col, row) && play(s, maker.index, col, row)) return;
+    const back = (): boolean => [0, 1].some((col) => [2, 1, 3, 0, 4].some((row) => !guardAt(s, col, row) && play(s, maker.index, col, row)));
+    if (!brew && back()) return;
+    // belakangnya penuh (atau emang sukanya gitu): dilebur ke penembak, powernya tetep keluar
+    const host = s.guards.filter((g) => isMeld(g.kind) && g.spec.reach > 3 && g.recipe.length < MAX_FUSION).sort((a, b) => b.recipe.length - a.recipe.length)[0];
+    if (host && play(s, maker.index, host.col, host.row)) return;
+    if (brew && back()) return;
   }
   const weakest = [...rows].sort((a, b) => a.power - b.power)[0];
   if (!weakest) return;
@@ -112,7 +118,7 @@ export function autoplay(level: Level, owned: readonly GuardKind[], seed: number
       else skipped.add(d.id);
     }
     if (skill.careless) scatter(s);
-    else choose(s);
+    else choose(s, skill.brew ?? false);
   }
   return s;
 }

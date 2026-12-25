@@ -30,7 +30,7 @@
 | Penjaga lapangan | `Guard` | Karakter pemain yang ditaruh di lapangan (kubunya bisa hantu atau penjaga) |
 | Penyerang | `Raider` | Musuh yang dateng dari kanan |
 | Power | `power`, `Drop` | Duit di lapangan buat naruh karakter. Jatuh sendiri (kendi / bola arwah) atau dari penghasil |
-| Penghasil power | `ProducerKind` (`jamu`, `jenglot`) | Mbok Jamu dan Jenglot, cuma ada di adventure |
+| Penghasil power | `ProducerKind` (`jamu`, `jenglot`) | Mbok Jamu dan Jenglot, cuma ada di adventure. Bisa dilebur ke karakter lain, powernya tetep keluar (`makersIn`) |
 | Penyelamat | `Rescue` | Gerobak sayur / keranda terbang di ujung tiap baris, sekali pake |
 | Gelombang | `waves`, `big` | Rombongan penyerang; yang besar ditandain bendera |
 | Markas | `Base` | Bangunan yang dijaga di kiri |

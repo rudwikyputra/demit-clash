@@ -135,7 +135,7 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 
 ### Angka dan keputusan yang diambil agent (belum dikonfirmasi Wik)
 - Fusion mentok di 10. Evolusi di fusion ke-3 (Jagoan: nembus ke musuh di belakang), ke-6 (Sakti: nyebar ke baris sebelah), ke-10 (Legenda: jurus pamungkas tiap 9 detik). Di Duel fusion tetep sekali.
-- Penghasil power cuma bisa digabung sama kembarannya; tiap fusion nambah isi power yang keluar.
+- Penghasil power cuma bisa digabung sama kembarannya; tiap fusion nambah isi power yang keluar. (Diganti di "Versi 8".)
 - Tampilan level (dua mode): Lv 2 selempang, Lv 3 pelindung bahu, Lv 4 jubah, Lv 5 permata melayang. Tampilan fusion: ciri khas bahannya, badan membesar, cincin dan permata sebanyak jumlah fusion, sayap mulai evolusi 1.
 - Karakter khusus (petualangan aja, gratis, kebuka abis menang level 2, 3, 5, 7, 13 di kubunya). Penjaga: Kulit Pisang, Prajurit Tombak, Mercon Bumbung, Maung, Naga Jawa. Hantu: Akar Beringin, Leak, Lubang Kubur, Buaya Putih, Naga Siluman.
 - Jatah pasukan jadi maksimal 7.
@@ -149,3 +149,13 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 ### Keputusan yang diambil agent (belum dikonfirmasi Wik)
 - Tombol "Main" di lobi buka pilihan "Normal" (berlabel Utama) dan "Battle". "Default" dibaca sebagai pilihan yang ditonjolin, bukan langsung jalan.
 - "Main bareng" tetap tombol sendiri. Duel yang belum kelar dilanjutin lewat kartu Battle.
+
+## Versi 8: penghasil power boleh fusion (permintaan Wik, 25 Des)
+- Mbok Jamu dan Jenglot bisa difusion sama karakter lain, nggak cuma sama kembarannya.
+
+### Angka dan keputusan yang diambil agent (belum dikonfirmasi Wik)
+- Bisa dua arah: karakter ditaruh di atas penghasil, atau penghasil ditaruh di atas karakter. Dapet serangan pasangannya, dan powernya tetep keluar.
+- Tiap penghasil di badan itu nyumbang satu jatah power. Penghasil cuma nambah darah dan jatah power, nggak nambah damage.
+- Fusion sama penghasil ikut diitung ke evolusi (3, 6, 10). Penghasil polos nggak berevolusi soalnya nggak nyerang.
+- Level karakter nggak turun gara-gara dilebur sama penghasil.
+- Bakul jamu dan jimat Jenglot ikut nempel di badan hasil fusion.

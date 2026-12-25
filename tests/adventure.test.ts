@@ -7,7 +7,7 @@ import { EXTRA_KINDS, EXTRAS, type GuardKind, guardSpec, MAX_FUSION, merge, PROD
 import { LEVEL_COUNT, levelAt } from "../src/engine/adventure/levels.ts";
 import { extraFrom, extrasOpen, finish, frontier, isOpen, mergeSaga, newSaga, parseSaga } from "../src/engine/adventure/saga.ts";
 import {
-  BREACH_X, canMerge, collect, createSiege, dig, guardAt, LANES, play, type Raider, refusal, rescuesLeft, type Siege, starsNow, step, suggestDeck, TILES,
+  BREACH_X, canMerge, collect, createSiege, dig, DROP_VALUE, guardAt, LANES, play, type Raider, refusal, rescuesLeft, type Siege, starsNow, step, suggestDeck, TILES,
 } from "../src/engine/adventure/siege.ts";
 import { newProfile, parseProfile, settleSaga, shopState } from "../src/engine/progress.ts";
 import { reconcile } from "../src/engine/sync.ts";
@@ -193,26 +193,74 @@ test("tunggangan: bisa berdiri sendiri, bisa dinaikin, dan penunggangnya masih b
   assert.ok(s.events.some((e) => e.type === "attack" && e.mount), "macannya ikut nyerang");
 });
 
-test("penghasil power cuma bisa digabung sama kembarannya, dan isinya jadi lebih banyak", () => {
-  const plain = (kind: GuardKind): Tile => ({ kind, recipe: [], mount: null });
-  assert.equal(merge(plain("jamu"), "bocah"), null);
-  assert.equal(merge(plain("bocah"), "jamu"), null);
-  assert.equal(merge(plain("bocah"), "pocong"), null);
-  assert.equal(merge(plain("pisang"), "bocah"), null);
-  assert.equal(merge(plain("maung"), "naga"), null);
-  assert.ok(merge(plain("jamu"), "jamu"));
-  const value = (count: number): number => {
-    const s = rich(["jamu"]);
-    s.nextSky = Infinity;
+test("penghasil power bisa fusion sama siapa aja: tetep ngasilin power dan dapet serangan pasangannya", () => {
+  for (const [maker, mate, side] of [["jamu", "bocah", "penjaga"], ["jenglot", "kunti", "hantu"]] satisfies [GuardKind, GuardKind, Side][]) {
+    // dua arah: pasangannya ditaruh di atas penghasil, atau kebalikannya
+    for (const [host, extra] of [[maker, mate], [mate, maker]] satisfies [GuardKind, GuardKind][]) {
+      const s = rich([host, extra], side);
+      quiet(s);
+      stack(s, 0, 1, 1, 1, 2);
+      const g = guardAt(s, 1, 2);
+      assert.equal(g?.kind, host);
+      assert.equal(g?.spec.style, guardSpec(mate).style);
+      assert.equal(g?.spec.dmg, guardSpec(mate).dmg);
+      assert.ok(g && g.maxHp > guardSpec(mate).hp);
+      assert.ok(g.spec.cooldown <= guardSpec(mate).cooldown && g.spec.cooldown > guardSpec(mate).cooldown * 0.95, "nggak ikut dicepetin penghasilnya");
+      const foe = dummy(s, 4, 2);
+      run(s, PRODUCER.first + 0.3);
+      assert.ok(foe.hp < foe.maxHp, `${host}+${extra} nyerang`);
+      assert.equal(s.drops.length, 1, `${host}+${extra} ngasilin power`);
+      assert.equal(s.drops[0]?.value, DROP_VALUE);
+    }
+  }
+});
+
+test("penghasil polos cuma ngasilin power; makin banyak dilebur makin gede isinya, termasuk di badan campuran", () => {
+  const value = (count: number, fighter: boolean): number => {
+    const s = rich(["jamu", "bocah"]);
+    quiet(s);
     stack(s, 0, 0, count, 0, 0);
+    if (fighter) {
+      again(s);
+      assert.ok(play(s, 1, 0, 0));
+    }
+    const foe = dummy(s, 3, 0);
     run(s, PRODUCER.first + 0.3);
+    assert.equal(foe.hp < foe.maxHp, fighter);
     return s.drops[0]?.value ?? 0;
   };
-  assert.equal(value(2), value(0) * 3);
+  assert.equal(value(2, false), DROP_VALUE * 3);
+  assert.equal(value(2, true), DROP_VALUE * 3);
+  const s = rich(["jamu"]);
+  stack(s, 0, 0, 10, 0, 0);
+  assert.equal(guardAt(s, 0, 0)?.spec.tier, 0, "tanpa petarung nggak ada serangan yang berevolusi");
+});
+
+test("ngelebur penghasil power nggak nurunin level karakter dan nggak ngulang jam powernya", () => {
+  const s = createSiege(levelAt("penjaga", 0), ["bocah", "jamu"], 5, { bocah: 5 });
+  quiet(s);
+  stack(s, 0, 1, 1, 1, 1);
+  assert.equal(guardAt(s, 1, 1)?.rank, 5);
+  const due = guardAt(s, 1, 1)?.nextPower;
+  run(s, 2);
+  again(s);
+  assert.ok(play(s, 0, 1, 1));
+  assert.equal(guardAt(s, 1, 1)?.nextPower, due);
+  assert.equal(guardAt(s, 1, 1)?.rank, 5);
+});
+
+test("yang nggak bisa digabung: beda kubu, jebakan, dan dua tunggangan", () => {
+  const plain = (kind: GuardKind): Tile => ({ kind, recipe: [], mount: null });
+  assert.equal(merge(plain("bocah"), "pocong"), null);
+  assert.equal(merge(plain("jamu"), "jenglot"), null);
+  assert.equal(merge(plain("pisang"), "bocah"), null);
+  assert.equal(merge(plain("maung"), "naga"), null);
+  assert.equal(merge(plain("jamu"), "maung"), null, "penghasil polos nggak bisa nunggang");
+  assert.ok(merge({ kind: "jamu", recipe: ["bocah"], mount: null }, "maung"));
   const s = rich(["bocah"]);
   play(s, 0, 0, 0);
   const g = guardAt(s, 0, 0);
-  assert.ok(g && canMerge(g, "emak") && !canMerge(g, "mercon"));
+  assert.ok(g && canMerge(g, "emak") && canMerge(g, "jamu") && !canMerge(g, "mercon"));
 });
 
 test("karakter khusus kebuka satu-satu dari menang level", () => {

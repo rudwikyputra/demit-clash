@@ -38,16 +38,18 @@ const jamu: Figure = figure({
     fine(lay("body", "gloss", 0.005, [0.6, 0.645, 0.69].map((y) => ball([0, y, 0.098], 0.01, "#ffd34d")))),
     arms({ skin: "#d39a6c", sleeve: "#1f9a78", long: "panjang" }),
     legs({ skin: "#d39a6c", pants: null, shoe: "sandal", color: "#8a4a1e", stub: true }),
-    ...bakul(),
     // segelas jamu kunyit di tangan kanan
     fine(lay("armR", "gloss", 0.0065, cyl([0.22, 0.42, 0.115], 0.034, 0.048, 0.01, "#ffc21e"), tor([0.22, 0.468, 0.115], 0.031, 0.007, "#fff6d0"))),
   ],
-  gear: [],
+  // bakulnya ikut dibawa kalau dia dilebur ke karakter lain
+  gear: bakul(),
   eyes: eyes({ r: 0.05, open: 0.7, iris2: "#8a5a22" }),
   scale: 0.96,
 });
 
 const KULIT = "#8a6248";
+/** kalung jimat: nempel di dada siapa aja yang nyatu sama Jenglot */
+const jimat = () => fine(lay("body", "gloss", 0.006, Array.from({ length: 7 }, (_, i) => ball([Math.cos(0.45 + i * 0.375) * 0.088, 0.655 - Math.sin(0.45 + i * 0.375) * 0.05, 0.085], 0.014, i % 2 ? "#e8463c" : "#ffd34d", 0.003))));
 const jenglot: Figure = figure({
   layers: [
     head({ skin: KULIT, mouth: "taring", blush: null, jaw: 0.82, nose: 0.8, ears: "lancip" }),
@@ -56,12 +58,9 @@ const jenglot: Figure = figure({
     robe("#3a2a4a", 0.2, { sash: "#d9a02a", torn: 0.06, flare: 0.16, wide: 0.92 }),
     arms({ skin: KULIT, sleeve: null, thick: 0.78, claws: "#fff2c8" }),
     legs({ skin: KULIT, pants: null, shoe: "nyeker", thick: 0.8 }),
-    // kalung jimat
-    fine(lay("body", "gloss", 0.006, Array.from({ length: 7 }, (_, i) => ball([Math.cos(0.45 + i * 0.375) * 0.088, 0.655 - Math.sin(0.45 + i * 0.375) * 0.05, 0.085], 0.014, i % 2 ? "#e8463c" : "#ffd34d", 0.003)))),
-    p.bolaSihir(1, "#c98aff"),
     p.bolaSihir(-1, "#c98aff"),
   ],
-  gear: [],
+  gear: [jimat(), p.bolaSihir(1, "#c98aff")],
   eyes: eyes({ r: 0.062, gap: 0.08, iris: "#7a1a08", iris2: "#ff8a1e", white: "#ffe98a", pupil: 0.24, lid: "#6a4a38", open: 0.8, tilt: -0.1 }),
   scale: 0.8,
 });

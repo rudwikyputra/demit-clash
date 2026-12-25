@@ -1,6 +1,6 @@
 /** Layar mode adventure: peta level, pilih pasukan, terus jaga markasnya. */
 import {
-  EXTRA_KINDS, EXTRAS, GUARD_TEXT, type GuardKind, guardSpec, isExtra, isProducer, isTrap, MAX_FUSION, nameOf, PRODUCER_OF, PRODUCERS, shortOf, TIER_AT, TIER_NAME, TIER_TEXT,
+  canFight, EXTRA_KINDS, EXTRAS, GUARD_TEXT, type GuardKind, guardSpec, isExtra, isProducer, isTrap, makersIn, MAX_FUSION, nameOf, PRODUCER_OF, PRODUCERS, shortOf, TIER_AT, TIER_NAME, TIER_TEXT,
 } from "../../engine/adventure/guards.ts";
 import { LANDS, LEVEL_COUNT, LEVELS_PER_LAND, landName, type Level, levelAt } from "../../engine/adventure/levels.ts";
 import { extraFrom, extrasOpen, frontier, isOpen, starsAt, totalStars } from "../../engine/adventure/saga.ts";
@@ -327,7 +327,9 @@ export function createAdventure(ui: AdventureUi): Adventure {
         ? `Musuh dateng dari kanan. Tarik ${PRODUCERS[PRODUCER_OF[side]].name} ke kolom paling kiri dulu.`
         : level.index === 1
           ? `Taruh karakter di atas temennya buat fusion, boleh sampai ${MAX_FUSION} kali. Fusion ke-${TIER_AT[1]}, ${TIER_AT[2]}, sama ${TIER_AT[3]} bikin dia berevolusi.`
-          : `${level.landName}, level ${level.number}: ${level.title}.`,
+          : level.index === 2
+            ? `${nameOf(PRODUCER_OF[side])} juga bisa fusion sama siapa aja: jadi bisa nyerang, powernya tetep keluar.`
+            : `${level.landName}, level ${level.number}: ${level.title}.`,
     );
   }
 
@@ -594,8 +596,10 @@ export function createAdventure(ui: AdventureUi): Adventure {
     if (isTrap(g.kind)) return describe(g.kind);
     const count = g.recipe.length;
     if (count === 0) return `${describe(g.kind)}${g.mount ? ` Lagi nunggang ${shortOf(g.mount.kind)}.` : ""}`;
-    if (isProducer(g.kind)) return `${g.spec.name}: fusion ${count}/${MAX_FUSION}, tiap keluar power nilainya ${count + 1}x.`;
-    return `${g.spec.name}: fusion ${count}/${MAX_FUSION}. ${ahead(count)}`;
+    const makers = makersIn(g.kind, g.recipe);
+    const income = makers > 0 ? ` Ngasilin power ${makers}x.` : "";
+    if (!canFight(g.kind, g.recipe)) return `${g.spec.name}: fusion ${count}/${MAX_FUSION}.${income}`;
+    return `${g.spec.name}: fusion ${count}/${MAX_FUSION}.${income} ${ahead(count)}`;
   }
 
   /** Apa yang nunggu di fusion berikutnya. */
@@ -651,9 +655,12 @@ export function createAdventure(ui: AdventureUi): Adventure {
       else if (e.type === "rescue") tell(s, `jaga-${e.row}`, side === "penjaga" ? "Gerobak sayur nyelametin baris itu. Cuma sekali!" : "Keranda terbang nyelametin baris itu. Cuma sekali!");
       else if (e.type === "fuse") {
         sound.sfx(e.evolved ? "evolusi" : "fusion");
-        const maker = !e.evolved && s.siege.guards.some((g) => g.id === e.id && isProducer(g.kind));
+        const made = s.siege.guards.find((g) => g.id === e.id);
+        const makers = made ? makersIn(made.kind, made.recipe) : 0;
+        const idle = made !== undefined && !canFight(made.kind, made.recipe);
         if (e.evolved) ui.say(`${e.name}! Sekarang ${TIER_TEXT[e.tier] ?? "makin kuat"}.`);
-        else ui.say(maker ? `${e.name}: power yang keluar jadi ${e.count + 1}x.` : `${e.name}, fusion ke-${e.count}. ${ahead(e.count)}`);
+        else if (idle) ui.say(`${e.name}: power yang keluar jadi ${makers}x.`);
+        else ui.say(`${e.name}, fusion ke-${e.count}. ${makers > 0 ? `Nyerang sambil ngasilin power ${makers}x. ` : ""}${ahead(e.count)}`);
       } else if (e.type === "ride") ui.say(`${e.name}!`);
       else if (e.type === "trap") sound.sfx(e.kind === "mercon" ? "ledakan" : e.kind === "pisang" ? "kepleset" : "gaib");
       else if (e.type === "breach") sound.sfx("ledakan");

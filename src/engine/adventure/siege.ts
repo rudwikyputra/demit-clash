@@ -7,7 +7,7 @@ import { makeRng, type Rng } from "../rng.ts";
 import type { Side, SkillKind, UnitKind } from "../types.ts";
 import { type Ability, type AttackStyle, UNITS } from "../units.ts";
 import {
-  EXTRAS, type GuardKind, guardSpec, type GuardSpec, isExtra, isMount, isProducer, isTrap, merge, type MountKind, PRODUCER, raiderSpec, type RaiderSpec, RIDE, sideOf, type Tier,
+  canFight, EXTRAS, type GuardKind, guardSpec, type GuardSpec, isExtra, isMount, isProducer, isTrap, makersIn, merge, type MountKind, PRODUCER, raiderSpec, type RaiderSpec, RIDE, sideOf, type Tier,
   type Tile, TRAP, type TrapKind,
 } from "./guards.ts";
 import type { Level } from "./levels.ts";
@@ -282,7 +282,7 @@ function makeGuard(s: Siege, tile: Tile, col: number, row: number, rank: number)
   return {
     team: "guard", id: s.ids++, kind: tile.kind, recipe: tile.recipe, spec, mount, col, row, hp, maxHp: hp, rank, hits: 0, struck: 0,
     nextAttack: s.time + 0.6, nextSpecial: s.time + 1, stunUntil: 0, frozenUntil: 0, thawedUntil: 0, burnUntil: 0, burnDps: 0, nextBurn: 0,
-    nextPower: isProducer(tile.kind) ? s.time + PRODUCER.first : Infinity, nextUltimate: s.time + 2,
+    nextPower: makersIn(tile.kind, tile.recipe) > 0 ? s.time + PRODUCER.first : Infinity, nextUltimate: s.time + 2,
     uses: isTrap(tile.kind) ? TRAP[tile.kind].uses : 0, armedAt: isTrap(tile.kind) ? s.time + TRAP[tile.kind].arm : 0,
   };
 }
@@ -304,12 +304,16 @@ export function play(s: Siege, index: number, col: number, row: number): boolean
   const parts = 1 + there.recipe.length;
   const ride = joined.recipe.length === there.recipe.length;
   // level hasilnya rata-rata semua bahan; naik tunggangan nggak ngubah level
-  const rank = ride ? (isMount(there.kind) ? rankFor(s, card.kind) : there.rank) : (there.rank * parts + rankFor(s, card.kind)) / (parts + 1);
+  // penghasil power nggak punya level, jadi nggak ikut diitung
+  const fighters = parts - makersIn(there.kind, there.recipe);
+  const rank = ride
+    ? (isMount(there.kind) ? rankFor(s, card.kind) : there.rank)
+    : isProducer(card.kind) ? there.rank : (there.rank * fighters + rankFor(s, card.kind)) / (fighters + 1);
   const made = makeGuard(s, joined, col, row, rank);
   // luka lama kebawa sebagian: yang baru gabung bawa darah penuh
   made.hp = Math.round(made.maxHp * Math.min(1, 0.5 + (there.hp / there.maxHp) * 0.5));
   made.nextUltimate = Math.max(made.nextUltimate, there.nextUltimate);
-  if (isProducer(made.kind)) made.nextPower = there.nextPower;
+  if (Number.isFinite(there.nextPower)) made.nextPower = there.nextPower;
   s.guards = s.guards.filter((g) => g !== there);
   s.guards.push(made);
   if (ride && made.mount) s.events.push({ type: "ride", id: made.id, at: spotOf(made), name: `${made.spec.name} + ${made.mount.spec.name}` });
@@ -509,13 +513,11 @@ function preyOf(s: Siege, g: Guard, spec: GuardSpec = g.spec): Raider | undefine
 }
 
 function guardTurn(s: Siege, g: Guard): void {
-  if (isProducer(g.kind)) {
-    if (s.time >= g.nextPower) {
-      g.nextPower = s.time + PRODUCER.every;
-      dropPower(s, g.col + 0.25, g.row, "karakter", DROP_VALUE * (1 + g.recipe.length));
-    }
-    return;
+  if (s.time >= g.nextPower) {
+    g.nextPower = s.time + PRODUCER.every;
+    dropPower(s, g.col + 0.25, g.row, "karakter", DROP_VALUE * makersIn(g.kind, g.recipe));
   }
+  if (!isTrap(g.kind) && !canFight(g.kind, g.recipe)) return;
   if (isTrap(g.kind)) return trapTurn(s, g, g.kind);
   if (helpless(s, g)) return;
   if (g.mount && s.time >= g.mount.nextAttack) {
