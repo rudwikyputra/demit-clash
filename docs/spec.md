@@ -159,3 +159,7 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 - Fusion sama penghasil ikut diitung ke evolusi (3, 6, 10). Penghasil polos nggak berevolusi soalnya nggak nyerang.
 - Level karakter nggak turun gara-gara dilebur sama penghasil.
 - Bakul jamu dan jimat Jenglot ikut nempel di badan hasil fusion.
+- (Tambahan, permintaan Wik 25 Des) Mbok Jamu dan Jenglot masuk toko dan bisa di-upgrade.
+  - Pilihan agent: udah punya dari awal, Lv 1-5 dengan harga sama kayak karakter lain. Tiap level darah +8% dan power keluar 10% lebih sering (12,5 detik jadi 8,9 detik di Lv 5). Perlengkapan di badannya ikut nongol.
+  - Pas dilebur, level penghasil cuma ngaruh ke cepetnya power; kuatnya petarung tetep dari level petarungnya.
+  - Susahnya dunia 2 dan 3 dinaikin dikit: upgrade penghasil itu untung, tapi nggak wajib.

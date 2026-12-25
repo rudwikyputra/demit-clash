@@ -1127,7 +1127,7 @@ export class Stage {
   /** Foto kecil karakter buat tombol, dirender pake model yang sama. */
   portrait(kind: GuardKind, rank = 1, full = false): string {
     const scene = new Scene();
-    const rig = isUnitKind(kind) ? buildModel(kind, null, this.mats, this.sculpted, rank) : clayModel(kind, PLAIN, sideOf(kind), this.mats, "ringan");
+    const rig = isUnitKind(kind) ? buildModel(kind, null, this.mats, this.sculpted, rank) : clayModel(kind, isProducer(kind) ? { ...PLAIN, rank } : PLAIN, sideOf(kind), this.mats, "ringan");
     // jebakan dan tunggangan bentuknya rebah, jadi difoto utuh
     const whole = !isMeld(kind) && !isProducer(kind);
     rig.root.rotation.y = 0.32;

@@ -1,4 +1,5 @@
 import type { Origin, Side, SkillKind, UnitKind } from "./types.ts";
+import { isProducer, isShopKind, type Ranks, type ShopKind } from "./adventure/guards.ts";
 import { finish, landsBeaten, newSaga, parseSaga, type Prize, type Saga, type Stars } from "./adventure/saga.ts";
 import { isUnitKind, PRICE, ROSTER, SKILL_KINDS, STARTERS, UNITS } from "./units.ts";
 
@@ -32,7 +33,7 @@ export interface Profile {
   /** karakter yang udah dibeli, dua kubu jadi satu */
   owned: readonly UnitKind[];
   /** level upgrade tiap karakter; yang nggak ada = level 1 */
-  ranks: Partial<Record<UnitKind, number>>;
+  ranks: Ranks;
   skills: readonly SkillKind[];
   /** bintang mode adventure */
   saga: Saga;
@@ -104,19 +105,20 @@ export const MAX_RANK = 5;
 /** harga naik ke level berikutnya = level sekarang kali segini */
 const UPGRADE_STEP = 150;
 
-export const rankOf = (profile: Profile, kind: UnitKind): number => profile.ranks[kind] ?? 1;
+export const rankOf = (profile: Profile, kind: ShopKind): number => profile.ranks[kind] ?? 1;
 export const upgradeCost = (rank: number): number => rank * UPGRADE_STEP;
 
 export type UpgradeState = "belum-punya" | "mentok" | "kurang" | "bisa";
 
-export function upgradeState(profile: Profile, kind: UnitKind): UpgradeState {
-  if (!UNITS[kind].starter && !profile.owned.includes(kind)) return "belum-punya";
+export function upgradeState(profile: Profile, kind: ShopKind): UpgradeState {
+  // penghasil power udah punya dari awal
+  if (!isProducer(kind) && !UNITS[kind].starter && !profile.owned.includes(kind)) return "belum-punya";
   const rank = rankOf(profile, kind);
   if (rank >= MAX_RANK) return "mentok";
   return profile.points >= upgradeCost(rank) ? "bisa" : "kurang";
 }
 
-export function upgrade(profile: Profile, kind: UnitKind): Profile | null {
+export function upgrade(profile: Profile, kind: ShopKind): Profile | null {
   if (upgradeState(profile, kind) !== "bisa") return null;
   const rank = rankOf(profile, kind);
   return { ...profile, points: profile.points - upgradeCost(rank), ranks: { ...profile.ranks, [kind]: rank + 1 } };
@@ -179,7 +181,7 @@ export function parseRanks(value: unknown): Profile["ranks"] {
   if (typeof value !== "object" || value === null) return {};
   const ranks: Profile["ranks"] = {};
   for (const [kind, rank] of Object.entries(value)) {
-    if (isUnitKind(kind) && whole(rank, 2)) ranks[kind] = Math.min(MAX_RANK, rank);
+    if (isShopKind(kind) && whole(rank, 2)) ranks[kind] = Math.min(MAX_RANK, rank);
   }
   return ranks;
 }

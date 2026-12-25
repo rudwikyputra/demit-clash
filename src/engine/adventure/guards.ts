@@ -1,6 +1,7 @@
 /** Angka karakter di mode adventure: sebagai penjaga markas (`GuardSpec`) dan sebagai penyerang (`RaiderSpec`). */
+import { RANK_STATS } from "../battle.ts";
 import type { Side, UnitKind } from "../types.ts";
-import { type Ability, type AttackStyle, SPECIALS, specOf, UNITS } from "../units.ts";
+import { type Ability, type AttackStyle, isUnitKind, SPECIALS, specOf, UNITS } from "../units.ts";
 
 /** Penghasil power tiap kubu: nggak nyerang, cuma ngasilin power. */
 export type ProducerKind = "jamu" | "jenglot";
@@ -13,6 +14,10 @@ export type MountKind = "maung" | "naga" | "buaya" | "siluman";
 export type ExtraKind = ReachKind | TrapKind | MountKind;
 /** yang bisa dilebur jadi satu badan */
 export type MeldKind = UnitKind | ReachKind;
+/** yang bisa di-upgrade dari toko */
+export type ShopKind = UnitKind | ProducerKind;
+/** level upgrade tiap karakter; yang nggak ada = level 1 */
+export type Ranks = Partial<Record<ShopKind, number>>;
 export type GuardKind = UnitKind | ProducerKind | ExtraKind;
 
 export interface ProducerInfo {
@@ -50,6 +55,7 @@ export const EXTRAS: Record<ExtraKind, ExtraInfo> = {
 
 export const PRODUCER_OF: Record<Side, ProducerKind> = { penjaga: "jamu", hantu: "jenglot" };
 export const isProducer = (kind: GuardKind): kind is ProducerKind => kind === "jamu" || kind === "jenglot";
+export const isShopKind = (value: unknown): value is ShopKind => isUnitKind(value) || value === "jamu" || value === "jenglot";
 export const isExtra = (kind: GuardKind): kind is ExtraKind => Object.hasOwn(EXTRAS, kind);
 export const isTrap = (kind: GuardKind): kind is TrapKind => isExtra(kind) && EXTRAS[kind].role === "jebakan";
 export const isMount = (kind: GuardKind): kind is MountKind => isExtra(kind) && EXTRAS[kind].role === "tunggangan";
@@ -117,6 +123,9 @@ const DAMAGE: Partial<Record<UnitKind, number>> = { kunti: 24, ustaz: 18, wewe: 
 const HEALTH: Partial<Record<UnitKind, number>> = { kunti: 80, bocah: 90, pemanah: 100, tuyul: 110, banas: 110 };
 
 export const PRODUCER = { cost: 50, recharge: 6, hp: 130, first: 5, every: 12.5 } as const;
+/** tiap level upgrade, power keluar 10% lebih sering */
+export const makerEvery = (rank: number): number => PRODUCER.every / (1 + 0.1 * (rank - 1));
+export const makerHp = (rank: number): number => Math.round(PRODUCER.hp * (1 + RANK_STATS * (rank - 1)));
 
 /** Angka jebakan. `arm` = detik sampai siap, `rest` = jeda antar pakai. */
 export const TRAP: Record<TrapKind, { arm: number; uses: number; rest: number; damage: number; stun: number }> = {

@@ -4,9 +4,9 @@
  *        npm run tune:adventure [jumlah ulangan] [penjaga|hantu]      cari pengali kerumunan buat TUNED di levels.ts
  */
 import { autoplay, type Skill } from "../src/engine/adventure/autoplay.ts";
-import { EXTRA_KINDS, EXTRAS, type GuardKind } from "../src/engine/adventure/guards.ts";
+import { EXTRA_KINDS, EXTRAS, type GuardKind, PRODUCER_OF, type Ranks } from "../src/engine/adventure/guards.ts";
 import { LANDS, LEVEL_COUNT, LEVELS_PER_LAND, type Level, levelAt, tunedAt } from "../src/engine/adventure/levels.ts";
-import type { Side, UnitKind } from "../src/engine/types.ts";
+import type { Side } from "../src/engine/types.ts";
 import { ROSTER, UNITS } from "../src/engine/units.ts";
 
 const tune = process.argv.includes("--tune");
@@ -25,7 +25,7 @@ function rate(side: Side, level: Level, skill: Skill): number {
   // anggapannya pemain udah beli karakter dunia sebelumnya, dan upgrade seperlunya
   const units = ROSTER[side].filter((k) => UNITS[k].starter || LANDS.indexOf(UNITS[k].origin) < world);
   const owned: GuardKind[] = [...units, ...EXTRA_KINDS.filter((k) => EXTRAS[k].side === side && EXTRAS[k].after < level.index)];
-  const ranks: Partial<Record<UnitKind, number>> = Object.fromEntries(units.map((k) => [k, 1 + world]));
+  const ranks: Ranks = Object.fromEntries([...units, PRODUCER_OF[side]].map((k) => [k, 1 + world]));
   let wins = 0;
   for (let seed = 0; seed < runs; seed++) if (autoplay(level, owned, seed * 7919 + level.index, ranks, skill).result === "menang") wins++;
   return wins / runs;

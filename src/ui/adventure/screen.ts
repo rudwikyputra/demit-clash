@@ -257,6 +257,8 @@ export function createAdventure(ui: AdventureUi): Adventure {
     const fixed = button("card", "", () => showDeck(level, chosen, `${PRODUCERS[maker].name}: ${PRODUCERS[maker].desc} Selalu ikut.`));
     fixed.append(node("span", "nm", shortOf(maker)));
     cardFace(maker, fixed);
+    const skill = ui.profile().ranks[maker] ?? 1;
+    if (skill > 1) fixed.append(node("em", "rank", `Lv${skill}`));
     fixed.setAttribute("aria-pressed", "true");
     fixed.setAttribute("aria-label", `${PRODUCERS[maker].name}, selalu ikut`);
     grid.append(fixed);
@@ -274,7 +276,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
       });
       b.append(node("span", "nm", shortOf(kind)));
       cardFace(kind, b);
-      const rank = isExtra(kind) || isProducer(kind) ? 1 : (ui.profile().ranks[kind] ?? 1);
+      const rank = isExtra(kind) ? 1 : (ui.profile().ranks[kind] ?? 1);
       if (isExtra(kind)) b.append(node("em", "rank", ROLE_TAG[EXTRAS[kind].role]));
       if (rank > 1) b.append(node("em", "rank", `Lv${rank}`));
       b.setAttribute("aria-pressed", String(on));

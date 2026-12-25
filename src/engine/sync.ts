@@ -1,7 +1,7 @@
 /** Nyocokin kemajuan di HP sama yang di akun, biar nggak ada yang ketimpa data lama. */
+import { isShopKind } from "./adventure/guards.ts";
 import { mergeSaga } from "./adventure/saga.ts";
 import { newProfile, priceOf, type Profile, upgradeCost } from "./progress.ts";
-import { isUnitKind } from "./units.ts";
 
 export interface Saved {
   profile: Profile;
@@ -16,7 +16,7 @@ export const emptySave = (): Saved => ({ profile: newProfile(), updated: 0, base
 function higher(mine: Profile["ranks"], theirs: Profile["ranks"]): Profile["ranks"] {
   const out: Profile["ranks"] = { ...theirs };
   for (const [kind, rank] of Object.entries(mine)) {
-    if (isUnitKind(kind)) out[kind] = Math.max(rank, out[kind] ?? 1);
+    if (isShopKind(kind)) out[kind] = Math.max(rank, out[kind] ?? 1);
   }
   return out;
 }

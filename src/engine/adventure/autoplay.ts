@@ -2,8 +2,7 @@
  * Dua pemain otomatis buat nyetel susahnya level dan test: yang mikir (`choose`) dan yang naruh asal (`scatter`).
  * Targetnya: yang mikir menang, yang asal kalah.
  */
-import type { UnitKind } from "../types.ts";
-import { canFight, type GuardKind, guardSpec, isMeld, isMount, isProducer, isTrap, makersIn, MAX_FUSION, PRODUCER_OF, sideOf } from "./guards.ts";
+import { canFight, type GuardKind, guardSpec, isMeld, isMount, isProducer, isTrap, makersIn, MAX_FUSION, PRODUCER_OF, type Ranks, sideOf } from "./guards.ts";
 import type { Level } from "./levels.ts";
 import { canMerge, type Card, collect, createSiege, type Guard, guardAt, LANES, play, refusal, type Siege, step, suggestDeck, TILES } from "./siege.ts";
 
@@ -103,7 +102,7 @@ function scatter(s: Siege): void {
 }
 
 /** Mainin satu level sampai kelar (paling lama 10 menit waktu game). */
-export function autoplay(level: Level, owned: readonly GuardKind[], seed: number, ranks: Partial<Record<UnitKind, number>> = {}, skill: Skill = { think: 0.8, catch: 0.9 }): Siege {
+export function autoplay(level: Level, owned: readonly GuardKind[], seed: number, ranks: Ranks = {}, skill: Skill = { think: 0.8, catch: 0.9 }): Siege {
   const deck: GuardKind[] = [PRODUCER_OF[level.side], ...suggestDeck(level, owned.filter((k) => sideOf(k) === level.side))];
   const s = createSiege(level, deck, seed, ranks);
   const skipped = new Set<number>();

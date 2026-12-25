@@ -8,7 +8,7 @@ import {
 } from "../engine/progress.ts";
 import { type Army, type Cell, COLS, other, ROWS, type Side, type SkillKind, SLOTS, type UnitKind } from "../engine/types.ts";
 import { ABILITY_TEXT, ENERGY_MAX, ROSTER, SKILL_KINDS, SKILLS, specOf, SPECIALS, STARTERS, UNITS } from "../engine/units.ts";
-import { EXTRA_KINDS, type GuardKind } from "../engine/adventure/guards.ts";
+import { EXTRA_KINDS, type GuardKind, isProducer, makerEvery, makerHp, PRODUCER_OF, type ProducerKind, PRODUCERS, type ShopKind } from "../engine/adventure/guards.ts";
 import { type Sfx, Sound } from "./audio.ts";
 import { homeScreen } from "./home.ts";
 import { SKILL_ICONS, SOUND_OFF, SOUND_ON, UI_ICONS } from "./icons.ts";
@@ -98,7 +98,7 @@ let quality: Quality = "tinggi";
 let qualityChosen = false;
 const portraits = new Map<GuardKind, string>();
 /** level karakter di foto yang sekarang dipajang */
-const shotAt = new Map<UnitKind, number>();
+const shotAt = new Map<ShopKind, number>();
 
 /** Fotonya dijepret ulang tiap level karakternya berubah, jadi perlengkapannya keliatan di kartu. */
 function refreshPortraits(): void {
@@ -482,7 +482,7 @@ function setupMarks(): PadMark[] {
   return marks;
 }
 
-function portrait(kind: UnitKind): HTMLImageElement {
+function portrait(kind: ShopKind): HTMLImageElement {
   const img = node("img", "por");
   img.src = portraits.get(kind) ?? "";
   img.alt = "";
@@ -1099,12 +1099,37 @@ function shopRow(kind: UnitKind, again: () => void): HTMLLIElement {
   return li;
 }
 
+const seconds = (n: number): string => `${n.toFixed(1).replace(".", ",").replace(",0", "")} dtk`;
+
+/** Mbok Jamu dan Jenglot: udah punya dari awal, tinggal di-upgrade. */
+function makerRow(kind: ProducerKind, again: () => void): HTMLLIElement {
+  const spec = PRODUCERS[kind];
+  const rank = rankOf(state.profile, kind);
+  const li = node("li", spec.side);
+  const text = node("div");
+  text.append(node("b", "", `${spec.name} · Lv ${rank}`), node("span", "", spec.desc), node("small", "", `Khusus mode Normal · power tiap ${seconds(makerEvery(rank))}`));
+  const done = upgradeState(state.profile, kind) === "mentok";
+  const open = upgrade(state.profile, kind) !== null;
+  const act = button(open ? "act go buy" : "act buy", done ? "MAX" : `Lv ${rank + 1} · ${upgradeCost(rank)}`, () => {
+    // dihitung ulang waktu dipencet: profil bisa udah diganti isi akun sejak toko dibuka
+    const next = upgrade(state.profile, kind);
+    if (!next) return again();
+    const before = rankOf(state.profile, kind);
+    keep(next);
+    showLevelUp(kind, before, again);
+  });
+  act.disabled = !open;
+  act.setAttribute("aria-label", done ? `${spec.name} udah level maksimal` : `Upgrade ${spec.name} ke level ${rank + 1}, ${upgradeCost(rank)} poin`);
+  li.append(portrait(kind), text, act);
+  return li;
+}
+
 /** perlengkapan yang nongol di badan tiap naik level */
 const GEAR = ["", "", "Selempang pangkat", "Pelindung bahu", "Jubah panjang", "Permata sakti"] as const;
 
 /** Karakter naik level: wujud lama dan barunya disandingin, sama apa aja yang naik. */
-function showLevelUp(kind: UnitKind, before: number, back: () => void): void {
-  const spec = UNITS[kind];
+function showLevelUp(kind: ShopKind, before: number, back: () => void): void {
+  const spec = isProducer(kind) ? PRODUCERS[kind] : UNITS[kind];
   const after = before + 1;
   sound.sfx("evolusi");
   const pair = node("div", `levelup ${spec.side}`);
@@ -1122,10 +1147,16 @@ function showLevelUp(kind: UnitKind, before: number, back: () => void): void {
     li.append(node("span", "", name), node("i", "", was), node("b", "", now));
     stats.append(li);
   };
-  const power = (rank: number): number => 1 + RANK_STATS * (rank - 1);
-  row("Darah", `${Math.round(spec.hp * power(before))}`, `${Math.round(spec.hp * power(after))}`);
-  row("Damage", `${Math.round(spec.dmg * power(before))}`, `${Math.round(spec.dmg * power(after))}`);
-  row("Kemampuan", `${abilityPower(before)}x`, `${abilityPower(after)}x`);
+  if (isProducer(kind)) {
+    row("Darah", `${makerHp(before)}`, `${makerHp(after)}`);
+    row("Power keluar tiap", seconds(makerEvery(before)), seconds(makerEvery(after)));
+  } else {
+    const { hp, dmg } = UNITS[kind];
+    const power = (rank: number): number => 1 + RANK_STATS * (rank - 1);
+    row("Darah", `${Math.round(hp * power(before))}`, `${Math.round(hp * power(after))}`);
+    row("Damage", `${Math.round(dmg * power(before))}`, `${Math.round(dmg * power(after))}`);
+    row("Kemampuan", `${abilityPower(before)}x`, `${abilityPower(after)}x`);
+  }
   overlay([
     node("h2", "", `${spec.name} naik ke Lv ${after}!`), pair, node("p", "level-up", `Dapet ${GEAR[after] ?? "tenaga baru"}`), stats, button("act go", "Mantap", back),
   ]);
@@ -1155,6 +1186,9 @@ function showShop(side: Side, back: () => void): void {
     ["Bawaan", STARTERS[side]],
     ...WORLDS.map((w): [string, readonly UnitKind[]] => [w.name, ROSTER[side].filter((k) => !UNITS[k].starter && UNITS[k].origin === w.id)]),
   ];
+  const makers = node("ul", "units shop");
+  makers.append(makerRow(PRODUCER_OF[side], () => showShop(side, back)));
+  parts.push(node("h3", "", "Penghasil power"), makers);
   for (const [title, kinds] of groups) {
     const list = node("ul", "units shop");
     list.append(...kinds.map((kind) => shopRow(kind, () => showShop(side, back))));
@@ -1529,7 +1563,12 @@ async function main(): Promise<void> {
       await nextFrame();
     }
   }
-  for (const kind of ["jamu", "jenglot", ...EXTRA_KINDS] as const) portraits.set(kind, stage.portrait(kind));
+  for (const kind of EXTRA_KINDS) portraits.set(kind, stage.portrait(kind));
+  for (const kind of Object.values(PRODUCER_OF)) {
+    const rank = rankOf(state.profile, kind);
+    shotAt.set(kind, rank);
+    portraits.set(kind, stage.portrait(kind, rank));
+  }
   stage.setQuality(quality);
   stage.onImpact = () => sound.sfx("ledakan");
   window.addEventListener("blur", cancelDrag);

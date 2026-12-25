@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  benchOf, buy, difficulty, enemyPool, enemySkills, forfeit, newGame, newProfile, parseGame, parseProfile, type Profile, settle, shopState, toggleSkill, upgrade, upgradeState, worldOf,
+  benchOf, buy, difficulty, enemyPool, enemySkills, forfeit, MAX_RANK, newGame, newProfile, parseGame, parseProfile, type Profile, settle, shopState, toggleSkill, upgrade, upgradeState, worldOf,
 } from "../src/engine/progress.ts";
+import { reconcile } from "../src/engine/sync.ts";
 import { ROSTER, STARTERS, UNITS } from "../src/engine/units.ts";
 
 const at = (over: Partial<Profile>): Profile => ({ ...newProfile(), ...over });
@@ -126,4 +127,19 @@ test("upgrade: bayar pake poin, mentok di level 5, harus punya dulu", () => {
   assert.equal(upgradeState(at({ points: 9999, ranks: { hansip: 5 } }), "hansip"), "mentok");
   assert.deepEqual(parseProfile(JSON.parse(JSON.stringify(profile)))?.ranks, { hansip: 5 });
   assert.deepEqual(parseProfile({ ...profile, ranks: { hansip: 99, naga: 3, emak: "x" } })?.ranks, { hansip: 5 });
+});
+
+test("penghasil power bisa di-upgrade dari awal, kesimpen, dan nggak ilang pas nyocokin akun", () => {
+  let profile: Profile = { ...newProfile(), points: 1500 };
+  for (const kind of ["jamu", "jenglot"] as const) assert.equal(upgradeState(profile, kind), "bisa");
+  for (let rank = 1; rank < MAX_RANK; rank++) profile = upgrade(profile, "jamu") ?? profile;
+  assert.equal(profile.ranks.jamu, MAX_RANK);
+  assert.equal(profile.points, 0);
+  assert.equal(upgradeState({ ...profile, points: 9999 }, "jamu"), "mentok");
+  assert.equal(upgradeState(profile, "jenglot"), "kurang");
+  assert.deepEqual(parseProfile(JSON.parse(JSON.stringify(profile)))?.ranks, { jamu: 5 });
+  const phone = { profile: { ...profile, points: 10 }, updated: 900, base: 500 };
+  const account = { profile: { ...newProfile(), points: 1400, ranks: { jenglot: 2 } }, updated: 800, base: 500 };
+  const { next } = reconcile(phone, account, 1000);
+  assert.deepEqual(next.profile.ranks, { jamu: 5, jenglot: 2 });
 });

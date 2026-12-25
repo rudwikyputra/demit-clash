@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { inflateSync } from "node:zlib";
 import { autoplay } from "../src/engine/adventure/autoplay.ts";
-import { EXTRA_KINDS, EXTRAS, type GuardKind, guardSpec, MAX_FUSION, merge, PRODUCER, type Tile, tierOf, TRAP } from "../src/engine/adventure/guards.ts";
+import { EXTRA_KINDS, EXTRAS, type GuardKind, guardSpec, makerEvery, makerHp, MAX_FUSION, merge, PRODUCER, PRODUCER_OF, type Tile, tierOf, TRAP } from "../src/engine/adventure/guards.ts";
 import { LEVEL_COUNT, levelAt } from "../src/engine/adventure/levels.ts";
 import { extraFrom, extrasOpen, finish, frontier, isOpen, mergeSaga, newSaga, parseSaga } from "../src/engine/adventure/saga.ts";
 import {
@@ -249,6 +249,27 @@ test("ngelebur penghasil power nggak nurunin level karakter dan nggak ngulang ja
   assert.equal(guardAt(s, 1, 1)?.rank, 5);
 });
 
+test("penghasil power yang di-upgrade: darahnya nambah dan powernya lebih sering keluar, juga pas udah dilebur", () => {
+  const drops = (rank: number, fused: boolean): number => {
+    const s = createSiege(levelAt("penjaga", 0), ["jamu", "bocah"], 5, { jamu: rank });
+    quiet(s);
+    stack(s, 0, 1, fused ? 1 : 0, 0, 0);
+    s.events = [];
+    run(s, 60);
+    return s.events.filter((e) => e.type === "drop").length;
+  };
+  const hp = (rank: number): number | undefined => {
+    const s = createSiege(levelAt("penjaga", 0), ["jamu"], 5, { jamu: rank });
+    stack(s, 0, 0, 0, 0, 0);
+    return guardAt(s, 0, 0)?.maxHp;
+  };
+  assert.equal(hp(1), PRODUCER.hp);
+  assert.equal(hp(5), makerHp(5));
+  assert.ok(makerHp(5) > PRODUCER.hp && makerEvery(5) < makerEvery(1));
+  assert.equal(makerEvery(1), PRODUCER.every);
+  for (const fused of [false, true]) assert.ok(drops(5, fused) > drops(1, fused), `dilebur: ${fused}`);
+});
+
 test("yang nggak bisa digabung: beda kubu, jebakan, dan dua tunggangan", () => {
   const plain = (kind: GuardKind): Tile => ({ kind, recipe: [], mount: null });
   assert.equal(merge(plain("bocah"), "pocong"), null);
@@ -391,7 +412,8 @@ test("strategi yang bener menang, naruh asal kalah", () => {
       const world = Math.floor(index / 10);
       const units = ROSTER[side].filter((k) => UNITS[k].starter || (world > 0 && UNITS[k].origin === "nusantara") || (world > 1 && UNITS[k].origin === "jepang"));
       const owned: GuardKind[] = [...units, ...EXTRA_KINDS.filter((k) => EXTRAS[k].side === side && EXTRAS[k].after < index)];
-      const ranks = Object.fromEntries(units.map((k) => [k, 1 + world]));
+      // sama kayak anggapan di tools/balance-adventure.ts: semua di-upgrade seperlunya, termasuk penghasil powernya
+      const ranks = Object.fromEntries([...units, PRODUCER_OF[side]].map((k) => [k, 1 + world]));
       const wins = (careless: boolean): number =>
         [1, 2, 3, 4, 5].filter((seed) => autoplay(levelAt(side, index), owned, seed * 31, ranks, { think: 0.9, catch: 0.88, careless }).result === "menang").length;
       const [smart, random] = [wins(false), wins(true)];

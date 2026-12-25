@@ -106,11 +106,12 @@ const EASE: Record<Side, readonly [number, number, number]> = { penjaga: [0, 0.0
 
 /**
  * Pengali kerumunan tiap level, hasil `npm run tune:adventure`: strategi yang bener menang,
- * naruh asal kalah, dan makin ke belakang makin mepet. Level 1 sengaja dilonggarin buat belajar.
+ * naruh asal kalah, dan makin ke belakang makin mepet. Level 1 dan 2 sengaja dilonggarin buat belajar.
+ * Dunia 2 dan 3 diambil di tengah antara penghasil power yang di-upgrade dan yang nggak, biar upgrade itu untung tapi nggak wajib.
  */
 const TUNED: Record<Side, readonly number[]> = {
-  penjaga: [1.35, 1.8, 2.4, 1.56, 1.46, 1.04, 0.76, 0.98, 0.81, 0.68, 2.57, 1.85, 1.9, 1.45, 1.44, 1.17, 1.21, 0.89, 0.77, 0.91, 1.87, 1.59, 1.66, 1.11, 1.16, 1.08, 0.89, 0.92, 0.81, 1.03],
-  hantu: [1.4, 1.7, 2, 1.68, 1.41, 1.12, 1.02, 1.06, 0.82, 0.82, 2.33, 1.67, 1.56, 1.5, 1.51, 1.14, 1.01, 0.95, 1.09, 0.84, 2.33, 1.57, 1.32, 1.25, 1.28, 1.24, 1.24, 1.16, 0.99, 1.24],
+  penjaga: [1.35, 1.8, 2.4, 1.56, 1.46, 1.04, 0.76, 0.98, 0.81, 0.68, 2.88, 1.92, 2.07, 1.62, 1.63, 1.22, 1.32, 0.91, 0.84, 0.96, 2.06, 1.87, 1.78, 1.36, 1.38, 1.23, 1, 1.03, 0.92, 1.08],
+  hantu: [1.4, 1.7, 2, 1.68, 1.41, 1.12, 1.02, 1.06, 0.82, 0.82, 2.18, 1.97, 1.62, 1.51, 1.64, 1.36, 1.1, 1, 1.09, 0.84, 2.42, 1.83, 1.58, 1.44, 1.47, 1.37, 1.33, 1.3, 1.22, 1.35],
 };
 
 export const tunedAt = (side: Side, index: number): number => TUNED[side][index] ?? 1;

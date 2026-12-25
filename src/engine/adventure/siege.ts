@@ -7,7 +7,7 @@ import { makeRng, type Rng } from "../rng.ts";
 import type { Side, SkillKind, UnitKind } from "../types.ts";
 import { type Ability, type AttackStyle, UNITS } from "../units.ts";
 import {
-  canFight, EXTRAS, type GuardKind, guardSpec, type GuardSpec, isExtra, isMount, isProducer, isTrap, makersIn, merge, type MountKind, PRODUCER, raiderSpec, type RaiderSpec, RIDE, sideOf, type Tier,
+  canFight, EXTRAS, type GuardKind, guardSpec, type GuardSpec, isExtra, isMount, isProducer, isTrap, makerEvery, makersIn, merge, type MountKind, PRODUCER, PRODUCER_OF, raiderSpec, type RaiderSpec, type Ranks, RIDE, sideOf, type Tier,
   type Tile, TRAP, type TrapKind,
 } from "./guards.ts";
 import type { Level } from "./levels.ts";
@@ -209,14 +209,14 @@ export interface Siege {
   events: SiegeEvent[];
   result: "menang" | "kalah" | null;
   nextSky: number;
-  ranks: Partial<Record<UnitKind, number>>;
+  ranks: Ranks;
   /** baris yang barusan dipake, biar acaknya nggak numpuk */
   lastRows: number[];
   waveWeight: number;
   ids: number;
 }
 
-export function createSiege(level: Level, deck: readonly GuardKind[], seed: number, ranks: Partial<Record<UnitKind, number>> = {}): Siege {
+export function createSiege(level: Level, deck: readonly GuardKind[], seed: number, ranks: Ranks = {}): Siege {
   return {
     time: 0, level, side: level.side, rng: makeRng(seed), power: level.power, guards: [], raiders: [], drops: [],
     cards: deck.map((kind) => ({ kind, cost: guardSpec(kind).cost, readyAt: 0, recharge: guardSpec(kind).recharge })),
@@ -268,7 +268,6 @@ export const starsNow = (s: Siege): 1 | 2 | 3 => (rescuesLeft(s) === LANES ? 3 :
 /* ------------------------------------------------------------------ perintah pemain */
 
 function rankFor(s: Siege, kind: GuardKind): number {
-  if (isProducer(kind)) return 1;
   // karakter khusus petualangan nggak ada di toko: ikut kuat bareng dunianya
   return isExtra(kind) ? 1 + Math.floor(s.level.index / 10) : (s.ranks[kind] ?? 1);
 }
@@ -304,7 +303,7 @@ export function play(s: Siege, index: number, col: number, row: number): boolean
   const parts = 1 + there.recipe.length;
   const ride = joined.recipe.length === there.recipe.length;
   // level hasilnya rata-rata semua bahan; naik tunggangan nggak ngubah level
-  // penghasil power nggak punya level, jadi nggak ikut diitung
+  // level penghasil power cuma ngaruh ke powernya, jadi nggak ikut nentuin kuatnya petarung
   const fighters = parts - makersIn(there.kind, there.recipe);
   const rank = ride
     ? (isMount(there.kind) ? rankFor(s, card.kind) : there.rank)
@@ -514,7 +513,7 @@ function preyOf(s: Siege, g: Guard, spec: GuardSpec = g.spec): Raider | undefine
 
 function guardTurn(s: Siege, g: Guard): void {
   if (s.time >= g.nextPower) {
-    g.nextPower = s.time + PRODUCER.every;
+    g.nextPower = s.time + makerEvery(s.ranks[PRODUCER_OF[s.side]] ?? 1);
     dropPower(s, g.col + 0.25, g.row, "karakter", DROP_VALUE * makersIn(g.kind, g.recipe));
   }
   if (!isTrap(g.kind) && !canFight(g.kind, g.recipe)) return;
