@@ -1,6 +1,9 @@
 // Adu bot lawan bot ribuan kali buat ngecek keseimbangan.
 import { createBattle, step } from "../src/engine/battle.ts";
 import { botArmy, botThink, createBot } from "../src/engine/bot.ts";
+import { difficulty, enemyPool, enemySkills } from "../src/engine/progress.ts";
+import { makeRng } from "../src/engine/rng.ts";
+import type { Side } from "../src/engine/types.ts";
 
 const N = Number(process.argv[2] ?? 2000);
 
@@ -30,3 +33,31 @@ console.log("hantu fusion  ", run(1, 0, true));
 console.log("penjaga fusion", run(0, 1, true));
 console.log("tanpa fusion  ", run(0, 0, true));
 console.log("fusion dua2nya", run(1, 1, true));
+
+/** Persen menang pasukan bawaan (main ala bot) lawan bot di tiap level. */
+function curve(side: Side): string {
+  const foe: Side = side === "hantu" ? "penjaga" : "hantu";
+  return [1, 4, 7, 10, 15]
+    .map((level) => {
+      const { might, fusionChance, think } = difficulty(level);
+      let wins = 0;
+      for (let i = 0; i < N; i++) {
+        const mine = botArmy(side, i * 2 + 1);
+        const theirs = botArmy(foe, i * 2 + 2, fusionChance, enemyPool(foe, level));
+        const boost = { [foe]: might };
+        const battle = side === "hantu" ? createBattle(mine, theirs, boost) : createBattle(theirs, mine, boost);
+        const bots = [createBot(side, i + 11), createBot(foe, i + 77, enemySkills(level, makeRng(i)), think)];
+        while (!battle.winner) {
+          for (const bot of bots) botThink(battle, bot);
+          step(battle);
+          battle.events.length = 0;
+        }
+        if (battle.winner === side) wins++;
+      }
+      return `L${level} ${((100 * wins) / N).toFixed(0)}%`;
+    })
+    .join("  ");
+}
+
+console.log("level penjaga ", curve("penjaga"));
+console.log("level hantu   ", curve("hantu"));

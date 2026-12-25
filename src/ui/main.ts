@@ -3,14 +3,14 @@ import { type Battle, type BattleEvent, canTarget, cast, createBattle, step, TIC
 import { type Bot, botArmy, botThink, createBot } from "../engine/bot.ts";
 import { champion, createMatch, finishRound, LIVES, type Match, parseMatch } from "../engine/match.ts";
 import {
-  benchOf, buy, difficulty, enemyPool, enemySkills, forfeit, newProfile, priceOf, type Profile, type Report, settle, shopState,
+  benchOf, buy, difficulty, enemyPool, forfeit, type Game, newGame, newProfile, parseGame, priceOf, type Profile, type Report, settle, shopState,
   SKILL_SLOTS, STARS_PER_LEVEL, toggleSkill, unlockLevel, WORLDS, worldOf,
 } from "../engine/progress.ts";
 import { type Army, type Cell, COLS, other, ROWS, type Side, type SkillKind, SLOTS, type UnitKind } from "../engine/types.ts";
 import { ABILITY_TEXT, ENERGY_MAX, ROSTER, SKILL_KINDS, SKILLS, specOf, SPECIALS, UNITS } from "../engine/units.ts";
 import { type Sfx, Sound } from "./audio.ts";
 import { SKILL_ICONS, SOUND_OFF, SOUND_ON } from "./icons.ts";
-import { loadProfile, saveProfile, syncProfile } from "./store.ts";
+import { loadMatch, loadProfile, saveMatch, saveProfile, syncProfile } from "./store.ts";
 import { type PadMark, type PickMode, type Quality, Stage } from "./three/stage.ts";
 
 function el(id: string): HTMLElement {
@@ -61,6 +61,8 @@ interface State {
   bot: Bot | null;
   aiming: SkillKind | null;
   profile: Profile;
+  /** level dan jurus yang dikunci selama pertandingan ini */
+  game: Game;
   /** hadiah pertandingan yang barusan kelar */
   report: Report | null;
 }
@@ -76,6 +78,7 @@ const state: State = {
   bot: null,
   aiming: null,
   profile: newProfile(),
+  game: newGame(newProfile(), Math.random),
   report: null,
 };
 
@@ -136,8 +139,9 @@ function hud(): void {
     hearts.setAttribute("aria-label", `sisa ${left} dari ${LIVES} nyawa`);
     el(`who-${slot}`).dataset.side = side;
   }
-  el("round").textContent = `Lv ${state.profile.level} · B${state.match.round}`;
-  el("round").setAttribute("aria-label", `Level ${state.profile.level}, babak ${state.match.round}`);
+  const level = state.phase === "pick" ? state.profile.level : state.game.level;
+  el("round").textContent = `Lv ${level} · B${state.match.round}`;
+  el("round").setAttribute("aria-label", `Level ${level}, babak ${state.match.round}`);
 }
 
 function say(message: string): void {
@@ -503,13 +507,16 @@ function startBattle(): void {
   if (state.army.length === 0) return;
   const player = state.match.player;
   const foe = other(player);
-  const { level } = state.profile;
+  // jurus masih boleh diganti sampai babak pertama mulai
+  if (state.match.round === 1) state.game = { ...state.game, skills: state.profile.skills };
+  const { level, foeSkills } = state.game;
   const { might, fusionChance, think } = difficulty(level);
   const enemy = botArmy(foe, newSeed(), fusionChance, enemyPool(foe, level));
   const boost = { [foe]: might };
   state.battle = player === "hantu" ? createBattle(state.army, enemy, boost) : createBattle(enemy, state.army, boost);
-  state.bot = createBot(foe, newSeed(), enemySkills(level, Math.random), think);
+  state.bot = createBot(foe, newSeed(), foeSkills, think);
   state.phase = "battle";
+  remember();
   deselect();
   drag = null;
   state.aiming = null;
@@ -536,7 +543,7 @@ function battlePanel(panel: HTMLElement): void {
 
   const skills = node("div", "skills");
   skillButtons.clear();
-  for (const kind of state.profile.skills) {
+  for (const kind of state.game.skills) {
     const spec = SKILLS[kind];
     const b = button("skill", "", () => aim(kind));
     b.append(node("span", "cost", `${spec.cost}`), icon(kind, "ico"), node("span", "", spec.name));
@@ -642,6 +649,8 @@ function hear(events: readonly BattleEvent[]): void {
 function overlay(children: Node[] | null): void {
   const box = el("overlay");
   box.hidden = !children;
+  // tombol di belakang kartu nggak bisa dipencet lewat keyboard juga
+  document.querySelector("main")?.toggleAttribute("inert", Boolean(children));
   const card = el("card");
   card.replaceChildren(...(children ?? []));
   card.scrollTop = 0;
@@ -653,9 +662,9 @@ function icon(kind: SkillKind, className: string): HTMLElement {
   return span;
 }
 
-/** Lapangan, musik, dan warna ngikutin dunia level sekarang. */
-function dressWorld(): void {
-  const { id } = worldOf(state.profile.level);
+/** Lapangan, musik, dan warna ngikutin dunia levelnya. */
+function dressWorld(level: number): void {
+  const { id } = worldOf(level);
   stage?.setWorld(id);
   sound.setWorld(id);
 }
@@ -665,15 +674,22 @@ function keep(profile: Profile): void {
   saveProfile(profile);
 }
 
-function startMatch(player: Side): void {
+/** Simpen pertandingan yang lagi jalan, biar muat ulang halaman nggak ngapusnya. */
+function remember(): void {
+  saveMatch({ match: state.match, army: state.army, game: state.game });
+}
+
+function startMatch(player: Side, game: Game = newGame(state.profile, Math.random)): void {
   state.match = createMatch(player);
+  state.game = game;
+  saveMatch(null);
   state.army = [];
   state.battle = null;
   state.report = null;
   deselect();
   state.phase = "setup";
   stage?.reset();
-  dressWorld();
+  dressWorld(game.level);
   stage?.setView(player);
   sound.setMood("santai");
   overlay(null);
@@ -706,7 +722,8 @@ function showPick(): void {
   state.report = null;
   deselect();
   stage?.reset();
-  dressWorld();
+  saveMatch(null);
+  dressWorld(state.profile.level);
   sound.setMood("santai");
   hud();
   const title = node("h1");
@@ -774,19 +791,16 @@ function showShop(side: Side, back: () => void): void {
   overlay(parts);
 }
 
-function showSkills(back: () => void): void {
+function showSkills(back: () => void, picked: readonly SkillKind[] = state.profile.skills): void {
   cancelDrag();
-  const picked = state.profile.skills;
   const grid = node("div", "skill-grid");
   for (const kind of SKILL_KINDS) {
     const spec = SKILLS[kind];
     const b = button("skill-card", "", () => {
-      const next = toggleSkill(state.profile, kind);
-      if (next === state.profile) return;
-      keep(next);
+      const next = toggleSkill({ ...state.profile, skills: picked }, kind).skills;
       sound.sfx("klik");
       const top = el("card").scrollTop;
-      showSkills(back);
+      showSkills(back, next);
       el("card").scrollTop = top;
     });
     const on = picked.includes(kind);
@@ -798,6 +812,7 @@ function showSkills(back: () => void): void {
     grid.append(b);
   }
   const done = button("act go", picked.length === SKILL_SLOTS ? "Pake ini" : `Pilih ${SKILL_SLOTS - picked.length} lagi`, () => {
+    keep({ ...state.profile, skills: picked });
     back();
     if (state.phase === "setup") renderPanel();
   });
@@ -846,6 +861,8 @@ function playing(): boolean {
 }
 
 function leave(): void {
+  // babaknya udah ada pemenang tapi belum dihitung: hitung dulu
+  if (state.phase === "battle" && state.battle?.winner) endRound();
   if (playing()) keep(forfeit(state.profile));
   showPick();
 }
@@ -896,7 +913,7 @@ function matchEnd(report: Report, winner: Side): Node[] {
   const parts: Node[] = [
     node("h2", "", won ? "Lu menang!" : "Lu kalah"),
     node("p", "", `${SIDE_NAME[winner]} menang setelah ${state.match.round - 1} babak.`),
-    node("p", "reward", `${report.stars > 0 ? "+" : ""}${report.stars} bintang · +${report.points} poin`),
+    node("p", "reward", `${report.stars === 0 ? "Bintang tetep 0" : `${report.stars > 0 ? "+" : ""}${report.stars} bintang`} · +${report.points} poin`),
   ];
   if (report.level > 0) parts.push(node("p", "level-up", `Naik ke level ${state.profile.level}!`));
   if (report.level < 0) parts.push(node("p", "level-down", `Turun ke level ${state.profile.level}.`));
@@ -923,6 +940,7 @@ function showResult(): void {
     button("act go", "Lanjut babak berikutnya", () => {
       state.phase = "setup";
       state.battle = null;
+      endingAt = 0;
       stage?.reset();
       sound.setMood("santai");
       overlay(null);
@@ -946,7 +964,8 @@ function endRound(): void {
     const { player, lives } = state.match;
     state.report = settle(state.profile, winner === player, lives[player] === LIVES);
     keep(state.report.profile);
-  }
+    saveMatch(null);
+  } else remember();
   hud();
   showResult();
 }
@@ -1092,26 +1111,34 @@ function main(): void {
   window.addEventListener("pointerdown", () => sound.unlock(), { once: true });
 
   state.profile = loadProfile();
-  void syncProfile((profile) => {
-    state.profile = profile;
-    hud();
-    if (state.phase === "pick") showPick();
-    else if (state.phase === "setup") renderPanel();
-  });
 
   const hot = window.claude?.hot;
-  hot?.snapshot?.(() => (state.phase === "pick" ? null : { match: state.match, army: state.army }));
-  const start = (data: unknown): void => {
-    hud();
-    const saved = typeof data === "object" && data !== null && "match" in data && "army" in data ? data : null;
-    const match = saved ? parseMatch(saved.match) : null;
-    if (!saved || !match) return showPick();
-    startMatch(match.player);
+  hot?.snapshot?.(() => (state.phase === "pick" ? null : { match: state.match, army: state.army, game: state.game }));
+  /** Lanjutin pertandingan yang belum kelar, dari muat ulang atau buka lagi. */
+  const resume = (data: unknown): boolean => {
+    if (typeof data !== "object" || data === null || !("match" in data) || !("army" in data) || !("game" in data)) return false;
+    const match = parseMatch(data.match);
+    const game = parseGame(data.game);
+    if (!match || !game) return false;
+    startMatch(match.player, game);
     state.match = match;
-    const mine = benchOf(state.profile, match.player);
-    state.army = parseArmy(saved.army, match.player).filter((p) => mine.includes(p.kind) && (!p.mate || mine.includes(p.mate)));
+    state.army = parseArmy(data.army, match.player);
+    remember();
     hud();
     renderPanel();
+    return true;
+  };
+  const start = (data: unknown): void => {
+    hud();
+    const stored = loadMatch();
+    if (!resume(data) && !resume(stored)) showPick();
+    void syncProfile((profile) => {
+      state.profile = profile;
+      // menu utama disegerin; layar lain (toko, jurus, pertandingan) jangan diganggu
+      if (state.phase !== "pick") return;
+      hud();
+      if (el("card").querySelector(".pick")) showPick();
+    });
   };
   if (hot?.ready) hot.ready(start);
   else start(hot?.data);

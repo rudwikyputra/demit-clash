@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  benchOf, buy, difficulty, enemyPool, enemySkills, forfeit, newProfile, parseProfile, type Profile, settle, shopState, toggleSkill, worldOf,
+  benchOf, buy, difficulty, enemyPool, enemySkills, forfeit, newGame, newProfile, parseGame, parseProfile, type Profile, settle, shopState, toggleSkill, worldOf,
 } from "../src/engine/progress.ts";
 import { ROSTER, STARTERS, UNITS } from "../src/engine/units.ts";
 
@@ -97,4 +97,17 @@ test("data simpenan yang rusak ditolak atau dirapihin", () => {
   assert.ok(fixed);
   assert.deepEqual(fixed.owned, ["pakrt"]);
   assert.equal(fixed.skills.length, 3);
+});
+
+test("laporan bintang nunjukin yang beneran berubah", () => {
+  assert.equal(settle(newProfile(), false, false).stars, 0);
+  assert.equal(settle(at({ level: 3, best: 3 }), false, false).stars, -1);
+  assert.equal(settle(at({ stars: 2 }), true, true).stars, 2);
+});
+
+test("level dan jurus dikunci per pertandingan, data rusak ditolak", () => {
+  const game = newGame(at({ level: 5, best: 5 }), Math.random);
+  assert.equal(game.level, 5);
+  assert.deepEqual(parseGame(JSON.parse(JSON.stringify(game))), game);
+  assert.equal(parseGame({ level: 5, skills: ["beku"], foeSkills: [] }), null);
 });

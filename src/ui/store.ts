@@ -1,20 +1,24 @@
 /**
- * Nyimpen kemajuan pemain (level, poin, karakter, jurus). Disimpen di HP, dan
- * kalau halamannya jalan di Claude juga di penyimpanan pribadi akun pemain,
- * biar nggak ilang waktu ganti HP.
+ * Nyimpen kemajuan pemain (level, poin, karakter, jurus) dan pertandingan yang
+ * belum kelar. Disimpen di HP; kalau halamannya jalan di Claude, kemajuan juga
+ * disalin ke penyimpanan pribadi akun pemain biar nggak ilang waktu ganti HP.
  */
-import { newProfile, parseProfile, type Profile } from "../engine/progress.ts";
+import { parseProfile, type Profile } from "../engine/progress.ts";
+import { emptySave, reconcile, type Saved } from "../engine/sync.ts";
 
 const KEY = "hantu-profil";
+const MATCH_KEY = "hantu-tanding";
+const RETRIES = 3;
+const RETRY_MS = 15000;
 
-interface Saved {
-  profile: Profile;
-  /** kapan terakhir berubah; 0 = belum pernah disimpen */
-  updated: number;
+interface CloudSnapshot {
+  exists: boolean;
+  data(): unknown;
+  metadata?: { fromCache?: boolean };
 }
 
 interface CloudDoc {
-  get(): Promise<{ exists: boolean; data(): unknown }>;
+  get(): Promise<CloudSnapshot>;
   set(value: object): Promise<unknown>;
 }
 
@@ -26,7 +30,7 @@ interface Hot {
 
 interface Use {
   (name: "db"): Promise<{ doc(path: string): CloudDoc } | null>;
-  (name: "user"): Promise<{ id(): Promise<string> } | null>;
+  (name: "user"): Promise<{ id(): Promise<string | null> } | null>;
 }
 
 declare global {
@@ -35,76 +39,104 @@ declare global {
   }
 }
 
+function read(key: string): unknown {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+    return raw;
+  } catch {
+    // data rusak atau penyimpanan diblokir
+    return null;
+  }
+}
+
+function write(key: string, value: object | null): void {
+  try {
+    if (value) localStorage.setItem(key, JSON.stringify(value));
+    else localStorage.removeItem(key);
+  } catch {
+    // penyimpanan diblokir: cuma tahan selama halaman kebuka
+  }
+}
+
 function parseSaved(value: unknown): Saved | null {
   if (typeof value !== "object" || value === null || !("profile" in value) || !("updated" in value)) return null;
   const profile = parseProfile(value.profile);
-  return profile && typeof value.updated === "number" ? { profile, updated: value.updated } : null;
+  if (!profile || typeof value.updated !== "number") return null;
+  return { profile, updated: value.updated, base: "base" in value && typeof value.base === "number" ? value.base : 0 };
 }
 
-let current: Saved = { profile: newProfile(), updated: 0 };
+let current: Saved = emptySave();
 let cloud: CloudDoc | null = null;
-let writing = false;
-let dirty = false;
+let adopt: (profile: Profile) => void = () => {};
+let syncing = false;
+let again = false;
+let failures = 0;
 
-function writeLocal(): void {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(current));
-  } catch {
-    // penyimpanan diblokir: kemajuan cuma tahan selama halaman kebuka
-  }
-}
-
-/** Kirim ke penyimpanan akun, satu-satu biar nggak saling nimpa. */
-async function writeCloud(): Promise<void> {
-  if (!cloud || writing) {
-    dirty = true;
+/** Baca akun dulu baru nulis, biar salinan lama nggak nimpa yang baru. */
+async function sync(): Promise<void> {
+  if (!cloud) return;
+  if (syncing) {
+    again = true;
     return;
   }
-  writing = true;
+  syncing = true;
   try {
     do {
-      dirty = false;
-      await cloud.set({ profile: { ...current.profile }, updated: current.updated });
-    } while (dirty);
+      again = false;
+      const snapshot = await cloud.get();
+      // jawaban dari cache yang bilang "kosong" belum tentu bener
+      if (!snapshot.exists && snapshot.metadata?.fromCache) throw new Error("akun belum kebaca");
+      const remote = snapshot.exists ? parseSaved(snapshot.data()) : null;
+      // ada datanya tapi nggak kebaca (misalnya dari versi lebih baru): jangan ditimpa
+      if (snapshot.exists && !remote) break;
+      const before = current;
+      const { next, push } = reconcile(current, remote && { ...remote, base: remote.updated }, Date.now());
+      current = next;
+      write(KEY, current);
+      if (next.profile !== before.profile) adopt(next.profile);
+      if (push) {
+        const sent = current.updated;
+        await cloud.set({ profile: { ...current.profile }, updated: sent });
+        current = { ...current, base: sent };
+        write(KEY, current);
+      }
+    } while (again);
+    failures = 0;
   } catch {
-    // nggak kekirim: salinan di HP tetep ada, dicoba lagi di simpan berikutnya
+    // offline atau ditolak: salinan di HP tetep ada, dicoba lagi
+    if (failures++ < RETRIES) window.setTimeout(() => void sync(), RETRY_MS);
   }
-  writing = false;
+  syncing = false;
 }
 
 export function loadProfile(): Profile {
-  try {
-    current = parseSaved(JSON.parse(localStorage.getItem(KEY) ?? "null")) ?? current;
-  } catch {
-    // data rusak atau diblokir: mulai dari awal
-  }
+  current = parseSaved(read(KEY)) ?? current;
   return current.profile;
 }
 
 export function saveProfile(profile: Profile): void {
-  current = { profile, updated: Date.now() };
-  writeLocal();
-  if (cloud) void writeCloud();
+  current = { profile, updated: Math.max(Date.now(), current.updated + 1), base: current.base };
+  write(KEY, current);
+  void sync();
 }
 
-/** Sambungin penyimpanan akun. `adopt` dipanggil kalau yang di sana lebih baru. */
-export async function syncProfile(adopt: (profile: Profile) => void): Promise<void> {
+/** Sambungin penyimpanan akun. `onChange` dipanggil kalau kemajuan berubah gara-gara isi akun. */
+export async function syncProfile(onChange: (profile: Profile) => void): Promise<void> {
+  adopt = onChange;
   const use = window.claude?.use;
   if (!use) return;
   try {
     const db = await use("db");
     const user = await use("user");
-    if (!db || !user) return;
-    const doc = db.doc(`data/users/${await user.id()}/profile`);
-    const snapshot = await doc.get();
-    const remote = snapshot.exists ? parseSaved(snapshot.data()) : null;
-    cloud = doc;
-    if (remote && remote.updated > current.updated) {
-      current = remote;
-      writeLocal();
-      adopt(current.profile);
-    } else if (current.updated > 0) void writeCloud();
+    const id = await user?.id();
+    if (!db || !id) return;
+    cloud = db.doc(`data/users/${id}/profile`);
+    document.addEventListener("visibilitychange", () => void sync());
+    await sync();
   } catch {
-    // nggak dapet izin atau lagi offline: pake salinan di HP
+    // nggak dapet izin: pake salinan di HP
   }
 }
+
+export const loadMatch = (): unknown => read(MATCH_KEY);
+export const saveMatch = (value: object | null): void => write(MATCH_KEY, value);

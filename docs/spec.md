@@ -54,4 +54,5 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 - Kesulitan (`difficulty` di `progress.ts`): darah dan damage bot 0,83x di level 1, naik 0,025 per level sampai 1,3x; bot makin sering fusion dan lempar jurus. Di dunia Yokai dan Eropa bot bawa 3 jurus acak.
 - 8 jurus: Beku 4, Tameng 3, Meteor 6, Petir 4, Obat 4, Ngebut 4, Api 5, Angin 3. Semua kebuka dari awal; dipilih sebelum babak pertama.
 - Karakter yang dibeli berlaku buat dua kubu dalam satu profil.
-- Kemajuan disimpen di HP (localStorage) dan di data pribadi akun Claude kalau tersedia.
+- Kemajuan disimpen di HP (localStorage) dan di data pribadi akun Claude kalau tersedia. Kalau dua-duanya berubah sendiri-sendiri, digabung (ambil yang paling maju, karakter belian disatuin).
+- Level dan jurus dikunci selama satu pertandingan. Pertandingan yang belum kelar dilanjutin waktu halaman dibuka lagi; babak yang keputus diulang.

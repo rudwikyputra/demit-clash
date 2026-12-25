@@ -51,6 +51,7 @@ export interface Report {
 export function settle(profile: Profile, won: boolean, perfect: boolean): Report {
   let { level, stars } = profile;
   const gain = won ? (perfect ? 2 : 1) : -1;
+  const total = (p: { level: number; stars: number }): number => (p.level - 1) * STARS_PER_LEVEL + p.stars;
   const points = won ? 100 + 20 * (level - 1) : 30;
   stars += gain;
   if (stars >= STARS_PER_LEVEL) {
@@ -66,7 +67,8 @@ export function settle(profile: Profile, won: boolean, perfect: boolean): Report
   const unlocked = worldOf(best) === worldOf(profile.best) ? null : worldOf(best);
   return {
     profile: { ...profile, level, stars, best, points: profile.points + points },
-    stars: gain,
+    // perubahan yang beneran kejadian: di dasar level 1 nggak ada yang ilang
+    stars: total({ level, stars }) - total(profile),
     points,
     level: level - profile.level,
     unlocked,
@@ -150,4 +152,25 @@ export function enemySkills(level: number, random: () => number): readonly Skill
   if (worldOf(level).id === "nusantara") return newProfile().skills;
   const pool = [...SKILL_KINDS];
   return Array.from({ length: SKILL_SLOTS }, () => pool.splice(Math.floor(random() * pool.length), 1)[0] ?? "meteor");
+}
+
+/** Hal yang dikunci selama satu pertandingan, biar nggak berubah di tengah jalan. */
+export interface Game {
+  level: number;
+  /** jurus yang dibawa pemain */
+  skills: readonly SkillKind[];
+  foeSkills: readonly SkillKind[];
+}
+
+export function newGame(profile: Profile, random: () => number): Game {
+  return { level: profile.level, skills: profile.skills, foeSkills: enemySkills(profile.level, random) };
+}
+
+export function parseGame(value: unknown): Game | null {
+  if (typeof value !== "object" || value === null || !("level" in value) || !("skills" in value) || !("foeSkills" in value)) return null;
+  const { level, skills, foeSkills } = value;
+  if (!whole(level, 1) || !Array.isArray(skills) || !Array.isArray(foeSkills)) return null;
+  const mine = skills.filter(isSkill);
+  const theirs = foeSkills.filter(isSkill);
+  return mine.length === SKILL_SLOTS && theirs.length === SKILL_SLOTS ? { level, skills: mine, foeSkills: theirs } : null;
 }

@@ -242,3 +242,44 @@ test("yuki-onna ngebekuin di serangan ke-3", () => {
   }
   assert.ok(froze);
 });
+
+test("damage lawan level tinggi ikut naik", () => {
+  const first = (might: number): number => {
+    const battle = createBattle([u("pocong", 0, 2)], [u("hansip", 0, 3)], { hantu: might });
+    for (let i = 0; i < 100; i++) {
+      step(battle);
+      for (const e of battle.events.splice(0)) {
+        if (e.type === "damage" && e.at.row === 3) return e.amount;
+      }
+    }
+    return 0;
+  };
+  assert.ok(first(1.5) > first(1));
+});
+
+test("pak rt bikin temen sebelahnya nyerang lebih cepet", () => {
+  const next = (withChief: boolean): number => {
+    const army = [u("hansip", 0, 3), ...(withChief ? [u("pakrt", 0, 4)] : [])];
+    const battle = createBattle([u("gende", 0, 2)], army);
+    for (let i = 0; i < 100; i++) {
+      step(battle);
+      const hansip = battle.fighters.find((f) => f.kind === "hansip");
+      if (hansip && hansip.hits === 1) return hansip.nextAttack - battle.time;
+    }
+    return 0;
+  };
+  assert.ok(next(true) < next(false));
+});
+
+test("vampir dapet darah lagi tiap kena", () => {
+  const battle = createBattle([u("vampir", 0, 2)], [u("hansip", 0, 3)]);
+  const vampire = battle.fighters.find((f) => f.kind === "vampir");
+  assert.ok(vampire);
+  vampire.hp = 50;
+  let healed = false;
+  for (let i = 0; i < 100 && !healed; i++) {
+    step(battle);
+    healed = battle.events.splice(0).some((e) => e.type === "heal" && e.id === vampire.id);
+  }
+  assert.ok(healed);
+});
