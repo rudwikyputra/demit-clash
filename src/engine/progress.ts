@@ -157,7 +157,7 @@ const isSkill = (value: unknown): value is SkillKind => SKILL_KINDS.some((s) => 
 
 const whole = (value: unknown, min: number): value is number => typeof value === "number" && Number.isInteger(value) && value >= min;
 
-function parseRanks(value: unknown): Profile["ranks"] {
+export function parseRanks(value: unknown): Profile["ranks"] {
   if (typeof value !== "object" || value === null) return {};
   const ranks: Profile["ranks"] = {};
   for (const [kind, rank] of Object.entries(value)) {

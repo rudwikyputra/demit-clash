@@ -1,0 +1,24 @@
+Hantu vs Penjaga Kampung
+Copyright (c) 2026 rudwikyputra. All rights reserved.
+
+This repository may be publicly visible, but it is not open source. No permission
+is granted to use, copy, modify, publish, distribute, sublicense or sell any part
+of it (code, art, characters or the name "Hantu vs Penjaga Kampung") without prior
+written permission from the copyright holder. You may play the game as the
+copyright holder publishes it. What GitHub's Terms of Service allow for public
+repositories (viewing and forking on GitHub) still applies.
+
+The software is provided "as is", without warranty of any kind, and the copyright
+holder is not liable for any claim or damage arising from it.
+
+===============================================================================
+THIRD-PARTY WORK (not covered by the notice above, keeps its own licence)
+
+- three.js (MIT), https://github.com/mrdoob/three.js
+- PeerJS (MIT), https://github.com/peers/peerjs
+- qrcode-generator (MIT), https://github.com/kazuhikoarase/qrcode-generator
+- Music "Familiar Roads" and "Assault on Mist Castle" by Tanner Helland
+  (CC BY 4.0), https://github.com/tannerhelland/free-music
+  See src/ui/music/CREDITS.md.
+
+Full licence texts are in each package under node_modules/ after `npm ci`.

@@ -20,3 +20,6 @@
 | Dunia | `World`, `Origin` | Peta + penghuni: Nusantara, Jepang, Eropa |
 | Karakter bawaan | `STARTERS` | 6 per kubu yang udah dipunya; sisanya dibeli |
 | Upgrade | `ranks`, `rank` | Level karakter 1-5 yang dibeli pake poin |
+| Main bareng | `Duel` | Pertandingan dua pemain dari dua HP |
+| Ruang | `code` | 4 huruf buat nyambungin dua HP |
+| Relay | `RELAY` | Server Cloudflare yang cuma nerusin pesan antar dua HP |
