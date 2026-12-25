@@ -56,3 +56,18 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 - Karakter yang dibeli berlaku buat dua kubu dalam satu profil.
 - Kemajuan disimpen di HP (localStorage) dan di data pribadi akun Claude kalau tersedia. Kalau dua-duanya berubah sendiri-sendiri, digabung (ambil yang paling maju, karakter belian disatuin).
 - Level dan jurus dikunci selama satu pertandingan. Pertandingan yang belum kelar dilanjutin waktu halaman dibuka lagi; babak yang keputus diulang.
+
+## Versi 4 (permintaan Wik, 25 Des, abis nyoba versi 3)
+- Siapin multiplayer. (Cara mainnya masih ditanyain ke Wik; belum dibikin.)
+- Bisa saling serang ke kanan, kiri, atas, bawah, nggak cuma yang sejalur.
+- Jarak serang tiap karakter beda (ada yang jauh, ada yang cuma 1 petak); fusion nyesuain.
+- Tiap karakter bisa di-upgrade pake poin; makin tinggi levelnya, jurusnya makin OP.
+- Ganti backsound.
+
+### Angka dan keputusan yang diambil agent (belum dikonfirmasi Wik)
+- Jarak dihitung lurus per petak (serong = 2). Bidak nyerang musuh terdekat; yang belum nyampe jalan ke petak terdekat yang bisa nyerang, muter kalau ketutup. Aturan "geser kolom" versi lama diganti ini.
+- Jarak: 1 (nempel), 2, 3, atau 4 petak. Fusion dapet yang paling jauh.
+- "Jurus" di permintaan upgrade dibaca sebagai kemampuan bawaan karakternya, bukan 8 jurus pemain.
+- Upgrade Lv 1-5, harga 150 x level sekarang (total 1500 per karakter). Tiap level darah dan damage +8%, kemampuan +25% (Lv 5 = 2x). Fusion pake rata-rata level dua bahannya.
+- Bot: level upgrade naik tiap 4 level pemain; pengali darah dan damage 0,83 naik 0,02 per level sampai 1,35.
+- Musik: "Familiar Roads" (nyusun) dan "Assault on Mist Castle" (perang), Tanner Helland, CC BY 4.0. Gamelan sintetis dan suara angin dicopot.

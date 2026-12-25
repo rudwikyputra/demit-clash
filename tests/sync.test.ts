@@ -32,3 +32,12 @@ test("akun masih kosong: kirim kalau ada isinya", () => {
   assert.equal(reconcile(emptySave(), null, 1).push, false);
   assert.equal(reconcile(save({ points: 30 }, 5, 0), null, 10).push, true);
 });
+
+test("gabung data: poin yang udah dipake upgrade nggak balik", () => {
+  // dua HP mulai dari 1500 poin; yang satu ngabisin buat upgrade, yang lain dapet 100
+  const spentAll = save({ points: 0, ranks: { emak: 5 } }, 900, 500);
+  const earnedMore = save({ points: 1600 }, 800, 800);
+  const { next } = reconcile(spentAll, earnedMore, 1000);
+  assert.equal(next.profile.ranks.emak, 5);
+  assert.equal(next.profile.points, 100);
+});

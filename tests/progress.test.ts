@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  benchOf, buy, difficulty, enemyPool, enemySkills, forfeit, newGame, newProfile, parseGame, parseProfile, type Profile, settle, shopState, toggleSkill, worldOf,
+  benchOf, buy, difficulty, enemyPool, enemySkills, forfeit, newGame, newProfile, parseGame, parseProfile, type Profile, settle, shopState, toggleSkill, upgrade, upgradeState, worldOf,
 } from "../src/engine/progress.ts";
 import { ROSTER, STARTERS, UNITS } from "../src/engine/units.ts";
 
@@ -110,4 +110,20 @@ test("level dan jurus dikunci per pertandingan, data rusak ditolak", () => {
   assert.equal(game.level, 5);
   assert.deepEqual(parseGame(JSON.parse(JSON.stringify(game))), game);
   assert.equal(parseGame({ level: 5, skills: ["beku"], foeSkills: [] }), null);
+});
+
+test("upgrade: bayar pake poin, mentok di level 5, harus punya dulu", () => {
+  assert.equal(upgradeState(at({ points: 9999 }), "samurai"), "belum-punya");
+  assert.equal(upgradeState(at({ points: 100 }), "hansip"), "kurang");
+  let profile = at({ points: 1500 });
+  for (let i = 0; i < 4; i++) {
+    const next = upgrade(profile, "hansip");
+    assert.ok(next);
+    profile = next;
+  }
+  assert.equal(profile.points, 0);
+  assert.equal(profile.ranks.hansip, 5);
+  assert.equal(upgradeState(at({ points: 9999, ranks: { hansip: 5 } }), "hansip"), "mentok");
+  assert.deepEqual(parseProfile(JSON.parse(JSON.stringify(profile)))?.ranks, { hansip: 5 });
+  assert.deepEqual(parseProfile({ ...profile, ranks: { hansip: 99, naga: 3, emak: "x" } })?.ranks, { hansip: 5 });
 });

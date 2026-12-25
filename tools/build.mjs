@@ -8,6 +8,7 @@ const result = await build({
   format: "iife",
   target: "es2020",
   charset: "utf8",
+  loader: { ".mp3": "base64" },
   write: false,
 });
 const script = result.outputFiles[0].text.replaceAll("</script", "<\\/script");
