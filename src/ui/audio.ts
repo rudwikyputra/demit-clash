@@ -1,33 +1,20 @@
 /**
- * Musik, suara latar, dan efek suara. Musiknya dua lagu karya Tanner Helland
- * (CC BY 4.0, lihat src/ui/music/CREDITS.md); efek dan jangkrik dibikin WebAudio.
+ * Musik, suara latar, dan efek suara. Semuanya dirakit di tempat: musiknya dikarang sambil jalan
+ * (lihat src/ui/score), jadi nggak ada lagu yang muter ulang.
  */
 import type { Origin } from "../engine/types.ts";
-import PERANG from "./music/perang.mp3";
-import SANTAI from "./music/santai.mp3";
+import { type Energy, pitch } from "./score/compose.ts";
+import { Player } from "./score/player.ts";
 
 export type Mood = "santai" | "perang" | "diam";
 
 export type Sfx =
   | "taruh" | "buang" | "fusion" | "pukul" | "sapu" | "batu" | "orb" | "teriak" | "doa" | "bakso" | "api"
   | "heal" | "mati" | "beku" | "tameng" | "meteor" | "ledakan" | "kentongan" | "loncat" | "gaib" | "menang" | "kalah" | "klik"
-  | "panah" | "es" | "petir" | "obat" | "ngebut" | "kobaran" | "angin" | "beli";
+  | "panah" | "es" | "petir" | "obat" | "ngebut" | "kobaran" | "angin" | "beli" | "tusuk" | "evolusi" | "pamungkas" | "kepleset" | "naik";
 
-type Track = Exclude<Mood, "diam">;
-
-const TRACKS: Record<Track, string> = { santai: SANTAI, perang: PERANG };
-/** lagu nyusun sedikit lebih pelan dari lagu perang */
-const TRACK_GAIN: Record<Track, number> = { santai: 0.75, perang: 0.85 };
-
-/** tangga nada tiap dunia: slendro, pentatonik Jepang, minor */
-const SCALES: Record<Origin, readonly number[]> = {
-  nusantara: [220, 251.6, 292, 335, 384.4],
-  jepang: [220, 233.1, 293.7, 329.6, 349.2],
-  eropa: [220, 261.6, 293.7, 329.6, 415.3],
-};
-let scale = SCALES.nusantara;
-
-const note = (step: number): number => (scale[((step % 5) + 5) % 5] ?? 220) * 2 ** Math.floor(step / 5);
+let world: Origin = "nusantara";
+const note = (step: number): number => pitch(world, step);
 
 interface Tone {
   freq: number;
@@ -39,8 +26,9 @@ interface Tone {
 }
 
 export class Sound {
-  setWorld(world: Origin): void {
-    scale = SCALES[world];
+  setWorld(origin: Origin): void {
+    world = origin;
+    this.player?.setWorld(origin);
   }
 
   private ctx: AudioContext | null = null;
@@ -48,11 +36,8 @@ export class Sound {
   private effects: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private mood: Mood = "diam";
-  private buffers = new Map<Track, AudioBuffer>();
-  private loading = new Set<Track>();
-  private playing: { track: Track; source: AudioBufferSourceNode; gain: GainNode; startedAt: number; offset: number } | null = null;
-  /** posisi terakhir tiap lagu, biar nggak selalu mulai dari awal */
-  private resumeAt: Partial<Record<Track, number>> = {};
+  private energy: Energy = 1;
+  private player: Player | null = null;
   private nextCricket = 0;
   private timer = 0;
   private lastPlayed = new Map<Sfx, number>();
@@ -91,66 +76,30 @@ export class Sound {
 
   apply(): void {
     if (!this.ctx) return;
-    this.music?.gain.setTargetAtTime(this.musicOn ? 0.7 : 0, this.ctx.currentTime, 0.05);
+    this.music?.gain.setTargetAtTime(this.musicOn ? 0.42 : 0, this.ctx.currentTime, 0.05);
     this.effects?.gain.setTargetAtTime(this.sfxOn ? 0.8 : 0, this.ctx.currentTime, 0.02);
-    if (this.musicOn) this.follow();
+    this.follow();
   }
 
   setMood(mood: Mood): void {
     if (mood === this.mood) return;
     this.mood = mood;
+    if (mood === "perang") this.energy = 1;
     this.follow();
   }
 
-  /** Lagu dibuka baru pas dibutuhin, biar HP nggak keberatan. */
-  private async load(track: Track): Promise<void> {
-    const ctx = this.ctx;
-    if (!ctx || this.loading.has(track)) return;
-    this.loading.add(track);
-    // kasih napas dulu biar pencetan pertama nggak kerasa nyendat
-    await new Promise((done) => window.setTimeout(done, 30));
-    try {
-      const bytes = Uint8Array.from(atob(TRACKS[track]), (c) => c.charCodeAt(0));
-      this.buffers.set(track, await ctx.decodeAudioData(bytes.buffer));
-    } catch {
-      // HP nggak bisa baca lagunya: efek suara tetep jalan
-      return;
-    }
+  /** Seberapa genting perangnya; musiknya ngejar di ketukan berikutnya. */
+  setEnergy(energy: Energy): void {
+    if (energy === this.energy) return;
+    this.energy = energy;
     this.follow();
   }
 
-  /** Samain lagu yang bunyi sama suasana sekarang, pindahnya halus. */
   private follow(): void {
-    const ctx = this.ctx;
-    const out = this.music;
-    if (!ctx || !out) return;
-    const want = this.mood === "diam" ? null : this.mood;
-    if (this.playing?.track === want) return;
-    const now = ctx.currentTime;
-    const old = this.playing;
-    if (old) {
-      this.resumeAt[old.track] = (old.offset + now - old.startedAt) % (old.source.buffer?.duration ?? 1);
-      old.gain.gain.setTargetAtTime(0, now, 0.15);
-      old.source.stop(now + 0.8);
-      this.playing = null;
-    }
-    const buffer = want ? this.buffers.get(want) : undefined;
-    if (!want) return;
-    if (!buffer) {
-      if (this.musicOn) void this.load(want);
-      return;
-    }
-    const source = ctx.createBufferSource();
-    const gain = ctx.createGain();
-    source.buffer = buffer;
-    source.loop = true;
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.setTargetAtTime(TRACK_GAIN[want], now, 0.25);
-    source.connect(gain).connect(out);
-    // lagu perang selalu dari awal, lagu santai nyambung
-    const offset = want === "santai" ? (this.resumeAt.santai ?? 0) : 0;
-    source.start(now, offset);
-    this.playing = { track: want, source, gain, startedAt: now, offset };
+    if (!this.ctx || !this.music) return;
+    // alat musiknya baru dirakit kalau musiknya emang nyala
+    if (this.musicOn) this.player ??= new Player(this.ctx, this.music, world);
+    this.player?.play(!this.musicOn || this.mood === "diam" ? null : this.mood === "santai" ? 0 : this.energy);
   }
 
   private crickets(): void {
@@ -159,12 +108,13 @@ export class Sound {
     if (!ctx || !out || ctx.state !== "running") return;
     const now = ctx.currentTime;
     if (now < this.nextCricket) return;
-    for (let i = 0; i < 4; i++) this.tone(out, { freq: 4300 + Math.random() * 200, gain: 0.008, length: 0.03, at: now + i * 0.055 });
+    for (let i = 0; i < 4; i++) this.tone(out, { freq: 4300 + Math.random() * 200, gain: 0.012, length: 0.03, at: now + i * 0.055 });
     this.nextCricket = now + 1.4 + Math.random() * 3;
   }
 
   dispose(): void {
     window.clearInterval(this.timer);
+    this.player?.dispose();
     void this.ctx?.close();
     this.ctx = null;
   }
@@ -224,6 +174,29 @@ export class Sound {
       steps.forEach((s, i) => this.metal(out, note(s) * mult, gain, 0.6, now + i * gap));
     };
     const table: Record<Sfx, () => void> = {
+      tusuk: () => {
+        this.hiss(out, 0.16, 0.1, 3800, 1400);
+        this.tone(out, { freq: 520, to: 210, type: "triangle", gain: 0.14, length: 0.09 });
+      },
+      evolusi: () => {
+        this.tone(out, { freq: 110, to: 880, type: "sawtooth", gain: 0.13, length: 0.55 });
+        this.hiss(out, 0.25, 0.55, 300, 6000);
+        chime([5, 7, 9, 10, 12, 14, 15], 0.055, 2, 0.15);
+        chime([5, 8, 10], 0, 2, 0.16);
+        this.tone(out, { freq: 80, to: 36, gain: 0.7, length: 1, at: now + 0.55 });
+        this.hiss(out, 0.4, 0.8, 5000, 500, now + 0.55);
+      },
+      pamungkas: () => {
+        this.hiss(out, 0.5, 0.75, 300, 5200);
+        this.tone(out, { freq: 90, to: 300, type: "sawtooth", gain: 0.2, length: 0.6 });
+        this.tone(out, { freq: 110, to: 38, gain: 0.6, length: 0.7, at: now + 0.1 });
+      },
+      kepleset: () => this.tone(out, { freq: 300, to: 1300, type: "triangle", gain: 0.18, length: 0.28 }),
+      naik: () => {
+        this.tone(out, { freq: 95, to: 55, type: "sawtooth", gain: 0.24, length: 0.45 });
+        this.hiss(out, 0.18, 0.4, 500, 200);
+        chime([3, 5, 8], 0.07, 2, 0.1);
+      },
       klik: () => this.tone(out, { freq: 900, gain: 0.08, length: 0.05 }),
       taruh: () => {
         this.tone(out, { freq: 220, to: 90, gain: 0.35, length: 0.14 });

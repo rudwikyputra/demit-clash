@@ -1,5 +1,5 @@
 import { allowedCell, fuse, move, parseArmy, place, remove, sideOfRow, slotsUsed, unitAt } from "../engine/army.ts";
-import { type Battle, type BattleEvent, canTarget, cast, createBattle, distance, step, TICK } from "../engine/battle.ts";
+import { abilityPower, type Battle, type BattleEvent, canTarget, cast, createBattle, distance, RANK_STATS, step, TICK } from "../engine/battle.ts";
 import { type Bot, botArmy, botThink, createBot } from "../engine/bot.ts";
 import { champion, createMatch, finishRound, LIVES, type Match, parseMatch } from "../engine/match.ts";
 import {
@@ -8,11 +8,13 @@ import {
 } from "../engine/progress.ts";
 import { type Army, type Cell, COLS, other, ROWS, type Side, type SkillKind, SLOTS, type UnitKind } from "../engine/types.ts";
 import { ABILITY_TEXT, ENERGY_MAX, ROSTER, SKILL_KINDS, SKILLS, specOf, SPECIALS, STARTERS, UNITS } from "../engine/units.ts";
-import type { GuardKind } from "../engine/adventure/guards.ts";
+import { EXTRA_KINDS, type GuardKind } from "../engine/adventure/guards.ts";
 import { type Sfx, Sound } from "./audio.ts";
 import { homeScreen } from "./home.ts";
 import { SKILL_ICONS, SOUND_OFF, SOUND_ON, UI_ICONS } from "./icons.ts";
 import { createAdventure } from "./adventure/screen.ts";
+import { Pace } from "./pace.ts";
+import { battleEnergy, Calm } from "./score/energy.ts";
 import { createLobby } from "./lobby.ts";
 import type { Duel, Notice } from "../online/duel.ts";
 import { loadMatch, loadProfile, saveMatch, saveProfile, syncProfile } from "./store.ts";
@@ -95,6 +97,22 @@ let stage: Stage | null = null;
 let quality: Quality = "tinggi";
 let qualityChosen = false;
 const portraits = new Map<GuardKind, string>();
+/** level karakter di foto yang sekarang dipajang */
+const shotAt = new Map<UnitKind, number>();
+
+/** Fotonya dijepret ulang tiap level karakternya berubah, jadi perlengkapannya keliatan di kartu. */
+function refreshPortraits(): void {
+  if (!stage) return;
+  for (const [kind, rank] of shotAt) {
+    const now = rankOf(state.profile, kind);
+    if (rank === now) continue;
+    shotAt.set(kind, now);
+    portraits.set(kind, stage.portrait(kind, now));
+  }
+}
+
+const pace = new Pace();
+const calm = new Calm();
 
 /** lebih dari ini bangkunya digeser */
 /** karakter per halaman di bangku */
@@ -372,7 +390,7 @@ function moveDrag(event: PointerEvent): void {
     state.selected = "cell" in drag.source ? drag.source.cell : null;
     say("kind" in drag.source ? "Lepas di petak yang nyala. Lepas di atas temen = fusion." : "Lepas buat pindah, di atas temen = fusion, di luar lapangan = buang.");
   }
-  ghost.style.transform = `translate(${drag.x}px, ${drag.y}px)`;
+  ghost.style.transform = `translate3d(${drag.x}px, ${drag.y}px, 0)`;
 }
 
 function endDrag(event: PointerEvent, cancelled: boolean): void {
@@ -883,6 +901,7 @@ function dressWorld(level: number): void {
 function keep(profile: Profile): void {
   state.profile = profile;
   saveProfile(profile);
+  refreshPortraits();
 }
 
 /** Simpen pertandingan yang lagi jalan, biar muat ulang halaman nggak ngapusnya. */
@@ -1049,6 +1068,7 @@ function shopRow(kind: UnitKind, again: () => void): HTMLLIElement {
     const next = change();
     if (next) {
       keep(next);
+      if (owned) return showLevelUp(kind, rank, again);
       sound.sfx("beli");
     }
     const top = el("card").scrollTop;
@@ -1059,6 +1079,38 @@ function shopRow(kind: UnitKind, again: () => void): HTMLLIElement {
   act.setAttribute("aria-label", hint);
   li.append(portrait(kind), text, act);
   return li;
+}
+
+/** perlengkapan yang nongol di badan tiap naik level */
+const GEAR = ["", "", "Selempang pangkat", "Pelindung bahu", "Jubah panjang", "Permata sakti"] as const;
+
+/** Karakter naik level: wujud lama dan barunya disandingin, sama apa aja yang naik. */
+function showLevelUp(kind: UnitKind, before: number, back: () => void): void {
+  const spec = UNITS[kind];
+  const after = before + 1;
+  sound.sfx("evolusi");
+  const pair = node("div", `levelup ${spec.side}`);
+  for (const rank of [before, after]) {
+    const figure = node("figure", rank === after ? "new" : "");
+    const img = node("img");
+    img.src = stage?.portrait(kind, rank, true) ?? portraits.get(kind) ?? "";
+    img.alt = `${spec.name} level ${rank}`;
+    figure.append(img, node("figcaption", "", `Lv ${rank}`));
+    pair.append(figure);
+  }
+  const stats = node("ul", "gains");
+  const row = (name: string, was: string, now: string): void => {
+    const li = node("li");
+    li.append(node("span", "", name), node("i", "", was), node("b", "", now));
+    stats.append(li);
+  };
+  const power = (rank: number): number => 1 + RANK_STATS * (rank - 1);
+  row("Darah", `${Math.round(spec.hp * power(before))}`, `${Math.round(spec.hp * power(after))}`);
+  row("Damage", `${Math.round(spec.dmg * power(before))}`, `${Math.round(spec.dmg * power(after))}`);
+  row("Kemampuan", `${abilityPower(before)}x`, `${abilityPower(after)}x`);
+  overlay([
+    node("h2", "", `${spec.name} naik ke Lv ${after}!`), pair, node("p", "level-up", `Dapet ${GEAR[after] ?? "tenaga baru"}`), stats, button("act go", "Mantap", back),
+  ]);
 }
 
 function showShop(side: Side, back: () => void): void {
@@ -1072,9 +1124,15 @@ function showShop(side: Side, back: () => void): void {
   const parts: Node[] = [
     node("h2", "", "Karakter"),
     node("p", "coins", `Poin lu: ${state.profile.points}`),
-    node("p", "note", `Upgrade sampai Lv ${MAX_RANK}: darah dan damage naik, kemampuannya makin OP.`),
+    node("p", "note", `Upgrade sampai Lv ${MAX_RANK}: darah dan damage naik, kemampuannya makin OP, dan penampilannya berubah.`),
     tabs,
   ];
+  if (__PREVIEW__) {
+    parts.push(button("act", "Tambah 3000 poin (pratinjau)", () => {
+      keep({ ...state.profile, points: state.profile.points + 3000 });
+      showShop(side, back);
+    }));
+  }
   const groups: [string, readonly UnitKind[]][] = [
     ["Bawaan", STARTERS[side]],
     ...WORLDS.map((w): [string, readonly UnitKind[]] => [w.name, ROSTER[side].filter((k) => !UNITS[k].starter && UNITS[k].origin === w.id)]),
@@ -1221,7 +1279,7 @@ function showHelp(): void {
     else if (state.phase === "result") showResult();
     else overlay(null);
   };
-  const parts: Node[] = [node("h2", "", "Cara main"), settingsRow(), rules, node("h3", "", "Fusion khusus"), specials, node("h3", "", "Karakter"), units, node("p", "note", "Musik: \u201cFamiliar Roads\u201d dan \u201cAssault on Mist Castle\u201d karya Tanner Helland (CC BY 4.0, github.com/tannerhelland/free-music), dipotong dan dikompres."), button("act go", "Balik", back)];
+  const parts: Node[] = [node("h2", "", "Cara main"), settingsRow(), rules, node("h3", "", "Fusion khusus"), specials, node("h3", "", "Karakter"), units, button("act go", "Balik", back)];
   const exit = state.duel ? "Keluar dari ruang" : playing() ? "Nyerah dan keluar (ilang 1 bintang)" : "Balik ke lobi";
   if (state.phase !== "pick") parts.push(button("act", exit, leave));
   overlay(parts);
@@ -1357,7 +1415,8 @@ function frame(ms: number): void {
   const dt = Math.min(0.1, gap);
   last = now;
   watchSpeed(gap);
-  if (adventure.active()) return adventure.frame(dt, now);
+  if (adventure.active()) return adventure.frame(dt, now, gap);
+  if (pace.feed(gap)) stage.sharpness = pace.scale;
   stage.turned = turned();
   stage.resize();
   driveDuel();
@@ -1382,6 +1441,7 @@ function frame(ms: number): void {
     stage.consume(events, battle);
     stage.render(paused ? 0 : dt, now);
     if (state.phase === "battle" && !paused) {
+      sound.setEnergy(calm.settle(battleEnergy(battle, Math.min(state.match.lives.hantu, state.match.lives.penjaga)), battle.time, 3));
       refreshBattlePanel();
       if (battle.winner) {
         if (!endingAt) endingAt = now + 1.3;
@@ -1392,10 +1452,10 @@ function frame(ms: number): void {
       }
     }
   } else if (state.phase === "pick") {
-    stage.showLobby(stageCast, dt);
+    stage.showLobby(stageCast, dt, state.profile.ranks);
     stage.render(dt, now);
   } else {
-    stage.showSetup(state.army, setupMarks(), dt);
+    stage.showSetup(state.army, setupMarks(), dt, fairDuel() ? {} : state.profile.ranks);
     stage.render(dt, now);
   }
 }
@@ -1443,13 +1503,15 @@ async function main(): Promise<void> {
   loading(0.3);
   const everyone = [...ROSTER.penjaga, ...ROSTER.hantu];
   for (const [i, kind] of everyone.entries()) {
-    portraits.set(kind, stage.portrait(kind));
+    const rank = rankOf(state.profile, kind);
+    shotAt.set(kind, rank);
+    portraits.set(kind, stage.portrait(kind, rank));
     if (i % 4 === 3) {
       loading(0.3 + (0.7 * i) / everyone.length);
       await nextFrame();
     }
   }
-  for (const kind of ["jamu", "jenglot"] as const) portraits.set(kind, stage.portrait(kind));
+  for (const kind of ["jamu", "jenglot", ...EXTRA_KINDS] as const) portraits.set(kind, stage.portrait(kind));
   stage.setQuality(quality);
   stage.onImpact = () => sound.sfx("ledakan");
   window.addEventListener("blur", cancelDrag);

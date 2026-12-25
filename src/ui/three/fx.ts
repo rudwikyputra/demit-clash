@@ -3,6 +3,7 @@ import {
   DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, type Object3D, OctahedronGeometry, Quaternion,
   RingGeometry, SphereGeometry, Sprite, SpriteMaterial, Euler, Vector3,
 } from "three";
+import { smooth } from "./motion.ts";
 
 export interface Point {
   x: number;
@@ -352,8 +353,77 @@ export class Effects {
     }
   }
 
-  projectile(from: Point, to: Point, look: Projectile, life: number, delay = 0): void {
-    const color = SHOT_COLOR[look];
+  /** Tusukan panjang: tombak atau lidah yang melesat lurus terus balik. */
+  thrust(from: Point, to: Point, color: string, power = 1, delay = 0): void {
+    const group = new Group();
+    group.position.set(from.x, from.y, from.z);
+    group.lookAt(to.x, to.y, to.z);
+    const long = Math.max(0.6, Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z)) + 0.35;
+    const beam = new Mesh(this.geo.slab, this.basic(color, 0.95));
+    const core = new Mesh(this.geo.slab, this.basic("#ffffff", 0.9));
+    const tip = this.glow(color, 0.7 * power);
+    group.add(beam, core, tip);
+    this.add(group, 0.26, (t) => {
+      const out = t < 0.35 ? smooth(t / 0.35) : 1 - smooth((t - 0.35) / 0.65);
+      const reach = Math.max(0.02, long * out);
+      beam.scale.set(0.1 * power, 0.1 * power, reach);
+      core.scale.set(0.04 * power, 0.04 * power, reach);
+      beam.position.z = core.position.z = reach / 2;
+      tip.position.z = reach;
+    }, delay);
+    this.hit(to, color, 0.8 * power, delay + 0.08);
+  }
+
+  /** Karakter berevolusi: cahaya dari lantai, cincin beruntun, percikan sebanyak tingkatnya. */
+  evolve(target: Point, color: string, tier: number): void {
+    this.fusion(target, null, color);
+    for (let i = 0; i < tier + 1; i++) this.ring({ x: target.x, y: 0.1 + i * 0.02, z: target.z }, i % 2 ? "#ffffff" : color, 2.2 + i * 0.7, 0.8, 0.6 + i * 0.12);
+    this.flash({ x: target.x, y: 1.1, z: target.z }, color, 6 + tier * 1.5, 0.7, 0.55);
+    this.later(0.56, () => {
+      this.burst({ x: target.x, y: 1.1, z: target.z }, "#ffffff", 20 + tier * 14, 4.6, 0.1, 2, 1.3);
+      this.shake = Math.max(this.shake, 0.25 + tier * 0.1);
+    });
+  }
+
+  /** Jurus pamungkas: ombak cahaya nyapu ke kanan di beberapa baris sekaligus. */
+  sweep(from: Point, toX: number, rows: readonly number[], color: string): void {
+    const seconds = 0.75;
+    for (const z of rows) {
+      const front = new Mesh(this.geo.arc, this.basic("#ffffff", 0.95));
+      const wake = new Mesh(this.geo.arc, this.basic(color, 0.8));
+      const wave = new Group();
+      wave.add(front, wake, this.glow(color, 3));
+      this.add(wave, seconds, (t) => {
+        const k = smooth(t);
+        const size = 1.5 + k * 0.9;
+        wave.position.set(from.x + (toX - from.x) * k, 0.75, z);
+        front.scale.setScalar(size);
+        wake.scale.setScalar(size * 1.25);
+        front.rotation.set(0, -Math.PI / 5, -Math.PI / 2);
+        wake.rotation.set(0, -Math.PI / 5, -Math.PI / 2);
+        front.material.opacity = 0.95 * (1 - t ** 3);
+        wake.material.opacity = 0.7 * (1 - t ** 3);
+        this.burst({ x: wave.position.x, y: 0.2 + Math.random() * 1.1, z }, color, 3, 1.4, 0.09, -1, 0.5);
+      }, 0.12);
+    }
+    this.flash({ x: from.x, y: 1, z: from.z }, "#ffffff", 5, 0.4);
+    this.ring({ x: from.x, y: 0.1, z: from.z }, color, 2.4, 0.5);
+    this.later(0.12, () => (this.shake = Math.max(this.shake, 0.5)));
+  }
+
+  /** Ledakan mercon. */
+  blast(at: Point): void {
+    this.flash({ x: at.x, y: 0.7, z: at.z }, "#fff0b0", 6, 0.35);
+    for (let i = 0; i < 2; i++) this.ring({ x: at.x, y: 0.1, z: at.z }, i ? "#ff7a1f" : "#ffe27a", 2.9, 0.5, i * 0.08);
+    this.burst({ x: at.x, y: 0.6, z: at.z }, "#ff8a2a", 40, 5, 0.12, 5, 0.9);
+    this.debris({ x: at.x, y: 0.5, z: at.z }, "#7fae3c", 10, 0.08);
+    this.puffs({ x: at.x, y: 0.4, z: at.z }, "#8a7a6a", 9, 1.3, 0.9);
+    this.shake = Math.max(this.shake, 0.55);
+  }
+
+  /** `power` ngegedein pelurunya; `tint` ngganti warnanya (serangan yang udah berevolusi). */
+  projectile(from: Point, to: Point, look: Projectile, life: number, delay = 0, power = 1, tint?: string): void {
+    const color = tint ?? SHOT_COLOR[look];
     const solid = look === "batu" || look === "bakso";
     const group = new Group();
     const head = new Group();
@@ -379,6 +449,8 @@ export class Effects {
       core.scale.setScalar(0.12);
       head.add(core, this.glow(color, look === "api" ? 1.15 : 0.9));
     }
+    head.scale.setScalar(power);
+    if (tint && (solid || look === "panah")) head.add(this.glow(tint, 0.9, 0.8));
     const spinners: Mesh[] = [];
     if (look === "orb" || look === "doa") {
       for (let i = 0; i < 2; i++) {
@@ -391,7 +463,7 @@ export class Effects {
     const tail = new Mesh(this.geo.tail, this.basic(color, solid || look === "panah" ? 0.55 : 0.9));
     tail.material.vertexColors = true;
     group.add(tail);
-    const wide = look === "api" ? 0.22 : look === "panah" || look === "batu" ? 0.07 : 0.14;
+    const wide = (look === "api" ? 0.22 : look === "panah" || look === "batu" ? 0.07 : 0.14) * power;
     const long = look === "api" || look === "orb" ? 1.1 : 0.85;
     const arc = solid ? 1.1 : look === "api" ? 0.5 : look === "panah" ? 0.25 : 0.15;
     const at = (t: number, out: Vector3): Vector3 => out.set(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t + Math.sin(Math.PI * t) * arc, from.z + (to.z - from.z) * t);

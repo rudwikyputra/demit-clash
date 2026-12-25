@@ -1,17 +1,22 @@
 /** Layar mode adventure: peta level, pilih pasukan, terus jaga markasnya. */
-import { canMerge, GUARD_TEXT, type GuardKind, guardSpec, isProducer, nameOf, PRODUCER_OF, PRODUCERS, shortOf } from "../../engine/adventure/guards.ts";
-import { LANDS, LEVEL_COUNT, LEVELS_PER_LAND, landName, type Level, levelAt } from "../../engine/adventure/levels.ts";
-import { frontier, isOpen, starsAt, totalStars } from "../../engine/adventure/saga.ts";
 import {
-  bossOf, collect, createSiege, dig, guardAt, LANES, play, progress, refundOf, refusal, type Refusal, type Siege, type SiegeEvent, starsNow, step, suggestDeck, TICK, TILES,
+  EXTRA_KINDS, EXTRAS, GUARD_TEXT, type GuardKind, guardSpec, isExtra, isProducer, isTrap, MAX_FUSION, nameOf, PRODUCER_OF, PRODUCERS, shortOf, TIER_AT, TIER_NAME, TIER_TEXT,
+} from "../../engine/adventure/guards.ts";
+import { LANDS, LEVEL_COUNT, LEVELS_PER_LAND, landName, type Level, levelAt } from "../../engine/adventure/levels.ts";
+import { extraFrom, extrasOpen, frontier, isOpen, starsAt, totalStars } from "../../engine/adventure/saga.ts";
+import {
+  bossOf, canMerge, collect, createSiege, dig, type Guard, guardAt, LANES, play, progress, refundOf, refusal, type Refusal, type Siege, type SiegeEvent, starsNow, step, suggestDeck, TICK, TILES,
 } from "../../engine/adventure/siege.ts";
 import { benchOf, type Profile, settleSaga } from "../../engine/progress.ts";
 import type { Origin, Side, UnitKind } from "../../engine/types.ts";
-import { isUnitKind, UNITS } from "../../engine/units.ts";
+import { UNITS } from "../../engine/units.ts";
 import type { Sfx, Sound } from "../audio.ts";
+import { Pace } from "../pace.ts";
+import { Calm, siegeEnergy } from "../score/energy.ts";
 import CSS from "./adventure.css";
 import { FLAG, LIFT, PAUSE, POWER_ICON } from "./icons.ts";
-import { type Loan, type Mark, type Quality, SiegeStage } from "./siege-stage.ts";
+import { xOf, YARD, zOf } from "./place.ts";
+import { type Ghost, type Loan, type Mark, type Quality, SiegeStage } from "./siege-stage.ts";
 
 export interface AdventureUi {
   node<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K];
@@ -37,11 +42,12 @@ export interface Adventure {
   open(): void;
   /** lagi jaga markas: gambar dan sentuhan dipegang layar ini */
   active(): boolean;
-  frame(dt: number, now: number): void;
+  frame(dt: number, now: number, gap: number): void;
   down(event: PointerEvent): void;
 }
 
 const DECK_KEY = "demit-pasukan";
+const ROLE_TAG = { penusuk: "2 petak", jebakan: "Jebakan", tunggangan: "Tunggangan" } as const;
 const REFUSED: Record<Refusal, string> = {
   "belum-siap": "Kartunya belum siap, tunggu bentar.",
   kurang: "Power lu kurang. Ambil yang jatuh di lapangan.",
@@ -63,8 +69,10 @@ interface Session {
   /** kartu yang lagi dipegang */
   held: number | null;
   digging: boolean;
-  drag: { pointer: number; x0: number; y0: number; moving: boolean } | null;
+  /** `x`/`y` posisi jari terakhir; dibaca sekali tiap gambar, jadi gerakannya mulus */
+  drag: { pointer: number; index: number; x0: number; y0: number; x: number; y: number; lift: number; moving: boolean } | null;
   hover: { col: number; row: number } | null;
+  calm: Calm;
   pending: number;
   paused: boolean;
   endingAt: number;
@@ -96,7 +104,9 @@ export function createAdventure(ui: AdventureUi): Adventure {
 
   const saga = (): Profile["saga"] => ui.profile().saga;
   const open = (index: number): boolean => everything || isOpen(saga(), side, index);
-  const owned = (): readonly UnitKind[] => benchOf(ui.profile(), side);
+  /** karakter dari toko plus karakter khusus petualangan yang udah kebuka */
+  const extras = (): readonly GuardKind[] => (everything ? EXTRA_KINDS.filter((k) => EXTRAS[k].side === side) : extrasOpen(saga(), side));
+  const owned = (): readonly GuardKind[] => [...benchOf(ui.profile(), side), ...extras()];
   const portrait = (kind: GuardKind, className = "por"): HTMLImageElement => {
     const img = node("img", className);
     img.src = ui.portrait(kind);
@@ -209,12 +219,12 @@ export function createAdventure(ui: AdventureUi): Adventure {
 
   /* ---------------------------------------------------------------- pilih pasukan */
 
-  function lastDeck(level: Level): readonly UnitKind[] {
+  function lastDeck(level: Level): readonly GuardKind[] {
     const mine = owned();
     try {
       const raw: unknown = JSON.parse(localStorage.getItem(`${DECK_KEY}-${side}`) ?? "null");
       if (Array.isArray(raw)) {
-        const deck = raw.filter(isUnitKind).filter((k) => mine.includes(k)).slice(0, level.deck);
+        const deck = mine.filter((k) => raw.includes(k)).slice(0, level.deck);
         // jatahnya nambah tiap level: sisanya diisiin
         return [...deck, ...suggestDeck(level, mine).filter((k) => !deck.includes(k))].slice(0, level.deck);
       }
@@ -230,12 +240,18 @@ export function createAdventure(ui: AdventureUi): Adventure {
     b.append(drawn("price", POWER_ICON[side], `${guardSpec(kind).cost}`));
   }
 
+  const describe = (kind: GuardKind): string => {
+    if (isProducer(kind)) return `${PRODUCERS[kind].name}: ${PRODUCERS[kind].desc}`;
+    if (isExtra(kind)) return `${EXTRAS[kind].name}: ${EXTRAS[kind].desc}`;
+    return `${UNITS[kind].name}: ${reachText(kind)}, ${GUARD_TEXT[UNITS[kind].ability]}.`;
+  };
+
   const reachText = (kind: UnitKind): string => {
     const { reach } = guardSpec(kind);
     return reach >= 8 ? "nembak satu baris penuh" : reach >= 4 ? "nembak setengah baris" : reach >= 2 ? "jangkauan 2 petak" : "jarak deket";
   };
 
-  function showDeck(level: Level, chosen: readonly UnitKind[] = lastDeck(level), note = ""): void {
+  function showDeck(level: Level, chosen: readonly GuardKind[] = lastDeck(level), note = ""): void {
     const grid = node("div", "squad");
     const maker = PRODUCER_OF[side];
     const fixed = button("card", "", () => showDeck(level, chosen, `${PRODUCERS[maker].name}: ${PRODUCERS[maker].desc} Selalu ikut.`));
@@ -246,7 +262,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
     grid.append(fixed);
     for (const kind of owned()) {
       const on = chosen.includes(kind);
-      const info = `${UNITS[kind].name}: ${reachText(kind)}, ${GUARD_TEXT[UNITS[kind].ability]}.`;
+      const info = describe(kind);
       const b = button("card", "", () => {
         sound.sfx("klik");
         const at = grid.parentElement?.scrollTop ?? 0;
@@ -256,12 +272,24 @@ export function createAdventure(ui: AdventureUi): Adventure {
         const card = document.getElementById("card");
         if (card) card.scrollTop = at;
       });
-      b.append(node("span", "nm", UNITS[kind].short));
+      b.append(node("span", "nm", shortOf(kind)));
       cardFace(kind, b);
-      const rank = ui.profile().ranks[kind] ?? 1;
+      const rank = isExtra(kind) || isProducer(kind) ? 1 : (ui.profile().ranks[kind] ?? 1);
+      if (isExtra(kind)) b.append(node("em", "rank", ROLE_TAG[EXTRAS[kind].role]));
       if (rank > 1) b.append(node("em", "rank", `Lv${rank}`));
       b.setAttribute("aria-pressed", String(on));
-      b.setAttribute("aria-label", `${UNITS[kind].name}, ${guardSpec(kind).cost} power`);
+      b.setAttribute("aria-label", `${nameOf(kind)}, ${guardSpec(kind).cost} power`);
+      grid.append(b);
+    }
+    for (const kind of EXTRA_KINDS) {
+      if (EXTRAS[kind].side !== side || owned().includes(kind)) continue;
+      const at = EXTRAS[kind].after;
+      const where = `${landName(side, LANDS[Math.floor(at / LEVELS_PER_LAND)] ?? "nusantara")} level ${(at % LEVELS_PER_LAND) + 1}`;
+      const b = button("card shut", "", () => showDeck(level, chosen, `${describe(kind)} Kebuka abis lu menang di ${where}.`));
+      b.append(node("span", "nm", shortOf(kind)));
+      cardFace(kind, b);
+      b.append(node("em", "rank", "Kunci"));
+      b.setAttribute("aria-label", `${EXTRAS[kind].name}, belum kebuka`);
       grid.append(b);
     }
     const top = node("div", "squad-top");
@@ -284,9 +312,11 @@ export function createAdventure(ui: AdventureUi): Adventure {
     stop();
     const stage = new SiegeStage(ui.loan(level.land), level);
     stage.setQuality(ui.quality());
+    stage.sharpness = pace.scale;
+    stage.warm(deck);
     session = {
       level, deck, stage, siege: createSiege(level, deck, Math.floor(Math.random() * 2 ** 31), ui.profile().ranks),
-      speed: 1, held: null, digging: false, drag: null, hover: null, pending: 0, paused: false, endingAt: 0, told: new Set(),
+      speed: 1, held: null, digging: false, drag: null, hover: null, calm: new Calm(), pending: 0, paused: false, endingAt: 0, told: new Set(),
     };
     document.body.classList.add("in-siege");
     ui.overlay(null);
@@ -296,7 +326,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
       level.index === 0
         ? `Musuh dateng dari kanan. Tarik ${PRODUCERS[PRODUCER_OF[side]].name} ke kolom paling kiri dulu.`
         : level.index === 1
-          ? "Taruh karakter di atas temennya buat fusion. Makin kuat, tapi bayar dua-duanya."
+          ? `Taruh karakter di atas temennya buat fusion, boleh sampai ${MAX_FUSION} kali. Fusion ke-${TIER_AT[1]}, ${TIER_AT[2]}, sama ${TIER_AT[3]} bikin dia berevolusi.`
           : `${level.landName}, level ${level.number}: ${level.title}.`,
     );
   }
@@ -380,14 +410,24 @@ export function createAdventure(ui: AdventureUi): Adventure {
   }
 
   let refreshed = 0;
+  let measured = "";
+  /** Nulis ke halaman cuma kalau isinya beda, soalnya ini jalan terus selama main. */
+  const write = (element: HTMLElement, text: string): void => {
+    if (element.textContent !== text) element.textContent = text;
+  };
   function refresh(now = false): void {
     if (!session || !hud) return;
     const t = performance.now();
     if (!now && t - refreshed < 90) return;
     refreshed = t;
     const { siege, held, digging, stage, level } = session;
-    hud.power.textContent = `${Math.floor(siege.power)}`;
-    stage.purse = { x: hud.purse.offsetLeft + hud.purse.offsetWidth / 2, y: hud.purse.offsetTop + 22 };
+    write(hud.power, `${Math.floor(siege.power)}`);
+    // letak kantongnya cuma berubah kalau ukuran layarnya berubah; ngukur itu mahal
+    const size = `${window.innerWidth}x${window.innerHeight}`;
+    if (now || size !== measured) {
+      measured = size;
+      stage.purse = { x: hud.purse.offsetLeft + hud.purse.offsetWidth / 2, y: hud.purse.offsetTop + 22 };
+    }
     hud.cards.forEach((b, i) => {
       const card = siege.cards[i];
       if (!card) return;
@@ -401,7 +441,25 @@ export function createAdventure(ui: AdventureUi): Adventure {
     hud.fill.style.width = `${(progress(siege) * 100).toFixed(1)}%`;
     for (const flag of hud.flags) flag.classList.toggle("done", siege.wave > Number(flag.dataset["wave"]));
     const boss = bossOf(siege);
-    hud.title.textContent = boss ? (level.boss?.name ?? "") : `${level.landName} ${level.number} · Gelombang ${Math.max(1, siege.wave)}/${level.waves}`;
+    write(hud.title, boss ? (level.boss?.name ?? "") : `${level.landName} ${level.number} · Gelombang ${Math.max(1, siege.wave)}/${level.waves}`);
+  }
+
+  /** Karakter yang ditarik nempel di jari; kalau pake mouse tanpa narik, dia nongol di petak yang ditunjuk. */
+  function follow(s: Session): Ghost | null {
+    const card = s.held === null ? undefined : s.siege.cards[s.held];
+    if (!card) return null;
+    const { drag, stage, siege } = s;
+    if (drag?.moving) {
+      const at = stage.aim(drag.x, drag.y, drag.lift);
+      s.hover = stage.pick(drag.x, drag.y, drag.lift);
+      if (!at) return null;
+      const fits = s.hover !== null && !refusal(siege, card, s.hover.col, s.hover.row);
+      const side = Math.max(-YARD.x - 1.5, Math.min(YARD.x + 1.5, at.x));
+      return { kind: card.kind, x: side, z: Math.max(-YARD.z - 1, Math.min(YARD.z + 1.6, at.z)), held: true, fits };
+    }
+    const { hover } = s;
+    if (!hover || refusal(siege, card, hover.col, hover.row)) return null;
+    return { kind: card.kind, x: xOf(hover.col), z: zOf(hover.row), held: false, fits: true };
   }
 
   function shout(text: string): void {
@@ -430,8 +488,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
     sound.sfx("klik");
     if (session.held !== null) {
       if (session.siege.power < card.cost && hud) bump(hud.purse, "short");
-      const kind = card.kind;
-      ui.say(isProducer(kind) ? `${PRODUCERS[kind].name}: ${PRODUCERS[kind].desc}` : `${UNITS[kind].name}: ${reachText(kind)}, ${GUARD_TEXT[UNITS[kind].ability]}.`);
+      ui.say(describe(card.kind));
     }
     refresh(true);
   }
@@ -473,21 +530,21 @@ export function createAdventure(ui: AdventureUi): Adventure {
     event.preventDefault();
     hold(index);
     // pencet lagi kartu yang sama = batal, tapi masih boleh ditarik
-    session.drag = { pointer: event.pointerId, x0: event.clientX, y0: event.clientY, moving: false };
-    dragged = index;
+    const { clientX: x, clientY: y } = event;
+    session.drag = { pointer: event.pointerId, index, x0: x, y0: y, x, y, lift: event.pointerType === "mouse" ? 0 : FINGER, moving: false };
   }
-  let dragged = 0;
 
   function move(event: PointerEvent): void {
     if (locked() || !session) return;
     const { drag, stage } = session;
     if (drag && event.pointerId === drag.pointer) {
-      if (!drag.moving && Math.hypot(event.clientX - drag.x0, event.clientY - drag.y0) > 9) {
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      if (!drag.moving && Math.hypot(drag.x - drag.x0, drag.y - drag.y0) > 7) {
         drag.moving = true;
-        session.held = dragged;
+        session.held = drag.index;
         refresh(true);
       }
-      if (drag.moving) session.hover = stage.pick(event.clientX, event.clientY, event.pointerType === "mouse" ? 0 : FINGER);
       return;
     }
     // power bisa disapu: tinggal geser jari (atau lewatin mouse) di atasnya
@@ -499,10 +556,10 @@ export function createAdventure(ui: AdventureUi): Adventure {
 
   function up(event: PointerEvent, cancelled: boolean): void {
     if (!session?.drag || event.pointerId !== session.drag.pointer) return;
-    const { moving } = session.drag;
+    const { moving, lift } = session.drag;
     session.drag = null;
     if (!moving || locked()) return;
-    const cell = cancelled ? null : session.stage.pick(event.clientX, event.clientY, event.pointerType === "mouse" ? 0 : FINGER);
+    const cell = cancelled ? null : session.stage.pick(event.clientX, event.clientY, lift);
     if (!cell || !put(cell.col, cell.row)) session.held = null;
     session.hover = null;
     refresh(true);
@@ -529,7 +586,23 @@ export function createAdventure(ui: AdventureUi): Adventure {
       }
       return;
     }
-    if (there && !got) ui.say(`${there.spec.name}: ${there.spec.abilities.map((a) => GUARD_TEXT[a]).join(", ") || PRODUCERS[PRODUCER_OF[side]].desc}`);
+    if (there && !got) ui.say(about(there));
+  }
+
+  /** Keterangan karakter yang udah di lapangan, termasuk evolusi berikutnya. */
+  function about(g: Guard): string {
+    if (isTrap(g.kind)) return describe(g.kind);
+    const count = g.recipe.length;
+    if (count === 0) return `${describe(g.kind)}${g.mount ? ` Lagi nunggang ${shortOf(g.mount.kind)}.` : ""}`;
+    if (isProducer(g.kind)) return `${g.spec.name}: fusion ${count}/${MAX_FUSION}, tiap keluar power nilainya ${count + 1}x.`;
+    return `${g.spec.name}: fusion ${count}/${MAX_FUSION}. ${ahead(count)}`;
+  }
+
+  /** Apa yang nunggu di fusion berikutnya. */
+  function ahead(count: number): string {
+    const next = TIER_AT.findIndex((at) => at > count);
+    if (next < 1) return "Udah mentok, ini wujud paling kuat.";
+    return `${(TIER_AT[next] ?? 0) - count} fusion lagi jadi ${TIER_NAME[next] ?? ""}: ${TIER_TEXT[next] ?? ""}.`;
   }
 
   function key(event: KeyboardEvent): void {
@@ -553,7 +626,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
       for (let col = 0; col < TILES; col++) {
         const there = guardAt(siege, col, row);
         if (there) {
-          if (canMerge(there.kind, there.mate, card.kind)) out.push({ col, row, tone: "fusion" });
+          if (canMerge(there, card.kind)) out.push({ col, row, tone: "fusion" });
         } else if (hover && (hover.col === col || hover.row === row)) out.push({ col, row, tone: hover.col === col && hover.row === row ? "boleh" : "jangkauan" });
         else out.push({ col, row, tone: "jangkauan" });
       }
@@ -564,7 +637,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
   /* ---------------------------------------------------------------- kejadian */
 
   const SOUNDS: Partial<Record<SiegeEvent["type"], Sfx>> = {
-    heal: "heal", die: "mati", scream: "teriak", drum: "kentongan", stomp: "pukul", leap: "loncat", vanish: "gaib", place: "taruh", fuse: "fusion", dig: "buang", collect: "doa", rescue: "ngebut",
+    heal: "heal", die: "mati", scream: "teriak", drum: "kentongan", stomp: "pukul", leap: "loncat", vanish: "gaib", place: "taruh", ride: "naik", ultimate: "pamungkas", dig: "buang", collect: "doa", rescue: "ngebut",
   };
 
   function hear(s: Session, events: readonly SiegeEvent[]): void {
@@ -576,7 +649,13 @@ export function createAdventure(ui: AdventureUi): Adventure {
       } else if (e.type === "wave" && s.siege.wave === 1) ui.say("Mereka dateng!");
       else if (e.type === "drop" && s.level.index === 0) tell(s, "power", side === "penjaga" ? "Pencet kendi yang nyala buat ngambil power." : "Pencet bola arwahnya buat ngambil power.");
       else if (e.type === "rescue") tell(s, `jaga-${e.row}`, side === "penjaga" ? "Gerobak sayur nyelametin baris itu. Cuma sekali!" : "Keranda terbang nyelametin baris itu. Cuma sekali!");
-      else if (e.type === "fuse") ui.say(`Fusion jadi ${e.name}!`);
+      else if (e.type === "fuse") {
+        sound.sfx(e.evolved ? "evolusi" : "fusion");
+        const maker = !e.evolved && s.siege.guards.some((g) => g.id === e.id && isProducer(g.kind));
+        if (e.evolved) ui.say(`${e.name}! Sekarang ${TIER_TEXT[e.tier] ?? "makin kuat"}.`);
+        else ui.say(maker ? `${e.name}: power yang keluar jadi ${e.count + 1}x.` : `${e.name}, fusion ke-${e.count}. ${ahead(e.count)}`);
+      } else if (e.type === "ride") ui.say(`${e.name}!`);
+      else if (e.type === "trap") sound.sfx(e.kind === "mercon" ? "ledakan" : e.kind === "pisang" ? "kepleset" : "gaib");
       else if (e.type === "breach") sound.sfx("ledakan");
       const name = SOUNDS[e.type];
       if (name) sound.sfx(name);
@@ -629,6 +708,14 @@ export function createAdventure(ui: AdventureUi): Adventure {
       if (stars < 3) parts.push(node("p", "note", side === "penjaga" ? "Tiga bintang kalau semua gerobak masih utuh." : "Tiga bintang kalau semua keranda masih utuh."));
     } else parts.push(node("p", "", "Ada yang lolos sampai markas. Coba tahan pake karakter tebel di depan, penembak di belakang."));
     parts.push(node("p", "reward", `+${prize.points} poin`));
+    const gift = won && prize.first ? extraFrom(side, s.level.index) : null;
+    if (gift) {
+      const box = node("div", "gift");
+      const words = node("div");
+      words.append(node("b", "", `${EXTRAS[gift].name} gabung!`), node("span", "", EXTRAS[gift].desc));
+      box.append(portrait(gift), words);
+      parts.push(box);
+    }
     if (opened) parts.push(node("p", "level-up", `Karakter ${opened.name} sekarang bisa dibeli di toko!`));
     const next = level.index + 1;
     const menu = node("div", "row");
@@ -651,13 +738,15 @@ export function createAdventure(ui: AdventureUi): Adventure {
 
   /* ---------------------------------------------------------------- jalan */
 
-  function frame(dt: number, now: number): void {
+  const pace = new Pace();
+  function frame(dt: number, now: number, gap: number): void {
     const s = session;
     if (!s) return;
     const { siege, stage } = s;
     if (stage.quality !== ui.quality()) stage.setQuality(ui.quality());
     stage.turned = ui.turned();
     stage.resize();
+    if (!s.paused && pace.feed(gap)) stage.sharpness = pace.scale;
     const running = !s.paused && !siege.result;
     if (running) {
       s.pending += dt * s.speed;
@@ -668,8 +757,8 @@ export function createAdventure(ui: AdventureUi): Adventure {
     }
     const events = siege.events.splice(0);
     hear(s, events);
-    const card = s.held === null ? undefined : siege.cards[s.held];
-    const ghost = card && s.hover && !refusal(siege, card, s.hover.col, s.hover.row) ? { kind: card.kind, ...s.hover } : null;
+    if (running) sound.setEnergy(s.calm.settle(siegeEnergy(siege), siege.time));
+    const ghost = s.paused ? null : follow(s);
     const flow = s.paused ? 0 : dt * s.speed;
     stage.show(siege, s.pending, s.paused ? [] : marks(s), flow, ghost);
     stage.consume(events);

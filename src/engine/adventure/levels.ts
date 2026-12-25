@@ -106,9 +106,12 @@ const EASE: Record<Side, readonly [number, number, number]> = { penjaga: [0, 0.0
 
 /**
  * Pengali kerumunan tiap level, hasil `npm run tune:adventure`: strategi yang bener menang,
- * naruh asal kalah, dan makin ke belakang makin mepet.
+ * naruh asal kalah, dan makin ke belakang makin mepet. Level 1 sengaja dilonggarin buat belajar.
  */
-const TUNED: Record<Side, readonly number[]> = { penjaga: [], hantu: [] };
+const TUNED: Record<Side, readonly number[]> = {
+  penjaga: [1.35, 1.8, 2.09, 1.59, 1.35, 0.9, 0.9, 0.69, 0.8, 0.54, 2.63, 1.77, 1.65, 1.3, 1.33, 1.08, 1.05, 0.69, 0.69, 0.9, 1.91, 1.69, 1.44, 0.94, 1.15, 0.94, 0.94, 0.94, 0.83, 0.87],
+  hantu: [1.4, 1.7, 1.91, 1.66, 1.55, 1.15, 0.94, 0.98, 0.98, 0.87, 2.38, 1.84, 1.15, 1.23, 1.44, 1.41, 1.15, 0.94, 0.85, 0.83, 2.09, 1.55, 1.26, 1.19, 1.26, 1.08, 1.08, 1.23, 1.01, 1.15],
+};
 
 export function levelAt(side: Side, index: number, tuned?: number): Level {
   const at = Math.max(0, Math.min(LEVEL_COUNT - 1, Math.floor(index)));

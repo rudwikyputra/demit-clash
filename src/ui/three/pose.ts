@@ -84,6 +84,14 @@ export function applyPose(rig: Rig, p: PoseInput): Pose {
       lx -= wind * 1.2 + hit * 1.5;
       rz += wind * 0.5 - hit * 0.2;
       break;
+    case "tusuk":
+      reach = hit * 0.5 - wind * 0.2;
+      twist = wind * 0.7 - hit * 0.5;
+      bow = hit * 0.24 - wind * 0.1;
+      headPitch = hit * 0.2;
+      rx += wind * 0.7 - hit * 1.05;
+      lx -= hit * 0.7;
+      break;
     case "batu":
     case "bakso":
       reach = -wind * 0.12 + hit * 0.14;
@@ -139,4 +147,25 @@ export function applyPose(rig: Rig, p: PoseInput): Pose {
   rig.eyes?.scale.set(1, t === 0 ? 1 : blink(t, p.phase), 1);
   rig.flames.forEach((f, i) => f.scale.set(1 + Math.sin(t * 17 + i) * 0.14, 1 + Math.sin(t * 13 + i * 2) * 0.26, 1 + Math.sin(t * 19 + i) * 0.14));
   return { y, reach, squash };
+}
+
+/** Kaki ngangkang di pelana. */
+export function sit(rig: Rig): void {
+  rig.legL.rotation.set(-1.25, 0, -0.55);
+  rig.legR.rotation.set(-1.25, 0, 0.55);
+}
+
+/** Gerak tunggangan kaki empat: napas, kibas badan, dan nerkam. */
+export function poseBeast(rig: Rig, p: Pick<PoseInput, "time" | "phase" | "attackAge">): Pose {
+  const t = p.time;
+  const breathe = Math.sin(t * 2 + p.phase);
+  const { wind, hit } = swing(p.attackAge);
+  rig.body.rotation.set(wind * 0.16 - hit * 0.2, Math.sin(t * 0.9 + p.phase) * 0.05, 0);
+  rig.head.rotation.set(-0.04 + breathe * 0.03 - wind * 0.3 + hit * 0.42, Math.sin(t * 1.1 + p.phase) * 0.12, 0);
+  // kaki depan ikut nyakar
+  rig.armR.rotation.set(-hit * 1.1 + wind * 0.2, 0, 0);
+  rig.armL.rotation.set(-hit * 0.7 + wind * 0.2, 0, 0);
+  rig.legL.rotation.x = rig.legR.rotation.x = hit * 0.3;
+  rig.eyes?.scale.set(1, t === 0 ? 1 : blink(t, p.phase), 1);
+  return { y: hit * 0.12, reach: hit * 0.5 - wind * 0.18, squash: breathe * 0.012 + wind * 0.08 - hit * 0.06 };
 }

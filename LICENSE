@@ -17,8 +17,5 @@ THIRD-PARTY WORK (not covered by the notice above, keeps its own licence)
 - three.js (MIT), https://github.com/mrdoob/three.js
 - PeerJS (MIT), https://github.com/peers/peerjs
 - qrcode-generator (MIT), https://github.com/kazuhikoarase/qrcode-generator
-- Music "Familiar Roads" and "Assault on Mist Castle" by Tanner Helland
-  (CC BY 4.0), https://github.com/tannerhelland/free-music
-  See src/ui/music/CREDITS.md.
 
 Full licence texts are in each package under node_modules/ after `npm ci`.
