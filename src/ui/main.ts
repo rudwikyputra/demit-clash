@@ -10,6 +10,8 @@ import { type Army, type Cell, COLS, other, ROWS, type Side, type SkillKind, SLO
 import { ABILITY_TEXT, ENERGY_MAX, ROSTER, SKILL_KINDS, SKILLS, specOf, SPECIALS, STARTERS, UNITS } from "../engine/units.ts";
 import { type Sfx, Sound } from "./audio.ts";
 import { SKILL_ICONS, SOUND_OFF, SOUND_ON } from "./icons.ts";
+import { createLobby } from "./lobby.ts";
+import type { Duel, Notice } from "../online/duel.ts";
 import { loadMatch, loadProfile, saveMatch, saveProfile, syncProfile } from "./store.ts";
 import { type PadMark, type PickMode, type Quality, Stage } from "./three/stage.ts";
 
@@ -65,6 +67,8 @@ interface State {
   game: Game;
   /** hadiah pertandingan yang barusan kelar */
   report: Report | null;
+  /** terisi selama main bareng temen */
+  duel: Duel | null;
 }
 
 const state: State = {
@@ -80,6 +84,7 @@ const state: State = {
   profile: newProfile(),
   game: newGame(newProfile(), Math.random),
   report: null,
+  duel: null,
 };
 
 const sound = new Sound();
@@ -140,8 +145,9 @@ function hud(): void {
     el(`who-${slot}`).dataset.side = side;
   }
   const level = state.phase === "pick" ? state.profile.level : state.game.level;
-  el("round").textContent = `Lv ${level} · B${state.match.round}`;
-  el("round").setAttribute("aria-label", `Level ${level}, babak ${state.match.round}`);
+  const online = state.duel !== null && state.phase !== "pick";
+  el("round").textContent = online ? `Online · B${state.match.round}` : `Lv ${level} · B${state.match.round}`;
+  el("round").setAttribute("aria-label", online ? `Main bareng, babak ${state.match.round}` : `Level ${level}, babak ${state.match.round}`);
 }
 
 function say(message: string): void {
@@ -156,6 +162,12 @@ function lineList(kind: UnitKind, mate: UnitKind | null = null): string {
 }
 
 const rangeText = (range: number): string => (range === 1 ? "Jarak 1 petak (nempel)" : `Jarak ${range} petak`);
+
+const fairDuel = (): boolean => state.duel?.rules().fair ?? false;
+/** karakter yang bisa dipake sekarang */
+const bench = (side: Side): readonly UnitKind[] => (fairDuel() ? ROSTER[side] : benchOf(state.profile, side));
+/** sudah pencet "Siap" dan nunggu lawan: susunan nggak bisa diubah lagi */
+const locked = (): boolean => state.phase === "setup" && (state.duel?.iAmReady() ?? false);
 
 function powers(kind: UnitKind, mate: UnitKind | null): string {
   return specOf(kind, mate).abilities.map((a) => ABILITY_TEXT[a]).join(", ");
@@ -255,6 +267,7 @@ function moveUnit(from: Cell, to: Cell): void {
 }
 
 function tapSetup(cell: Cell): void {
+  if (locked()) return say("Susunan lu udah dikirim. Nungguin lawan.");
   if (sideOfRow(cell.row) !== state.match.player) return say("Itu wilayah lawan. Punya lu yang di bawah.");
   const there = unitAt(state.army, cell);
   const { tool, selected, fusing } = state;
@@ -311,7 +324,7 @@ function cancelDrag(): void {
 }
 
 function startDrag(event: PointerEvent, source: Source): void {
-  if (state.phase !== "setup" || !event.isPrimary || event.button !== 0) return;
+  if (state.phase !== "setup" || locked() || !event.isPrimary || event.button !== 0) return;
   // tarikan lama yang nyangkut (pointerup-nya ilang) diganti yang baru
   cancelDrag();
   drag = { source, pointer: event.pointerId, x0: event.clientX, y0: event.clientY, x: event.clientX, y: event.clientY, moving: false };
@@ -440,7 +453,7 @@ function chip(kind: UnitKind): HTMLButtonElement {
     if (!swallowClick) chooseChip(kind);
   });
   b.append(portrait(kind), node("span", "", UNITS[kind].short));
-  const rank = rankOf(state.profile, kind);
+  const rank = fairDuel() ? 1 : rankOf(state.profile, kind);
   if (rank > 1) b.append(node("em", "rank", `Lv${rank}`));
   b.setAttribute("aria-pressed", String(state.tool === kind));
   b.addEventListener("pointerdown", (event) => {
@@ -451,6 +464,11 @@ function chip(kind: UnitKind): HTMLButtonElement {
 }
 
 function setupPanel(panel: HTMLElement): void {
+  if (locked()) {
+    const wait = node("p", "waiting", "Nungguin lawan selesai nyusun…");
+    panel.append(wait);
+    return;
+  }
   const side = state.match.player;
   const used = slotsUsed(state.army);
 
@@ -487,12 +505,12 @@ function setupPanel(panel: HTMLElement): void {
     actions.append(button("act", "Buang", () => removeUnit(cell)));
   }
 
-  const owned = benchOf(state.profile, side);
+  const owned = bench(side);
   const scrolls = owned.length > BENCH_FIT;
-  const bench = node("div", `bench${state.fusing ? " fusing" : ""}${scrolls ? " scroll" : ""}`);
-  bench.append(...owned.map(chip));
+  const seats = node("div", `bench${state.fusing ? " fusing" : ""}${scrolls ? " scroll" : ""}`);
+  seats.append(...owned.map(chip));
   // roda mouse ikut geser bangku ke samping
-  if (scrolls) bench.addEventListener("wheel", (event) => (bench.scrollLeft += event.deltaY), { passive: true });
+  if (scrolls) seats.addEventListener("wheel", (event) => (seats.scrollLeft += event.deltaY), { passive: true });
 
   const row = node("div", "row");
   row.append(
@@ -503,17 +521,17 @@ function setupPanel(panel: HTMLElement): void {
       say("Lapangan lu udah kosong.");
     }),
     button("act", "Susunin dong", () => {
-      state.army = botArmy(side, newSeed(), 0.45, benchOf(state.profile, side));
+      state.army = botArmy(side, newSeed(), 0.45, bench(side));
       deselect();
       sound.sfx("taruh");
       renderPanel();
       say("Udah gua susunin. Boleh diubah.");
     }),
   );
-  const go = button("act go", "Mulai perang", startBattle);
+  const go = button("act go", state.duel ? "Siap!" : "Mulai perang", state.duel ? sendReady : startBattle);
   go.disabled = state.army.length === 0;
   row.append(go);
-  panel.append(actions, bench, row);
+  panel.append(actions, seats, row);
 }
 
 /* ------------------------------------------------------------------ perang */
@@ -530,8 +548,12 @@ function startBattle(): void {
   const boost = { [foe]: { might, rank }, [player]: { ranks: state.profile.ranks } };
   state.battle = player === "hantu" ? createBattle(state.army, enemy, boost) : createBattle(enemy, state.army, boost);
   state.bot = createBot(foe, newSeed(), foeSkills, think);
-  state.phase = "battle";
+  enterBattle();
   remember();
+}
+
+function enterBattle(): void {
+  state.phase = "battle";
   deselect();
   drag = null;
   state.aiming = null;
@@ -540,8 +562,106 @@ function startBattle(): void {
   cancelDrag();
   stage?.reset();
   sound.setMood("perang");
+  overlay(null);
+  hud();
   renderPanel();
   say("Mereka berantem sendiri. Lempar jurus kalau energinya cukup.");
+}
+
+/* ------------------------------------------------------------------ main bareng */
+
+const lobby = createLobby({
+  node,
+  button,
+  overlay: (children) => overlay(children),
+  level: () => state.profile.level,
+  opened: (duel) => {
+    state.duel = duel;
+  },
+  notice: (notice) => duelNotice(notice),
+  lost: (message) => {
+    // lawan keluar pas animasi babak terakhir: hasilnya tetep dihitung
+    if (state.duel && state.phase === "battle" && state.battle?.winner) endRound();
+    const winner = state.duel && state.phase === "result" ? champion(state.match) : null;
+    const title = winner ? (winner === state.match.player ? "Lu menang!" : "Lu kalah") : "Putus";
+    state.duel = null;
+    cancelDrag();
+    sound.setMood("diam");
+    overlay([node("h2", "", title), node("p", "", message), button("act go", "Balik ke menu", backFromOnline)]);
+  },
+  back: () => backFromOnline(),
+});
+
+function sendReady(): void {
+  const { duel } = state;
+  if (!duel) return;
+  state.game = { ...state.game, skills: state.profile.skills };
+  if (!duel.ready({ army: state.army, ranks: state.profile.ranks, skills: state.profile.skills })) return;
+  deselect();
+  cancelDrag();
+  if (duel.battle()) return; // lawan udah nunggu, perang langsung mulai
+  sound.sfx("klik");
+  renderPanel();
+  say(duel.otherReady() ? "Gas!" : "Sip. Nungguin lawan.");
+}
+
+function onlineSetup(): void {
+  const { duel } = state;
+  if (!duel) return;
+  state.match = duel.match();
+  const { level } = duel.rules();
+  state.game = { ...state.game, level, skills: state.profile.skills };
+  state.army = [];
+  state.battle = null;
+  state.bot = null;
+  state.report = null;
+  deselect();
+  state.phase = "setup";
+  endingAt = 0;
+  stage?.reset();
+  dressWorld(level);
+  stage?.setView(state.match.player);
+  sound.setMood("santai");
+  overlay(null);
+  hud();
+  renderPanel();
+  say(`Lu pegang ${SIDE_NAME[state.match.player]}. Susun pasukan, terus pencet Siap.`);
+}
+
+function duelNotice(notice: Notice): void {
+  const { duel } = state;
+  if (!duel) return;
+  if (notice === "start" || notice === "rematch") return onlineSetup();
+  if (notice === "fight") {
+    state.battle = duel.battle();
+    state.bot = null;
+    return enterBattle();
+  }
+  if (notice === "version") {
+    lobby.leave();
+    state.duel = null;
+    overlay([node("h2", "", "Beda versi"), node("p", "", "Versi game lu sama temen beda. Dua-duanya muat ulang halaman, terus coba lagi."), button("act go", "Balik ke menu", backFromOnline)]);
+    return;
+  }
+  if (notice === "nocast") return say("Meleset, jurusnya nggak jadi.");
+  if (notice === "again") {
+    if (state.phase === "result") showResult();
+    return;
+  }
+  if (state.phase === "setup") {
+    renderPanel();
+    say(duel.iAmReady() ? "Gas!" : "Lawan udah siap, nungguin lu.");
+  }
+}
+
+let lastDrive = 0;
+
+/** Jam main bareng: dipanggil tiap frame, dan pake timer juga biar tetep jalan kalau tab-nya disembunyiin. */
+function driveDuel(): void {
+  const now = performance.now() / 1000;
+  const gap = lastDrive ? now - lastDrive : 0;
+  lastDrive = now;
+  state.duel?.advance(gap);
 }
 
 const skillButtons = new Map<SkillKind, HTMLButtonElement>();
@@ -584,6 +704,11 @@ function refreshBattlePanel(): void {
   }
 }
 
+function throwSkill(kind: SkillKind, cell: Cell): boolean {
+  if (state.duel) return state.duel.cast(kind, cell);
+  return state.battle ? cast(state.battle, state.match.player, kind, cell) : false;
+}
+
 function aim(kind: SkillKind): void {
   const battle = state.battle;
   if (!battle || battle.winner) return;
@@ -596,7 +721,7 @@ function aim(kind: SkillKind): void {
     return;
   } else if (spec.target === "langsung") {
     state.aiming = null;
-    if (cast(battle, state.match.player, kind, { col: 0, row: 0 })) say(`${spec.name} dilempar!`);
+    if (throwSkill(kind, { col: 0, row: 0 })) say(`${spec.name} dilempar!`);
   } else {
     state.aiming = kind;
     sound.sfx("klik");
@@ -612,7 +737,8 @@ function tapBattle(cell: Cell): void {
     say(`Energinya kecolongan. ${SKILLS[aiming].name} butuh ${SKILLS[aiming].cost}.`);
     return;
   }
-  if (!cast(battle, state.match.player, aiming, cell)) {
+  if (state.duel?.casting()) return say("Sabar, jurus yang tadi belum nyampe.");
+  if (!throwSkill(aiming, cell)) {
     say(`Sasarannya salah. Pencet ${SKILLS[aiming].target}.`);
     return;
   }
@@ -691,10 +817,13 @@ function keep(profile: Profile): void {
 
 /** Simpen pertandingan yang lagi jalan, biar muat ulang halaman nggak ngapusnya. */
 function remember(): void {
+  if (state.duel) return;
   saveMatch({ match: state.match, army: state.army, game: state.game });
 }
 
 function startMatch(player: Side, game: Game = newGame(state.profile, Math.random)): void {
+  lobby.leave();
+  state.duel = null;
   state.match = createMatch(player);
   state.game = game;
   saveMatch(null);
@@ -729,6 +858,8 @@ function progressCard(): HTMLElement {
 }
 
 function showPick(): void {
+  lobby.leave();
+  state.duel = null;
   state.phase = "pick";
   endingAt = 0;
   cancelDrag();
@@ -737,7 +868,6 @@ function showPick(): void {
   state.report = null;
   deselect();
   stage?.reset();
-  saveMatch(null);
   dressWorld(state.profile.level);
   sound.setMood("santai");
   hud();
@@ -761,7 +891,8 @@ function showPick(): void {
     button("act wide", "Jurus", () => showSkills(showPick)),
   );
   renderPanel();
-  overlay([title, progressCard(), node("p", "", "Pilih kubu lu. Lawannya bot."), picks, menu, button("act", "Cara main & setelan", showHelp)]);
+  const friends = button("act gold wide", "Main bareng temen", () => lobby.open());
+  overlay([title, progressCard(), node("p", "", "Pilih kubu lu. Lawannya bot."), picks, friends, menu, button("act", "Cara main & setelan", showHelp)]);
 }
 
 /** Satu baris karakter di toko: beli dulu, abis itu bisa di-upgrade. */
@@ -899,7 +1030,7 @@ function settingsRow(): HTMLElement {
 
 /** Pertandingan udah jalan tapi belum ada juaranya: keluar sekarang dihitung kalah. */
 function playing(): boolean {
-  if (state.phase === "pick" || champion(state.match)) return false;
+  if (state.duel || state.phase === "pick" || champion(state.match)) return false;
   return state.phase === "battle" || state.match.round > 1;
 }
 
@@ -907,7 +1038,30 @@ function leave(): void {
   // babaknya udah ada pemenang tapi belum dihitung: hitung dulu
   if (state.phase === "battle" && state.battle?.winner) endRound();
   if (playing()) keep(forfeit(state.profile));
+  if (state.duel) return backFromOnline();
+  saveMatch(null);
   showPick();
+}
+
+/** Lanjutin pertandingan lawan bot yang belum kelar, dari muat ulang atau abis main bareng. */
+function resume(data: unknown): boolean {
+  if (typeof data !== "object" || data === null || !("match" in data) || !("army" in data) || !("game" in data)) return false;
+  const match = parseMatch(data.match);
+  const game = parseGame(data.game);
+  if (!match || !game) return false;
+  startMatch(match.player, game);
+  state.match = match;
+  state.army = parseArmy(data.army, match.player);
+  remember();
+  hud();
+  renderPanel();
+  return true;
+}
+
+function backFromOnline(): void {
+  lobby.leave();
+  state.duel = null;
+  if (!resume(loadMatch())) showPick();
 }
 
 function showHelp(): void {
@@ -947,7 +1101,8 @@ function showHelp(): void {
     else overlay(null);
   };
   const parts: Node[] = [node("h2", "", "Cara main"), settingsRow(), rules, node("h3", "", "Fusion khusus"), specials, node("h3", "", "Karakter"), units, node("p", "note", "Musik: \u201cFamiliar Roads\u201d dan \u201cAssault on Mist Castle\u201d karya Tanner Helland (CC BY 4.0, github.com/tannerhelland/free-music), dipotong dan dikompres."), button("act go", "Balik", back)];
-  if (state.phase !== "pick") parts.push(button("act", playing() ? "Nyerah dan keluar (ilang 1 bintang)" : "Balik ke menu", leave));
+  const exit = state.duel ? "Keluar dari ruang" : playing() ? "Nyerah dan keluar (ilang 1 bintang)" : "Balik ke menu";
+  if (state.phase !== "pick") parts.push(button("act", exit, leave));
   overlay(parts);
 }
 
@@ -972,17 +1127,36 @@ function matchEnd(report: Report, winner: Side): Node[] {
   return parts;
 }
 
+function duelEnd(duel: Duel, winner: Side): Node[] {
+  const player = state.match.player;
+  const { me, other: theirs } = duel.wantsAgain();
+  const again = button("act go", me ? "Nungguin lawan…" : "Main lagi", () => {
+    duel.again();
+    if (state.phase === "result") showResult();
+  });
+  again.disabled = me;
+  return [
+    node("h2", "", winner === player ? "Lu menang!" : "Lu kalah"),
+    node("p", "", `${SIDE_NAME[winner]} menang setelah ${state.match.round - 1} babak.`),
+    ...(theirs ? [node("p", "level-up", "Lawan ngajak main lagi!")] : []),
+    again,
+    button("act", "Keluar", backFromOnline),
+  ];
+}
+
 function showResult(): void {
   const battle = state.battle;
   if (!battle?.winner) return;
   const player = state.match.player;
   const winner = champion(state.match);
+  if (winner && state.duel) return overlay(duelEnd(state.duel, winner));
   if (winner && state.report) return overlay(matchEnd(state.report, winner));
   const title = battle.winner === "seri" ? "Seri" : battle.winner === player ? "Babak ini punya lu!" : "Babak ini kalah";
   overlay([
     node("h2", "", title),
     node("p", "", `Nyawa: lu ${state.match.lives[player]}, lawan ${state.match.lives[other(player)]}. Susunan lu disimpen, boleh diubah.`),
     button("act go", "Lanjut babak berikutnya", () => {
+      if (state.phase !== "result") return;
       state.phase = "setup";
       state.battle = null;
       endingAt = 0;
@@ -991,7 +1165,7 @@ function showResult(): void {
       overlay(null);
       hud();
       renderPanel();
-      say("Ubah susunan kalau mau, terus gas.");
+      say(state.duel?.otherReady() ? "Lawan udah siap, nungguin lu." : "Ubah susunan kalau mau, terus gas.");
     }),
   ]);
 }
@@ -999,13 +1173,18 @@ function showResult(): void {
 function endRound(): void {
   const battle = state.battle;
   if (!battle?.winner) return;
-  state.match = finishRound(state.match, battle.winner);
+  if (state.duel) {
+    state.duel.closeRound();
+    state.match = state.duel.match();
+  } else state.match = finishRound(state.match, battle.winner);
   state.phase = "result";
   state.aiming = null;
   sound.setMood("diam");
   if (battle.winner !== "seri") sound.sfx(battle.winner === state.match.player ? "menang" : "kalah");
   const winner = champion(state.match);
-  if (winner) {
+  if (state.duel) {
+    // main bareng: bintang, poin, dan simpanan lawan bot nggak disentuh
+  } else if (winner) {
     const { player, lives } = state.match;
     state.report = settle(state.profile, winner === player, lives[player] === LIVES);
     keep(state.report.profile);
@@ -1057,10 +1236,13 @@ function frame(ms: number): void {
   last = now;
   watchSpeed(gap);
   stage.resize();
-  const { battle, bot } = state;
+  driveDuel();
+  const { battle, bot, duel } = state;
   if (battle && (state.phase === "battle" || state.phase === "result")) {
-    const paused = state.phase === "battle" && !el("overlay").hidden;
-    if (state.phase === "battle" && !paused) {
+    // main bareng nggak bisa di-pause: jamnya dipegang driveDuel
+    const paused = !duel && state.phase === "battle" && !el("overlay").hidden;
+    if (duel) pending = duel.lead();
+    else if (state.phase === "battle" && !paused) {
       // waktu dilambatin selama lagi ngebidik jurus
       pending += dt * (state.aiming ? 0.25 : 1);
       while (pending >= TICK) {
@@ -1156,27 +1338,21 @@ function main(): void {
   window.addEventListener("pointerdown", () => sound.unlock(), { once: true });
 
   state.profile = loadProfile();
+  window.setInterval(driveDuel, 250);
 
   const hot = window.claude?.hot;
-  hot?.snapshot?.(() => (state.phase === "pick" ? null : { match: state.match, army: state.army, game: state.game }));
-  /** Lanjutin pertandingan yang belum kelar, dari muat ulang atau buka lagi. */
-  const resume = (data: unknown): boolean => {
-    if (typeof data !== "object" || data === null || !("match" in data) || !("army" in data) || !("game" in data)) return false;
-    const match = parseMatch(data.match);
-    const game = parseGame(data.game);
-    if (!match || !game) return false;
-    startMatch(match.player, game);
-    state.match = match;
-    state.army = parseArmy(data.army, match.player);
-    remember();
-    hud();
-    renderPanel();
-    return true;
-  };
+  hot?.snapshot?.(() => (state.phase === "pick" || state.duel ? null : { match: state.match, army: state.army, game: state.game }));
   const start = (data: unknown): void => {
     hud();
     const stored = loadMatch();
-    if (!resume(data) && !resume(stored)) showPick();
+    const invite = new URLSearchParams(location.search);
+    const code = invite.get("join");
+    if (code) {
+      // dibuang dari alamat biar muat ulang nggak nyoba masuk ruang lama lagi
+      history.replaceState(null, "", location.pathname);
+      showPick();
+      lobby.invited(code, invite.get("via"));
+    } else if (!resume(data) && !resume(stored)) showPick();
     void syncProfile((profile) => {
       state.profile = profile;
       // menu utama disegerin; layar lain (toko, jurus, pertandingan) jangan diganggu
