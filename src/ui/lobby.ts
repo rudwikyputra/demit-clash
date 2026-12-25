@@ -117,7 +117,7 @@ export function createLobby(ui: LobbyUi): Lobby {
           .then(() => (share.textContent = "Link kesalin, tinggal tempel"))
           .catch(() => (share.textContent = "Salin link di bawah ya"));
       };
-      if ("share" in navigator) void navigator.share({ title: "Hantu vs Penjaga Kampung", text: `Lawan gua! Kode ruang ${code}`, url: invite }).catch(() => {});
+      if ("share" in navigator) void navigator.share({ title: "Demit Clash", text: `Lawan gua! Kode ruang ${code}`, url: invite }).catch(() => {});
       else copy();
     });
     overlay([

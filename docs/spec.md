@@ -94,6 +94,14 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 - HP yang dipegang tegak: layarnya diputar lewat CSS. Layar yang ada kotak isian kode ruang tetap tegak.
 - Tombol: ikon gambar sendiri, bangku karakter per halaman (7), jurus bulat yang cincinnya keisi sesuai energi.
 
+## Layar pembuka dan lobi (permintaan Wik, 25 Des)
+- Pas pertama masuk ada splash screen, terus lobi dulu, baru milih kubu.
+
+### Keputusan yang diambil agent (belum dikonfirmasi Wik)
+- Splash pake logo Demit Clash, sekalian nama di judul halaman. "Ketuk buat mulai" (sekalian ngebuka izin suara).
+- Lobi nimpa lapangan kampung: tiga karakter tiap kubu mejeng, tombol Duel, Main bareng, Petualangan, Toko, Jurus, Cara main.
+- Pertandingan lawan bot yang belum kelar nggak langsung kebuka lagi: lobi nawarin "Lanjutin duel".
+
 ## Versi 6: mode adventure (permintaan Wik, 25 Des)
 - Mode baru di samping perang babak. Pemain di kiri, nahan musuh biar nggak masuk ke kampung, candi, kuil, atau kastil. Lima baris, musuh dateng dari depan di baris acak.
 - Naruh karakter kapan aja selama power-nya cukup. Bisa fusion.
@@ -114,3 +122,4 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 - Upgrade karakter kepake. Delapan jurus pemain nggak ada di mode ini.
 - Lapangan 9 petak. Ada tombol angkat karakter (sebagian power balik), kecepatan 2x, dan jeda.
 - Kesulitan disetel lewat `npm run balance:adventure`, belum dari pemain beneran.
+- Pintu masuknya tombol "Petualangan" di lobi.

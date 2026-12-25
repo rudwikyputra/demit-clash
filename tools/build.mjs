@@ -22,7 +22,11 @@ if (preview) {
     .replace(/<title>.*<\/title>/, "<title>Demit Clash: pratinjau adventure</title>")
     .replace(/(name="claude:search" content=")[^"]*/, "$1Pratinjau mode adventure Demit Clash: jaga markas di lima baris, kumpulin power, taruh dan gabungin karakter, tahan serangan sampai bos. Bisa jadi penjaga atau hantu, 60 level di tiga dunia.");
 }
-const html = page.replace("/*SCRIPT*/", () => script);
+const picture = (name) => readFileSync(`src/ui/brand/${name}`).toString("base64");
+const html = page
+  .replace("__LOGO__", () => picture("logo.webp"))
+  .replace("__IKON__", () => picture("ikon.png"))
+  .replace("/*SCRIPT*/", () => script);
 mkdirSync("dist", { recursive: true });
 writeFileSync(output, html);
 console.log(`${output} ${(html.length / 1024).toFixed(0)} KB`);

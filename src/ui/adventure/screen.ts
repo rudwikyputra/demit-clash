@@ -119,7 +119,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
     const level = levelAt(side, picked);
     const top = node("div", "atlas-top");
     const back = button("act", "Balik", ui.back);
-    top.append(node("h2", "", "Adventure"), node("span", "coins", `★ ${totalStars(saga(), side)} · ${ui.profile().points} poin`), back);
+    top.append(node("h2", "", "Petualangan"), node("span", "coins", `★ ${totalStars(saga(), side)} · ${ui.profile().points} poin`), back);
 
     const sides = node("div", "tabs");
     for (const s of ["penjaga", "hantu"] as const) {

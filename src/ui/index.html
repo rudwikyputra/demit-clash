@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hantu vs Penjaga Kampung</title>
+<title>Demit Clash</title>
+<link rel="icon" href="data:image/png;base64,__IKON__">
 <meta name="claude:search" content="Game auto battle 3D lawan bot: hantu melawan penjaga di lapangan malam hari, dari Kampung Nusantara, Negeri Yokai, sampai Kastil Eropa. Naik level lewat bintang, beli dan upgrade karakter pakai poin, gabung dua karakter lewat fusion, dan bawa 3 jurus. Ada musik dan efek suara.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&family=Lilita+One&display=swap" rel="stylesheet">
@@ -102,17 +103,53 @@ header button{pointer-events:auto}
 .skill[aria-pressed=true]{background:var(--go);transform:scale(1.1)}
 .cost{position:absolute;top:-4px;right:-4px;z-index:1;background:#6fe3ff;color:#10243a;border:2px solid var(--ink);border-radius:99px;min-width:22px;text-align:center;font:600 12px var(--body);padding:0 4px}
 
+/* lobi: lapangan kampung jadi latarnya, tombol nempel di pinggir */
+#home{position:absolute;inset:0;z-index:1;pointer-events:none}
+#home[hidden]{display:none}
+#home>*{position:absolute}
+#home button,#home .progress{pointer-events:auto}
+body.lobi .who,body.lobi #round,body.lobi #hint,body.lobi #controls{display:none}
+body.lobi header{grid-template-columns:1fr auto}
+body.lobi .mid{grid-column:2}
+.home-player{left:8px;top:6px;width:min(250px,36cqw)}
+.home-player .progress{background:rgba(16,8,34,.88);border-color:var(--trim);box-shadow:0 4px 0 var(--ink);text-align:left}
+.home-player .progress small{font-size:11.5px}
+.home-logo{left:50%;top:4px;transform:translateX(-50%);height:clamp(64px,30cqh,130px);filter:drop-shadow(0 6px 8px rgba(8,4,24,.7))}
+.home-side{left:8px;bottom:10px;display:flex;gap:8px}
+.act .art{display:grid;place-items:center}
+#home .act{flex-direction:column;gap:1px;padding:4px;border-radius:18px;line-height:1.15}
+#home .home-side .act{width:clamp(58px,17cqh,70px);height:clamp(58px,17cqh,70px);font-size:11.5px}
+.home-modes{right:10px;bottom:12px;display:flex;align-items:flex-end;gap:9px}
+.mode small{font:400 11px var(--body);letter-spacing:0}
+#home .mode.duel{width:clamp(128px,22cqw,172px);height:clamp(86px,30cqh,116px);font-size:21px;border-width:3px;border-color:#ffe39a;box-shadow:0 0 0 3px var(--ink),0 6px 0 var(--ink),0 0 20px rgba(255,120,60,.65)}
+#home .mode.duel svg{width:34px;height:34px}
+#home .mode.together{width:clamp(94px,15cqw,120px);height:clamp(72px,24cqh,92px);font-size:14px}
+#home .mode.adventure{width:clamp(86px,13cqw,108px);height:clamp(64px,21cqh,80px);font-size:12px}
+
+/* layar pembuka */
+#splash{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;border:0;background:radial-gradient(circle at 50% 38%,#553699,#22134a 55%,#0d0822);transition:opacity .35s;cursor:default;font:400 16px var(--display);letter-spacing:.5px}
+#splash[hidden]{display:none}
+#splash.out{opacity:0;pointer-events:none}
+#splash.ready{cursor:pointer}
+#splash-logo{height:min(66cqh,300px);max-width:86cqw;object-fit:contain;animation:pop .6s cubic-bezier(.2,1.5,.4,1) both,float 2.6s ease-in-out .6s infinite alternate}
+#splash-bar{display:block;width:min(260px,50cqw);height:12px;border:2px solid var(--trim);border-radius:99px;background:#1c1238;overflow:hidden;box-shadow:0 3px 0 var(--ink)}
+#splash-bar::after{content:"";display:block;width:40%;height:100%;background:linear-gradient(#fff3a8,#ff9a2a);animation:sweep 1.1s ease-in-out infinite alternate}
+#splash-bar.known::after{animation:none;width:calc(var(--done)*100%)}
+#splash.ready #splash-bar{visibility:hidden}
+#splash.ready #splash-text{font-size:20px;animation:beckon .8s ease-in-out infinite alternate}
+@keyframes pop{from{opacity:0;transform:scale(.7)}}
+@keyframes float{to{transform:translateY(-8px)}}
+@keyframes sweep{to{transform:translateX(150%)}}
+@keyframes beckon{to{opacity:.45}}
+@media (prefers-reduced-motion:reduce){#splash-logo,#splash-text{animation:none!important}}
+
 /* dialog */
 #overlay{position:absolute;inset:0;background:rgba(10,6,28,.66);display:flex;align-items:center;justify-content:center;padding:10px;z-index:2}
 #overlay[hidden]{display:none}
 #card{width:100%;max-width:460px;max-height:100%;overflow-y:auto;background:linear-gradient(#2c1c56,#190f36);border:3px solid var(--trim);border-radius:22px;box-shadow:0 0 0 3px var(--ink),0 14px 30px rgba(0,0,0,.5);padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px;text-align:center}
 #card>*{flex:none}
-#card:has(.home-menu){max-width:700px}
-.home-menu{display:grid;grid-template-columns:1.05fr 1fr;gap:14px;align-items:center}
-.home-menu>div{display:flex;flex-direction:column;gap:8px;min-width:0}
-@container (max-width:560px){.home-menu{grid-template-columns:1fr}}
-h1,h2{font-family:var(--display);font-weight:400;letter-spacing:.4px;text-wrap:balance}
-h1{font-size:clamp(24px,8cqh,34px);line-height:1.1;text-shadow:0 3px 0 var(--ink)}h1 .h{color:var(--h)}h1 .p{color:var(--p)}h2{font-size:25px}
+h2{font-family:var(--display);font-weight:400;letter-spacing:.4px;text-wrap:balance}
+h2{font-size:25px}
 h3{font:400 19px var(--display);letter-spacing:.4px}
 .row{display:flex;gap:6px}.row .act{white-space:nowrap}
 #card .row .act.go{flex:1}
@@ -166,8 +203,14 @@ h3{font:400 19px var(--display);letter-spacing:.4px}
 <p id="hint" aria-live="polite">Lagi manggil pasukan…</p>
 <div id="controls"></div>
 </main>
+<div id="home" hidden></div>
 <img id="ghost" alt="" hidden>
 <div id="overlay" hidden><div id="card" role="dialog" aria-modal="true"></div></div>
+<button type="button" id="splash">
+<img id="splash-logo" src="data:image/webp;base64,__LOGO__" alt="Demit Clash">
+<span id="splash-bar"></span>
+<span id="splash-text">Manggil pasukan…</span>
+</button>
 </div>
 <script>/*SCRIPT*/</script>
 </body>

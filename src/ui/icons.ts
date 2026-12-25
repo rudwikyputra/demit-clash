@@ -28,5 +28,11 @@ export const UI_ICONS = {
   fusion: line('<path d="M12 3l2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4zM19 17v4M17 19h4"/>'),
   buang: line('<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6"/>'),
   batal: line('<path d="M6 6l12 12M18 6L6 18"/>'),
+  toko: line('<path d="M5 9h14l-1 11H6zM9 9V7a3 3 0 0 1 6 0v2"/>'),
+  jurus: line('<path d="M13 3L5 14h6l-1 7 9-12h-6z"/>'),
+  buku: line('<path d="M12 6c-2-2-5-2-8-1v13c3-1 6-1 8 1 2-2 5-2 8-1V5c-3-1-6-1-8 1zM12 6v13"/>'),
+  peta: line('<path d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14"/>'),
+  bareng: line('<path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-4 3-6 6-6s6 2 6 6M16 11a3 3 0 0 0 0-6M17 14c3 0 4 3 4 6"/>'),
+  lanjut: line('<path d="M7 5l12 7-12 7z"/>'),
   penuh: line('<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>'),
 } as const;
