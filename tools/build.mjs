@@ -12,7 +12,11 @@ const result = await build({
   write: false,
 });
 const script = result.outputFiles[0].text.replaceAll("</script", "<\\/script");
-const html = readFileSync("src/ui/index.html", "utf8").replace("/*SCRIPT*/", () => script);
+const picture = (name) => readFileSync(`src/ui/brand/${name}`).toString("base64");
+const html = readFileSync("src/ui/index.html", "utf8")
+  .replace("__LOGO__", () => picture("logo.webp"))
+  .replace("__IKON__", () => picture("ikon.png"))
+  .replace("/*SCRIPT*/", () => script);
 mkdirSync("dist", { recursive: true });
 writeFileSync("dist/index.html", html);
 console.log(`dist/index.html ${(html.length / 1024).toFixed(0)} KB`);

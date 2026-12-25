@@ -9,6 +9,7 @@ import {
 import { type Army, type Cell, COLS, other, ROWS, type Side, type SkillKind, SLOTS, type UnitKind } from "../engine/types.ts";
 import { ABILITY_TEXT, ENERGY_MAX, ROSTER, SKILL_KINDS, SKILLS, specOf, SPECIALS, STARTERS, UNITS } from "../engine/units.ts";
 import { type Sfx, Sound } from "./audio.ts";
+import { homeScreen } from "./home.ts";
 import { SKILL_ICONS, SOUND_OFF, SOUND_ON, UI_ICONS } from "./icons.ts";
 import { createLobby } from "./lobby.ts";
 import type { Duel, Notice } from "../online/duel.ts";
@@ -623,7 +624,7 @@ const lobby = createLobby({
     state.duel = null;
     cancelDrag();
     sound.setMood("diam");
-    overlay([node("h2", "", title), node("p", "", message), button("act go", "Balik ke menu", backFromOnline)]);
+    overlay([node("h2", "", title), node("p", "", message), button("act go", "Balik ke lobi", backFromOnline)]);
   },
   back: () => backFromOnline(),
 });
@@ -644,6 +645,7 @@ function sendReady(): void {
 function onlineSetup(): void {
   const { duel } = state;
   if (!duel) return;
+  setHome(null);
   state.match = duel.match();
   const { level } = duel.rules();
   state.game = { ...state.game, level, skills: state.profile.skills };
@@ -676,7 +678,7 @@ function duelNotice(notice: Notice): void {
   if (notice === "version") {
     lobby.leave();
     state.duel = null;
-    overlay([node("h2", "", "Beda versi"), node("p", "", "Versi game lu sama temen beda. Dua-duanya muat ulang halaman, terus coba lagi."), button("act go", "Balik ke menu", backFromOnline)]);
+    overlay([node("h2", "", "Beda versi"), node("p", "", "Versi game lu sama temen beda. Dua-duanya muat ulang halaman, terus coba lagi."), button("act go", "Balik ke lobi", backFromOnline)]);
     return;
   }
   if (notice === "nocast") return say("Meleset, jurusnya nggak jadi.");
@@ -828,7 +830,7 @@ function overlay(children: Node[] | null): void {
   const box = el("overlay");
   box.hidden = !children;
   // tombol di belakang kartu nggak bisa dipencet lewat keyboard juga
-  document.querySelector("main")?.toggleAttribute("inert", Boolean(children));
+  for (const part of ["main", "#home"]) document.querySelector(part)?.toggleAttribute("inert", Boolean(children));
   const card = el("card");
   card.replaceChildren(...(children ?? []));
   // ada kotak isian (kode ruang): jangan diputar, biar keyboard HP-nya searah
@@ -861,6 +863,7 @@ function remember(): void {
 }
 
 function startMatch(player: Side, game: Game = newGame(state.profile, Math.random)): void {
+  setHome(null);
   lobby.leave();
   state.duel = null;
   state.match = createMatch(player);
@@ -909,9 +912,67 @@ function showPick(): void {
   stage?.reset();
   dressWorld(state.profile.level);
   sound.setMood("santai");
+  stage?.setView("penjaga");
   hud();
-  const title = node("h1");
-  title.append(node("span", "h", "Hantu"), " vs ", node("span", "p", "Penjaga Kampung"));
+  renderPanel();
+  stageCast = lobbyCast();
+  const saved = unfinished();
+  setHome(
+    homeScreen(
+      { node, button },
+      {
+        progress: progressCard(),
+        logo: logoSource(),
+        unfinished: saved ? `babak ${saved.match.round} · ${SIDE_NAME[saved.match.player]}` : null,
+        duel: showDuelPick,
+        resume: () => {
+          if (!resume(loadMatch())) showPick();
+        },
+        together: () => lobby.open(),
+        shop: () => showShop("penjaga", showPick),
+        skills: () => showSkills(showPick),
+        help: showHelp,
+      },
+    ),
+  );
+  overlay(null);
+}
+
+/** Karakter yang mejeng di lobi, ngikutin dunia levelnya. */
+function lobbyCast(): Army {
+  const { id } = worldOf(state.profile.level);
+  const spots = { penjaga: [[1, 3], [3, 3], [5, 3]], hantu: [[1, 2], [3, 2], [5, 2]] } as const;
+  return (["penjaga", "hantu"] as const).flatMap((side) => {
+    const kinds = ROSTER[side].filter((k) => UNITS[k].origin === id);
+    return spots[side].flatMap(([col, row], i) => {
+      const kind = kinds[i];
+      return kind ? [{ kind, mate: null, col, row }] : [];
+    });
+  });
+}
+
+/** Pertandingan lawan bot yang kesimpen dan belum ada juaranya. */
+function unfinished(): { match: Match } | null {
+  const data: unknown = loadMatch();
+  if (typeof data !== "object" || data === null || !("match" in data) || !("game" in data)) return null;
+  const match = parseMatch(data.match);
+  if (!match || !parseGame(data.game) || champion(match)) return null;
+  return { match };
+}
+
+/** Logo ditaruh sekali di halaman (layar pembuka); lobi numpang gambar yang sama. */
+function logoSource(): string {
+  return el("splash-logo").getAttribute("src") ?? "";
+}
+
+function setHome(children: Node[] | null): void {
+  const home = el("home");
+  home.hidden = !children;
+  document.body.classList.toggle("lobi", Boolean(children));
+  home.replaceChildren(...(children ?? []));
+}
+
+function showDuelPick(): void {
   const { id } = worldOf(state.profile.level);
   const face = (side: Side, fallback: UnitKind): UnitKind => ROSTER[side].find((k) => UNITS[k].origin === id && !UNITS[k].starter) ?? fallback;
   const choice = (side: Side, kind: UnitKind, line: string): HTMLButtonElement => {
@@ -924,20 +985,7 @@ function showPick(): void {
     choice("penjaga", id === "nusantara" ? "emak" : face("penjaga", "emak"), "Jagain kampung"),
     choice("hantu", id === "nusantara" ? "gende" : face("hantu", "gende"), "Gentayangin kampung"),
   );
-  const menu = node("div", "row");
-  menu.append(
-    button("act gold wide", "Toko & upgrade", () => showShop("penjaga", showPick)),
-    button("act wide", "Jurus", () => showSkills(showPick)),
-  );
-  renderPanel();
-  const friends = button("act gold wide", "Main bareng temen", () => lobby.open());
-  const left = node("div");
-  left.append(title, progressCard(), friends, menu, button("act", "Cara main & setelan", showHelp));
-  const right = node("div");
-  right.append(node("p", "", "Pilih kubu lu. Lawannya bot."), picks);
-  const home = node("div", "home-menu");
-  home.append(left, right);
-  overlay([home]);
+  overlay([node("h2", "", "Pilih kubu lu"), picks, button("act", "Balik", () => overlay(null))]);
 }
 
 /** Satu baris karakter di toko: beli dulu, abis itu bisa di-upgrade. */
@@ -1104,9 +1152,7 @@ function resume(data: unknown): boolean {
 }
 
 function backFromOnline(): void {
-  lobby.leave();
-  state.duel = null;
-  if (!resume(loadMatch())) showPick();
+  showPick();
 }
 
 function showHelp(): void {
@@ -1146,7 +1192,7 @@ function showHelp(): void {
     else overlay(null);
   };
   const parts: Node[] = [node("h2", "", "Cara main"), settingsRow(), rules, node("h3", "", "Fusion khusus"), specials, node("h3", "", "Karakter"), units, node("p", "note", "Musik: \u201cFamiliar Roads\u201d dan \u201cAssault on Mist Castle\u201d karya Tanner Helland (CC BY 4.0, github.com/tannerhelland/free-music), dipotong dan dikompres."), button("act go", "Balik", back)];
-  const exit = state.duel ? "Keluar dari ruang" : playing() ? "Nyerah dan keluar (ilang 1 bintang)" : "Balik ke menu";
+  const exit = state.duel ? "Keluar dari ruang" : playing() ? "Nyerah dan keluar (ilang 1 bintang)" : "Balik ke lobi";
   if (state.phase !== "pick") parts.push(button("act", exit, leave));
   overlay(parts);
 }
@@ -1167,7 +1213,7 @@ function matchEnd(report: Report, winner: Side): Node[] {
     parts.push(node("p", "level-up", `Dunia baru kebuka: ${report.unlocked.name}! Lawannya ganti, karakter barunya bisa dibeli di toko.`));
   }
   const menu = node("div", "row");
-  menu.append(button("act gold wide", "Toko & upgrade", () => showShop(player, showResult)), button("act wide", "Ganti kubu", showPick));
+  menu.append(button("act gold wide", "Toko & upgrade", () => showShop(player, showResult)), button("act wide", "Ke lobi", showPick));
   parts.push(button("act go", "Main lagi", () => startMatch(player)), menu);
   return parts;
 }
@@ -1254,6 +1300,7 @@ function renderPanel(): void {
 let last = 0;
 let pending = 0;
 let endingAt = 0;
+let stageCast: Army = [];
 let slowFrames = 0;
 let frames = 0;
 
@@ -1313,24 +1360,63 @@ function frame(ms: number): void {
         }
       }
     }
+  } else if (state.phase === "pick") {
+    stage.showLobby(stageCast, dt);
+    stage.render(dt, now);
   } else {
-    stage.showSetup(state.phase === "setup" ? state.army : [], state.phase === "setup" ? setupMarks() : [], dt);
+    stage.showSetup(state.army, setupMarks(), dt);
     stage.render(dt, now);
   }
 }
 
-function main(): void {
+/** Kasih kesempatan browser ngegambar dulu sebelum lanjut kerja berat. */
+const nextFrame = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => done()));
+
+function loading(part: number): void {
+  const bar = el("splash-bar");
+  bar.classList.add("known");
+  bar.style.setProperty("--done", String(part));
+}
+
+/** Layar pembuka siap dipencet; abis dipencet ilang dan lobinya keliatan. */
+function splashReady(skip: boolean): void {
+  const splash = el("splash");
+  if (skip) {
+    splash.hidden = true;
+    return;
+  }
+  loading(1);
+  splash.classList.add("ready");
+  el("splash-text").textContent = "Ketuk buat mulai";
+  splash.addEventListener("click", () => {
+    sound.unlock();
+    sound.sfx("klik");
+    splash.classList.add("out");
+    window.setTimeout(() => (splash.hidden = true), 400);
+  });
+}
+
+async function main(): Promise<void> {
   loadSettings();
   soundButton();
+  await nextFrame();
+  await nextFrame();
   const gl = canvasEl("field");
   try {
     stage = new Stage(el("stage"), gl, canvasEl("labels"));
   } catch {
+    splashReady(true);
     overlay([node("h2", "", "Grafis 3D nggak jalan"), node("p", "", "Browser ini nggak bisa nampilin 3D. Coba buka di Chrome atau browser lain.")]);
     return;
   }
-  for (const side of ["penjaga", "hantu"] as const) {
-    for (const kind of ROSTER[side]) portraits.set(kind, stage.portrait(kind));
+  loading(0.3);
+  const everyone = [...ROSTER.penjaga, ...ROSTER.hantu];
+  for (const [i, kind] of everyone.entries()) {
+    portraits.set(kind, stage.portrait(kind));
+    if (i % 4 === 3) {
+      loading(0.3 + (0.7 * i) / everyone.length);
+      await nextFrame();
+    }
   }
   stage.setQuality(quality);
   stage.onImpact = () => sound.sfx("ledakan");
@@ -1405,7 +1491,6 @@ function main(): void {
   hot?.snapshot?.(() => (state.phase === "pick" || state.duel ? null : { match: state.match, army: state.army, game: state.game }));
   const start = (data: unknown): void => {
     hud();
-    const stored = loadMatch();
     const invite = new URLSearchParams(location.search);
     const code = invite.get("join");
     if (code) {
@@ -1413,13 +1498,15 @@ function main(): void {
       history.replaceState(null, "", location.pathname);
       showPick();
       lobby.invited(code, invite.get("via"));
-    } else if (!resume(data) && !resume(stored)) showPick();
+    } else if (!resume(data)) showPick();
+    splashReady(Boolean(data));
     void syncProfile((profile) => {
       state.profile = profile;
       // menu utama disegerin; layar lain (toko, jurus, pertandingan) jangan diganggu
       if (state.phase !== "pick") return;
       hud();
-      if (el("card").querySelector(".pick")) showPick();
+      // jangan nutup kartu yang lagi dibuka
+      if (el("overlay").hidden) showPick();
     });
   };
   if (hot?.ready) hot.ready(start);
@@ -1427,4 +1514,4 @@ function main(): void {
   requestAnimationFrame(frame);
 }
 
-main();
+void main();
