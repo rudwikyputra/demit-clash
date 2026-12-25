@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BoxGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DodecahedronGeometry,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DodecahedronGeometry,
   DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, type Object3D, OctahedronGeometry, Quaternion,
   RingGeometry, SphereGeometry, Sprite, SpriteMaterial, Euler, Vector3,
 } from "three";
@@ -42,12 +42,99 @@ function glowTexture(): CanvasTexture {
   return new CanvasTexture(canvas);
 }
 
+/** Kanvas 64 piksel yang digambar sekali, dipake bareng semua percikan. */
+function drawn(paint: (c: CanvasRenderingContext2D) => void): CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 64;
+  const c = canvas.getContext("2d");
+  if (c) paint(c);
+  return new CanvasTexture(canvas);
+}
+
+/** Bintang tabrakan: delapan duri, empat panjang empat pendek. */
+const starTexture = (): CanvasTexture =>
+  drawn((c) => {
+    c.translate(32, 32);
+    c.fillStyle = "#fff";
+    for (let i = 0; i < 8; i++) {
+      const long = i % 2 ? 19 : 31;
+      c.beginPath();
+      c.moveTo(-3.6, 0);
+      c.lineTo(0, -long);
+      c.lineTo(3.6, 0);
+      c.fill();
+      c.rotate(Math.PI / 4);
+    }
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, 15);
+    g.addColorStop(0, "rgba(255,255,255,1)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = g;
+    c.fillRect(-32, -32, 64, 64);
+  });
+
+/** Gumpalan debu/asap: beberapa bulatan lembut numpuk. */
+const puffTexture = (): CanvasTexture =>
+  drawn((c) => {
+    for (const [x, y, r] of [[32, 34, 22], [21, 28, 15], [43, 27, 15], [31, 20, 14], [44, 40, 13], [20, 41, 13]] as const) {
+      const g = c.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, "rgba(255,255,255,.7)");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      c.fillStyle = g;
+      c.fillRect(0, 0, 64, 64);
+    }
+  });
+
+/** Sabit sabetan: lancip di dua ujung, buntutnya gelap (di mode nambah cahaya = tembus). */
+function crescentGeometry(thick: number): BufferGeometry {
+  const steps = 26;
+  const position = new Float32Array((steps + 1) * 6);
+  const color = new Float32Array((steps + 1) * 6);
+  const index: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const angle = u * Math.PI * 1.3;
+    const width = thick * Math.sin(Math.PI * Math.min(1, u * 0.92 + 0.04)) ** 0.8;
+    const light = u ** 2.2;
+    for (let k = 0; k < 2; k++) {
+      const radius = k ? 1 - width : 1;
+      position.set([Math.cos(angle) * radius, Math.sin(angle) * radius, 0], i * 6 + k * 3);
+      const shade = k ? light * 0.25 : light;
+      color.set([shade, shade, shade], i * 6 + k * 3);
+    }
+    if (i < steps) index.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new BufferAttribute(position, 3));
+  geometry.setAttribute("color", new BufferAttribute(color, 3));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+/** Ekor komet: pangkalnya di titik nol, meruncing ke belakang (-z) sambil meredup. */
+function tailGeometry(): BufferGeometry {
+  const geometry = new ConeGeometry(1, 1, 10, 4, true).translate(0, 0.5, 0).rotateX(-Math.PI / 2);
+  const position = geometry.getAttribute("position");
+  const color = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) color.fill((1 + Math.min(0, position.getZ(i))) ** 1.6, i * 3, i * 3 + 3);
+  geometry.setAttribute("color", new BufferAttribute(color, 3));
+  return geometry;
+}
+
+export type Projectile = "batu" | "orb" | "doa" | "bakso" | "api" | "panah" | "es";
+/** gaya serangan jarak dekat, tergantung siapa yang mukul */
+export type Melee = "pukul" | "tebas" | "cakar" | "gebuk" | "sapu";
+
+const SHOT_COLOR: Record<Projectile, string> = { batu: "#c4ccdf", orb: "#4fd2ff", doa: "#8dffb0", bakso: "#ffb060", api: "#ff7a1f", panah: "#ffe9b0", es: "#a8e8ff" };
+const MELEE_COLOR: Record<Melee, string> = { pukul: "#ffd66b", tebas: "#7fd8ff", cakar: "#ff4f6d", gebuk: "#ffb347", sapu: "#ffe27a" };
+
 export class Effects {
   readonly root = new Group();
   /** jumlah percikan dikali segini (mode hemat lebih sedikit) */
   density = 1;
   shake = 0;
   private glowMap = glowTexture();
+  private starMap = starTexture();
+  private puffMap = puffTexture();
   private timed: Timed[] = [];
   private sparks: Spark[] = [];
   private cloud: InstancedMesh;
@@ -61,6 +148,10 @@ export class Effects {
     rock: new IcosahedronGeometry(1, 0),
     chunk: new DodecahedronGeometry(1, 0),
     slab: new BoxGeometry(1, 1, 1),
+    swoosh: crescentGeometry(0.42),
+    claw: crescentGeometry(0.17),
+    tail: tailGeometry(),
+    shard: new OctahedronGeometry(1, 0),
   };
 
   constructor() {
@@ -138,40 +229,241 @@ export class Effects {
     }, delay);
   }
 
-  projectile(from: Point, to: Point, look: "batu" | "orb" | "doa" | "bakso" | "api" | "panah" | "es", life: number): void {
-    if (look === "panah") return this.arrow(from, to, life);
-    const color = { batu: "#aab2c8", orb: "#5fd8ff", doa: "#7dffb4", bakso: "#b9784f", api: "#ff8a2a", es: "#bdeeff" }[look];
-    const solid = look === "batu" || look === "bakso";
-    const group = new Group();
-    const core = new Mesh(solid ? this.geo.chunk : this.geo.ball, solid ? this.basic(color, 1, false) : this.basic("#ffffff", 0.95));
-    core.scale.setScalar(look === "batu" ? 0.13 : look === "bakso" ? 0.18 : 0.11);
-    group.add(core);
-    if (!solid) group.add(this.glow(color, look === "api" ? 0.95 : 0.7));
-    const arc = look === "batu" || look === "bakso" ? 1.1 : look === "api" ? 0.5 : 0.15;
-    this.add(group, life, (t) => {
-      group.position.set(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t + Math.sin(Math.PI * t) * arc, from.z + (to.z - from.z) * t);
-      core.rotation.x += 0.3;
-      if (look === "api" || look === "orb" || look === "doa" || look === "es") this.burst(group.position, color, 1, 0.5, 0.05, 0, 0.3);
-      if (t >= 1) this.burst(to, color, look === "bakso" ? 10 : 6, 1.8);
-    });
+  /** Bintang nyala yang meletup terus ilang. */
+  private star(at: Point, color: string, size: number, delay = 0, life = 0.24): void {
+    const sprite = new Sprite(new SpriteMaterial({ map: this.starMap, color, transparent: true, blending: AdditiveBlending, depthWrite: false, depthTest: false, rotation: Math.random() * Math.PI }));
+    sprite.position.set(at.x, at.y, at.z);
+    this.add(sprite, life, (t) => {
+      sprite.scale.setScalar(size * (0.35 + 0.75 * (1 - (1 - t) ** 3)));
+      sprite.material.opacity = 1 - t ** 3;
+      sprite.material.rotation += 0.05;
+    }, delay);
   }
 
-  private arrow(from: Point, to: Point, life: number): void {
+  /** Debu atau asap yang ngembang. */
+  private puffs(at: Point, color: string, count: number, spread: number, size: number, delay = 0, rise = 0.4): void {
+    const n = Math.ceil(count * this.density);
+    for (let i = 0; i < n; i++) {
+      const sprite = new Sprite(new SpriteMaterial({ map: this.puffMap, color, transparent: true, depthWrite: false, rotation: Math.random() * 6 }));
+      const a = (i / n) * Math.PI * 2 + Math.random();
+      const far = spread * (0.6 + Math.random() * 0.6);
+      this.add(sprite, 0.55 + Math.random() * 0.25, (t) => {
+        const out = 1 - (1 - t) ** 3;
+        sprite.position.set(at.x + Math.cos(a) * far * out, at.y + rise * out, at.z + Math.sin(a) * far * out);
+        sprite.scale.setScalar(size * (0.5 + out));
+        sprite.material.opacity = 0.75 * (1 - t);
+      }, delay);
+    }
+  }
+
+  /** Pecahan padet yang mental terus jatuh. */
+  private debris(at: Point, color: string, count: number, size: number, delay = 0): void {
+    const n = Math.ceil(count * this.density);
+    for (let i = 0; i < n; i++) {
+      const piece = new Mesh(i % 2 ? this.geo.chunk : this.geo.shard, new MeshBasicMaterial({ color, transparent: true }));
+      piece.scale.setScalar(size * (0.6 + Math.random() * 0.8));
+      const a = Math.random() * Math.PI * 2;
+      const v = 0.5 + Math.random() * 0.9;
+      this.add(piece, 0.5, (t) => {
+        piece.position.set(at.x + Math.cos(a) * v * t, Math.max(0.05, at.y + Math.sin(Math.PI * t) * v * 0.7 - t * t * at.y), at.z + Math.sin(a) * v * t);
+        piece.rotation.x += 0.3;
+        piece.rotation.y += 0.2;
+        piece.material.opacity = t > 0.7 ? (1 - t) / 0.3 : 1;
+      }, delay);
+    }
+  }
+
+  /** Kejadian "kena": bintang, inti putih, cincin di tanah, percikan. */
+  hit(at: Point, color: string, power = 1, delay = 0): void {
+    this.star(at, color, 1.5 * power, delay);
+    this.star(at, "#ffffff", 0.8 * power, delay, 0.16);
+    this.flash(at, color, 1.3 * power, 0.22, delay);
+    this.ring({ x: at.x, y: 0.09, z: at.z }, color, 0.85 * power, 0.35, delay);
+    this.later(delay, () => this.burst(at, color, Math.round(9 * power), 3.2, 0.065, 7, 0.4));
+  }
+
+  private later(delay: number, run: () => void): void {
+    let done = false;
+    this.add(new Group(), 0.02, () => {
+      if (!done) run();
+      done = true;
+    }, delay);
+  }
+
+  /** Sabit yang nyapu dari satu sisi ke sisi lain, menghadap arah serangan. */
+  private swoosh(at: Point, yaw: number, color: string, radius: number, o: { tilt?: number; turn?: 1 | -1; delay?: number; life?: number; thin?: boolean } = {}): void {
     const group = new Group();
-    const shaft = new Mesh(this.geo.slab, this.basic("#f2d9a6", 1, false));
-    shaft.scale.set(0.05, 0.05, 0.62);
-    const head = new Mesh(this.geo.cone, this.basic("#ffffff", 1, false));
-    head.scale.set(0.09, 0.18, 0.09);
-    head.rotation.x = Math.PI / 2;
-    head.position.z = 0.36;
-    const trail = this.glow("#ffe9b0", 0.45, 0.7);
-    group.add(shaft, head, trail);
-    group.position.set(from.x, from.y, from.z);
-    group.lookAt(to.x, to.y, to.z);
-    this.add(group, life, (t) => {
-      group.position.set(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t + Math.sin(Math.PI * t) * 0.25, from.z + (to.z - from.z) * t);
-      if (t >= 1) this.burst(to, "#ffffff", 5, 1.4);
-    });
+    group.position.set(at.x, at.y, at.z);
+    group.rotation.set(0, yaw, o.tilt ?? 0);
+    const turn = o.turn ?? 1;
+    const shape = o.thin ? this.geo.claw : this.geo.swoosh;
+    const outer = new Mesh(shape, this.basic(color, 1));
+    const core = new Mesh(shape, this.basic("#ffffff", 1));
+    for (const mesh of [outer, core]) {
+      mesh.material.vertexColors = true;
+      mesh.rotation.order = "XYZ";
+      group.add(mesh);
+    }
+    this.add(group, o.life ?? 0.26, (t) => {
+      const sweep = 1 - (1 - t) ** 3;
+      // tengah sabit berhenti di arah depan (+z)
+      const spin = -Math.PI / 2 - Math.PI * 1.15 + sweep * Math.PI * 1.35;
+      for (const [mesh, k] of [[outer, 1], [core, 0.93]] as const) {
+        mesh.rotation.set(turn > 0 ? Math.PI / 2 : -Math.PI / 2, 0, turn > 0 ? spin + Math.PI : spin);
+        mesh.scale.setScalar(radius * k * (0.85 + 0.3 * sweep));
+      }
+      outer.material.opacity = 1 - t * t;
+      core.material.opacity = (1 - t) * 0.9;
+    }, o.delay ?? 0);
+  }
+
+  /** Serangan jarak dekat. `from` si pemukul, `to` sasarannya. */
+  melee(from: Point, to: Point, look: Melee, delay = 0.1): void {
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const yaw = Math.atan2(dx, dz);
+    const length = Math.hypot(dx, dz) || 1;
+    const color = MELEE_COLOR[look];
+    const near = { x: to.x - (dx / length) * 0.45, y: 0.95, z: to.z - (dz / length) * 0.45 };
+    const impact = delay + 0.07;
+    if (look === "tebas") {
+      this.swoosh(near, yaw, color, 0.95, { tilt: 0.55, delay });
+      this.swoosh(near, yaw, "#eaf8ff", 0.8, { tilt: -0.55, turn: -1, delay: delay + 0.08 });
+      this.hit({ ...to, y: 0.95 }, color, 0.8, impact);
+    } else if (look === "cakar") {
+      // tiga goresan sejajar
+      for (let i = 0; i < 3; i++) this.swoosh(near, yaw, color, 0.56 + i * 0.22, { tilt: 0.75, delay: delay + i * 0.02, life: 0.26, thin: true });
+      this.hit({ ...to, y: 0.95 }, color, 0.8, impact);
+    } else if (look === "sapu") {
+      this.swoosh({ x: near.x, y: 0.55, z: near.z }, yaw, color, 1.35, { life: 0.34, delay });
+      this.swoosh({ x: near.x, y: 0.42, z: near.z }, yaw, "#fff6c8", 1.05, { life: 0.3, delay: delay + 0.05 });
+      this.puffs({ x: to.x, y: 0.15, z: to.z }, "#c9b48a", 7, 0.9, 0.55, impact);
+      this.debris({ x: to.x, y: 0.5, z: to.z }, "#e8bd58", 7, 0.05, impact);
+      this.hit({ ...to, y: 0.85 }, color, 0.9, impact);
+    } else if (look === "gebuk") {
+      this.swoosh(near, yaw, color, 0.8, { tilt: 1.35, delay });
+      this.hit({ ...to, y: 0.95 }, color, 1.3, impact);
+      this.ring({ x: to.x, y: 0.11, z: to.z }, "#ffffff", 1.25, 0.32, impact);
+      this.puffs({ x: to.x, y: 0.12, z: to.z }, "#bfae90", 6, 0.8, 0.5, impact, 0.2);
+      this.later(impact, () => (this.shake = Math.max(this.shake, 0.22)));
+    } else {
+      this.swoosh(near, yaw, color, 0.85, { tilt: (Math.random() - 0.5) * 0.8, turn: Math.random() < 0.5 ? 1 : -1, delay });
+      this.hit({ ...to, y: 0.95 }, color, 0.9, impact);
+    }
+  }
+
+  projectile(from: Point, to: Point, look: Projectile, life: number, delay = 0): void {
+    const color = SHOT_COLOR[look];
+    const solid = look === "batu" || look === "bakso";
+    const group = new Group();
+    const head = new Group();
+    group.add(head);
+    if (solid) {
+      const core = new Mesh(this.geo.chunk, this.basic(look === "batu" ? "#8b93a8" : "#a9653c", 1, false));
+      core.scale.setScalar(look === "batu" ? 0.14 : 0.19);
+      head.add(core);
+    } else if (look === "panah") {
+      const shaft = new Mesh(this.geo.slab, this.basic("#c99a5a", 1, false));
+      shaft.scale.set(0.05, 0.05, 0.66);
+      const tip = new Mesh(this.geo.cone, this.basic("#eef4ff", 1, false));
+      tip.scale.set(0.09, 0.2, 0.09);
+      tip.rotation.x = Math.PI / 2;
+      tip.position.z = 0.4;
+      head.add(shaft, tip);
+    } else if (look === "es") {
+      const crystal = new Mesh(this.geo.shard, this.basic("#e8fbff", 0.95, false));
+      crystal.scale.set(0.11, 0.11, 0.34);
+      head.add(crystal, this.glow(color, 0.8, 0.8));
+    } else {
+      const core = new Mesh(this.geo.ball, this.basic("#ffffff", 0.95));
+      core.scale.setScalar(0.12);
+      head.add(core, this.glow(color, look === "api" ? 1.15 : 0.9));
+    }
+    const spinners: Mesh[] = [];
+    if (look === "orb" || look === "doa") {
+      for (let i = 0; i < 2; i++) {
+        const halo = new Mesh(this.geo.ring, this.basic(color, 0.85));
+        halo.scale.setScalar(0.24 + i * 0.08);
+        head.add(halo);
+        spinners.push(halo);
+      }
+    }
+    const tail = new Mesh(this.geo.tail, this.basic(color, solid || look === "panah" ? 0.55 : 0.9));
+    tail.material.vertexColors = true;
+    group.add(tail);
+    const wide = look === "api" ? 0.22 : look === "panah" || look === "batu" ? 0.07 : 0.14;
+    const long = look === "api" || look === "orb" ? 1.1 : 0.85;
+    const arc = solid ? 1.1 : look === "api" ? 0.5 : look === "panah" ? 0.25 : 0.15;
+    const at = (t: number, out: Vector3): Vector3 => out.set(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t + Math.sin(Math.PI * t) * arc, from.z + (to.z - from.z) * t);
+    const ahead = new Vector3();
+    let landed = false;
+    let spin = 0;
+    this.add(group, life, (t, dt) => {
+      at(t, group.position);
+      // menghadap arah geraknya (dilihat dari titik sedikit di depan)
+      group.lookAt(at(t + 0.04, ahead));
+      spin += dt * 22;
+      tail.scale.set(wide * (1 + Math.sin(spin) * 0.15), wide * (1 + Math.cos(spin) * 0.15), long * Math.min(1, t * 2.5));
+      if (solid) head.rotation.set(spin * 0.7, spin * 0.4, 0);
+      else if (look === "es") head.rotation.z = spin * 0.5;
+      spinners.forEach((halo, i) => halo.rotation.set(spin * (i ? 0.45 : 0.3), spin * (i ? -0.3 : 0.5), 0));
+      if (look === "api") this.burst(group.position, t % 0.1 < 0.05 ? "#ffd166" : "#ff5a1f", 2, 0.7, 0.075, -2, 0.32);
+      else if (!solid && look !== "panah") this.burst(group.position, color, 1, 0.6, 0.05, look === "doa" ? -2 : 1, 0.34);
+      else if (look === "bakso") this.burst(group.position, "#ffd9a0", 1, 0.4, 0.045, 5, 0.3);
+      if (t >= 1 && !landed) {
+        landed = true;
+        this.arrive(look, to);
+      }
+    }, delay);
+  }
+
+  /** Ledakan khas tiap jenis peluru pas nyampe. */
+  private arrive(look: Projectile, at: Point): void {
+    const color = SHOT_COLOR[look];
+    const floor = { x: at.x, y: 0.1, z: at.z };
+    if (look === "batu") {
+      this.hit(at, "#e6ecff", 0.9);
+      this.debris(at, "#8b93a8", 7, 0.07);
+      this.puffs(floor, "#b5b0a0", 4, 0.55, 0.45);
+    } else if (look === "bakso") {
+      this.hit(at, color, 1);
+      this.burst(at, "#e0a45a", 16, 2.8, 0.08, 7, 0.6);
+      this.debris(at, "#a9653c", 4, 0.09);
+      this.puffs({ x: at.x, y: at.y + 0.1, z: at.z }, "#f4efe4", 4, 0.35, 0.5, 0, 0.8);
+    } else if (look === "api") {
+      this.hit(at, color, 1.2);
+      this.flash(at, "#ffe08a", 2.2, 0.28);
+      for (const [tint, wide, high] of [["#ff5a1f", 0.42, 1.25], ["#ffd166", 0.22, 0.85]] as const) {
+        const flame = new Mesh(this.geo.cone, this.basic(tint, 0.9));
+        this.add(flame, 0.42, (t) => {
+          const k = Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.85));
+          flame.scale.set(wide * (0.7 + t * 0.5), high * k + 0.02, wide * (0.7 + t * 0.5));
+          flame.position.set(at.x, 0.1 + (high * k) / 2, at.z);
+          flame.material.opacity = 0.9 * (1 - t * t);
+        });
+      }
+      this.burst(at, "#ffb020", 18, 2.8, 0.08, -1.5, 0.6);
+      this.puffs({ x: at.x, y: at.y + 0.2, z: at.z }, "#5a4a52", 4, 0.45, 0.55, 0.12, 0.9);
+    } else if (look === "orb") {
+      this.hit(at, color, 1);
+      this.ring(at, "#ffffff", 0.9, 0.3);
+      this.ring(at, color, 1.35, 0.42, 0.05);
+      this.burst(at, color, 16, 2.6, 0.07, 0, 0.5);
+    } else if (look === "doa") {
+      this.flash(at, color, 2, 0.34);
+      this.ring(floor, color, 1.1, 0.5);
+      this.ring(floor, "#fff2a8", 0.75, 0.42, 0.07);
+      this.star(at, "#fff2a8", 1.4, 0, 0.3);
+      this.burst(floor, "#d8ffc8", 16, 1.4, 0.065, -4, 0.75);
+    } else if (look === "es") {
+      this.hit(at, color, 1);
+      this.debris(at, "#cdf3ff", 9, 0.08);
+      this.ring(floor, "#ffffff", 1.05, 0.4);
+      this.puffs(floor, "#dff6ff", 4, 0.6, 0.45, 0, 0.25);
+    } else {
+      this.hit(at, "#fff2d0", 0.75);
+      this.debris(at, "#c99a5a", 4, 0.045);
+    }
   }
 
   /** Sambaran petir dari langit. */
@@ -197,6 +489,8 @@ export class Effects {
       }, strike * 0.1);
     }
     this.flash({ x: at.x, y: 1, z: at.z }, "#fff7b0", 5, 0.4);
+    this.star({ x: at.x, y: 0.9, z: at.z }, "#fff7b0", 3.2, 0, 0.3);
+    this.puffs({ x: at.x, y: 0.12, z: at.z }, "#8a7aa8", 6, 1, 0.7, 0.05);
     this.ring({ x: at.x, y: 0.1, z: at.z }, "#ffe45c", 1.8, 0.5);
     this.burst({ x: at.x, y: 0.6, z: at.z }, "#ffe45c", 34, 4, 0.09, 5, 0.8);
     this.shake = Math.max(this.shake, 0.4);
@@ -252,27 +546,18 @@ export class Effects {
   }
 
   /** Gelombang teriakan: cincin berdiri yang jalan ke sasaran. */
-  scream(from: Point, to: Point): void {
-    for (let i = 0; i < 4; i++) {
-      const mesh = new Mesh(this.geo.ring, this.basic("#ff8fc0"));
-      this.add(mesh, 0.45, (t) => {
+  scream(from: Point, to: Point, delay = 0): void {
+    for (let i = 0; i < 5; i++) {
+      const mesh = new Mesh(this.geo.ring, this.basic(i % 2 ? "#ffffff" : "#ff5fa8"));
+      this.add(mesh, 0.42, (t) => {
         mesh.position.set(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, from.z + (to.z - from.z) * t);
         mesh.lookAt(to.x, to.y, to.z);
-        mesh.scale.setScalar(0.2 + t * 0.55);
-        mesh.material.opacity = 1 - t;
-      }, i * 0.09);
+        const wobble = 1 + Math.sin(t * 30 + i) * 0.1;
+        mesh.scale.set((0.22 + t * 0.75) * wobble, (0.22 + t * 0.75) / wobble, 1);
+        mesh.material.opacity = 1 - t * t;
+      }, delay + i * 0.06);
     }
-  }
-
-  slash(at: Point, color: string): void {
-    const mesh = new Mesh(this.geo.arc, this.basic(color, 0.9));
-    mesh.position.set(at.x, at.y, at.z);
-    const spin = Math.random() * Math.PI;
-    this.add(mesh, 0.2, (t) => {
-      mesh.rotation.set(-0.7, 0, spin + t * 2.6);
-      mesh.scale.setScalar(0.7 + t * 0.6);
-      mesh.material.opacity = 1 - t;
-    });
+    this.hit(to, "#ff7ab8", 0.85, delay + 0.4);
   }
 
   plus(at: Point): void {
@@ -375,6 +660,8 @@ export class Effects {
     this.ring({ x: at.x, y: 0.18, z: at.z }, "#ff7b25", 2.3, 0.7, 0.07);
     this.burst(at, "#ff9a2a", 50, 5, 0.12, 7, 1);
     this.burst(at, "#ffe98a", 25, 3.4, 0.08, 3, 0.8);
+    this.star(at, "#ffd166", 4.5, 0, 0.35);
+    this.puffs({ x: at.x, y: 0.15, z: at.z }, "#7a5a52", 10, 1.9, 1.2, 0.05, 0.6);
     const scorch = new Mesh(this.geo.disc, new MeshBasicMaterial({ color: "#1a0c0a", transparent: true, opacity: 0.55, depthWrite: false }));
     scorch.rotation.x = -Math.PI / 2;
     scorch.position.set(at.x, 0.04, at.z);
@@ -459,6 +746,8 @@ export class Effects {
     const spin = new Euler();
     const pos = new Vector3();
     const scale = new Vector3();
+    const heading = new Vector3();
+    const up = new Vector3(0, 1, 0);
     let n = 0;
     this.sparks = this.sparks.filter((s) => (s.age += dt) < s.life);
     for (const s of this.sparks) {
@@ -467,7 +756,12 @@ export class Effects {
       s.y = Math.max(0.03, s.y + s.vy * dt);
       s.z += s.vz * dt;
       const size = s.size * (1 - s.age / s.life);
-      m.compose(pos.set(s.x, s.y, s.z), q.setFromEuler(spin.set(s.age * 7, s.age * 5, 0)), scale.setScalar(size));
+      const speed = heading.set(s.vx, s.vy, s.vz).length();
+      // percikan kenceng ditarik jadi garis
+      if (speed > 0.9) q.setFromUnitVectors(up, heading.divideScalar(speed));
+      else q.setFromEuler(spin.set(s.age * 7, s.age * 5, 0));
+      const stretch = speed > 0.9 ? Math.min(3.6, speed * 1.1) : 1;
+      m.compose(pos.set(s.x, s.y, s.z), q, scale.set(size * (stretch > 1 ? 0.6 : 1), size * stretch, size * (stretch > 1 ? 0.6 : 1)));
       this.cloud.setMatrixAt(n, m);
       this.cloud.setColorAt(n, s.color);
       n++;
