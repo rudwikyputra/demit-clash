@@ -16,3 +16,17 @@ export const SKILL_ICONS: Record<SkillKind, string> = {
 
 export const SOUND_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5q3 3.5 0 7M18.5 6q5 6 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 export const SOUND_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+
+const line = (body: string): string => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+
+/** ikon tombol main: digambar sendiri, garis tebal biar kebaca di tombol kecil */
+export const UI_ICONS = {
+  /** dua bambu runcing menyilang */
+  perang: line('<path d="M4 4l11 11M20 4L9 15M13 17l4-4 3 6zM11 17l-4-4-3 6z"/>'),
+  susun: line('<path d="M5 19L15 9M14 4v3M19 9h-3M18 5l-2 2M5 6h2M6 5v2M18 15v2M17 16h2"/>'),
+  sapu: line('<path d="M19 4l-7 9M9 11l6 5-4 5-7-5zM7 18l2-2"/>'),
+  fusion: line('<path d="M12 3l2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4zM19 17v4M17 19h4"/>'),
+  buang: line('<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6"/>'),
+  batal: line('<path d="M6 6l12 12M18 6L6 18"/>'),
+  penuh: line('<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>'),
+} as const;

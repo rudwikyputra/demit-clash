@@ -18,3 +18,10 @@
 - Keputusan: lapangan jadi panggung batu ngambang berukir (motif sendiri tiap dunia), karakter pake proporsi kepala besar, garis tepi (grafis tinggi aja), lampu isi dari kamera, dan pasukan sendiri serong ke tengah waktu diam. Cahaya pendar pake sprite, bukan efek pasca-proses, biar enteng di HP.
 - Alternatif yang ditolak: bloom pasca-proses (berat dan nggak bisa dites di sini); pasukan sendiri ngadep kamera (Wik minta ngadep lawan).
 - Konsekuensi: tiap bidak digambar dua kali di grafis tinggi. Belum dites di HP asli.
+
+## Tambahan: lapangan kampung dan layar mendatar
+
+- Konteks: Wik minta karakter dan papan lebih kecil, 7 kolom, layar mendatar, dan lapangan yang nyatu sama sekitarnya.
+- Keputusan: panggung ngambang diganti lapangan tanah berkapur di tengah kampung (versi tiap dunia), kamera dipasang biar seluruh lapangan muat di antara tombol, dan HP yang dipegang tegak diputar lewat CSS (koordinat sentuhan ikut diputar).
+- Alternatif yang ditolak: cuma ngandelin kunci orientasi browser (nggak jalan tanpa layar penuh, dan sering ditolak di halaman yang disematkan).
+- Konsekuensi: menggantikan arena ngambang di atas. `COLS` jadi 7, `PROTOCOL` jadi 2. Susunan tombol belum dilihat di browser asli.

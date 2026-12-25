@@ -6,8 +6,7 @@ import {
 import { type Battle, type BattleEvent, type Fighter, FREEZE_SECONDS, METEOR_FALL, TICK } from "../../engine/battle.ts";
 import { type Army, type Cell, COLS, type Origin, ROWS, type Side, type UnitKind } from "../../engine/types.ts";
 import { type AttackStyle, specOf } from "../../engine/units.ts";
-import { type Arena, buildArena, disposeScenery } from "./arena.ts";
-import { type SkyLook, skyTexture } from "./arena-art.ts";
+import { type Arena, buildArena, disposeScenery, fogColor } from "./arena.ts";
 import { createMaterials, type Materials } from "./builder.ts";
 import { Effects, type Point, type Melee } from "./fx.ts";
 import { BOARD, cellPos, cellX, cellZ } from "./layout.ts";
@@ -108,17 +107,20 @@ const TILT = 0.06;
 const DEATH_SECONDS = 0.9;
 /** lama kamera turun pas perang mulai */
 const INTRO_SECONDS = 1.3;
-/** separuh lebar yang dimuat kamera: petak plus sedikit bingkai arena */
-const FRAME_X = BOARD.x + 0.45;
+/** bagian layar yang disisain buat tombol, dalam pecahan tinggi atau lebar */
+const SAFE = { top: 0.18, bottom: 0.2, side: 0.18 };
+/** tinggi ruang di atas petak paling jauh buat kepala karakter */
+const UNIT_HEADROOM = 1;
 /** ukuran bidak di papan: cukup jelas tapi nggak saling nutupin */
 /** serong badan pasukan sendiri waktu diam (radian) */
 const OWN_TURN = 1.2;
-const UNIT_SCALE = 1.2;
+const UNIT_SCALE = 0.8;
 
-const SKIES: Record<Origin, SkyLook & { fog: string; above: string; below: string; sun: string }> = {
-  nusantara: { gradient: ["#0c0724", "#251760", "#3d2a86", "#1c1148"], nebula: ["#6f4ad8", "#2f7fd0"], lamps: "#ffc46a", fog: "#2b1d52", above: "#c4b4ff", below: "#7a5a3a", sun: "#fff1d6" },
-  jepang: { gradient: ["#130826", "#451a5c", "#8a3a78", "#2c1040"], nebula: ["#d858a8", "#6a4ad0"], lamps: "#ffb0b8", fog: "#4a2456", above: "#ffc4e0", below: "#6a4a50", sun: "#ffe6dc" },
-  eropa: { gradient: ["#040815", "#122450", "#24427a", "#0a1430"], nebula: ["#3a7ad8", "#2aa8a8"], lamps: "#9ad8ff", fog: "#1c2a48", above: "#a6c4ff", below: "#3a4a4a", sun: "#dce8ff" },
+/** warna cahaya tiap dunia: dari atas, pantulan bawah, dan bulan */
+const SKIES: Record<Origin, { above: string; below: string; sun: string }> = {
+  nusantara: { above: "#c4ccff", below: "#8a6a44", sun: "#fff0d2" },
+  jepang: { above: "#ffc4e0", below: "#7a5a54", sun: "#ffe6dc" },
+  eropa: { above: "#b4ccff", below: "#4a5a50", sun: "#e2ecff" },
 };
 
 /** Bayangan bulat yang pinggirnya lembut. */
@@ -148,7 +150,7 @@ export class Stage {
   private fx = new Effects();
   private views = new Map<string, View>();
   private pads: Mesh[] = [];
-  private sun = new DirectionalLight("#fff1d6", 2.8);
+  private sun = new DirectionalLight("#fff1d6", 2.4);
   private hemi = new HemisphereLight("#b9a6ff", "#6a5230", 1.15);
   /** lampu isi dari arah kamera, biar karakter nggak gelap di atas lantai */
   private fill = new DirectionalLight("#ffffff", 1.1);
@@ -179,6 +181,8 @@ export class Stage {
   private lookNow = new Vector3();
   private banner: string | null = null;
   private burnAccum = 0;
+  /** tampilan lagi diputar 90 derajat lewat CSS (HP dipegang tegak) */
+  turned = false;
   /** dipanggil pas meteor beneran nabrak tanah di layar */
   onImpact: () => void = () => {};
 
@@ -196,8 +200,8 @@ export class Stage {
     if (!ctx) throw new Error("kanvas nggak didukung");
     this.overlay = ctx;
 
-    this.scene.background = this.sky();
-    this.scene.fog = new Fog("#2b1d52", 20, 46);
+    this.scene.background = new Color(fogColor(this.world));
+    this.scene.fog = new Fog(fogColor(this.world), 20, 46);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1536, 1536);
     this.sun.shadow.radius = 3;
@@ -212,8 +216,8 @@ export class Stage {
     this.arena = buildArena(this.mats, this.world);
     this.scene.add(this.hemi, this.sun, this.fill, this.arena.root, this.fx.root);
 
-    const disc = new CircleGeometry(0.66, 28);
-    const rim = new RingGeometry(0.62, 0.72, 28);
+    const disc = new CircleGeometry(0.52, 28);
+    const rim = new RingGeometry(0.49, 0.57, 28);
     for (let row = 0; row < ROWS; row++) {
       for (let col = 0; col < COLS; col++) {
         const pad = new Mesh(disc, new MeshBasicMaterial({ color: "#ffffff", transparent: true, depthWrite: false }));
@@ -241,9 +245,8 @@ export class Stage {
     this.arena = buildArena(this.mats, world);
     this.scene.add(this.arena.root);
     const look = SKIES[world];
-    if (this.scene.background instanceof CanvasTexture) this.scene.background.dispose();
-    this.scene.background = this.sky();
-    if (this.scene.fog instanceof Fog) this.scene.fog.color.set(look.fog);
+    this.scene.background = new Color(fogColor(world));
+    if (this.scene.fog instanceof Fog) this.scene.fog.color.set(fogColor(world));
     this.hemi.color.set(look.above);
     this.hemi.groundColor.set(look.below);
     this.sun.color.set(look.sun);
@@ -284,10 +287,6 @@ export class Stage {
     this.scene.environmentIntensity = 0.55;
   }
 
-  private sky(): CanvasTexture {
-    return skyTexture(SKIES[this.world]);
-  }
-
   /** Kubu pemain selalu di bawah: kameranya yang pindah ke belakang dia. */
   setView(player: Side): void {
     this.flip = player === "penjaga" ? 1 : -1;
@@ -313,16 +312,23 @@ export class Stage {
     this.frameCamera();
   }
 
-  /** Atur jarak kamera biar seluruh lapangan muat, seberapa pun bentuk layarnya. */
+  /**
+   * Atur jarak kamera biar seluruh lapangan muat di bagian layar yang nggak ketutup tombol.
+   * Sisa layar di kanan kirinya diisi suasana kampung.
+   */
   private frameCamera(): void {
     const aspect = this.width / this.height;
     this.camera.aspect = aspect;
-    // lebih rebah dari pandangan atas, biar badan dan muka bidak keliatan
-    const elevation = ((aspect < 0.85 ? 43 : 36) * Math.PI) / 180;
+    this.camera.fov = 30;
+    const elevation = (42 * Math.PI) / 180;
     const corners: Vector3[] = [];
-    for (const x of [-FRAME_X, FRAME_X]) {
-      corners.push(new Vector3(x, 0, -BOARD.z), new Vector3(x, 0, BOARD.z), new Vector3(x, 2.2, -BOARD.z * 0.86), new Vector3(x, 2.2, BOARD.z * 0.86));
+    for (const x of [-BOARD.x, BOARD.x]) {
+      for (const z of [-BOARD.z, BOARD.z]) corners.push(new Vector3(x, 0, z), new Vector3(x, UNIT_HEADROOM, z));
     }
+    // batas aman di layar (-1..1): atas buat papan nama, bawah buat bangku karakter
+    const top = 1 - 2 * SAFE.top;
+    const bottom = -1 + 2 * SAFE.bottom;
+    const side = 1 - 2 * SAFE.side;
     let aim = 0;
     let distance = 20;
     const look = (): void => {
@@ -331,23 +337,23 @@ export class Stage {
       this.camera.updateMatrixWorld();
       this.camera.updateProjectionMatrix();
     };
-    for (let pass = 0; pass < 3; pass++) {
-      let near = 6;
-      let far = 70;
+    for (let pass = 0; pass < 5; pass++) {
+      let near = 4;
+      let far = 90;
       for (let i = 0; i < 24; i++) {
         distance = (near + far) / 2;
         look();
-        const fits = corners.every((c) => {
-          const p = c.clone().project(this.camera);
-          return Math.abs(p.x) <= 0.995 && Math.abs(p.y) <= 0.97;
-        });
+        const points = corners.map((c) => c.clone().project(this.camera));
+        const ys = points.map((p) => p.y);
+        const fits = Math.max(...ys) - Math.min(...ys) <= top - bottom && points.every((p) => Math.abs(p.x) <= side);
         if (fits) far = distance;
         else near = distance;
       }
       distance = far;
       look();
       const ys = corners.map((c) => c.clone().project(this.camera).y);
-      aim -= ((Math.max(...ys) + Math.min(...ys)) / 2) * distance * 0.3 * Math.tan((this.camera.fov * Math.PI) / 360);
+      const off = (Math.max(...ys) + Math.min(...ys)) / 2 - (top + bottom) / 2;
+      aim -= off * distance * 0.5 * Math.tan((this.camera.fov * Math.PI) / 360);
     }
     look();
     this.cameraHome.copy(this.camera.position);
@@ -355,8 +361,8 @@ export class Stage {
     this.cameraLook.set(0, 0, aim * this.flip);
     this.lookNow.copy(this.cameraLook);
     if (this.scene.fog instanceof Fog) {
-      this.scene.fog.near = distance + 7;
-      this.scene.fog.far = distance + 30;
+      this.scene.fog.near = distance + 6;
+      this.scene.fog.far = distance + 26;
     }
   }
 
@@ -397,7 +403,7 @@ export class Stage {
     const blob = new Mesh(new CircleGeometry(0.36 * rig.height, 24), new MeshBasicMaterial({ map: this.shadowMap, color: "#05020d", transparent: true, opacity: 0.7, depthWrite: false }));
     blob.rotation.x = -Math.PI / 2;
     // cincin warna kubu di kaki, biar kawan-lawan kebaca sekilas
-    const foot = new Mesh(new RingGeometry(0.46, 0.57, 32), new MeshBasicMaterial({ color: SIDE_COLOR[side], transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false }));
+    const foot = new Mesh(new RingGeometry(0.34, 0.43, 32), new MeshBasicMaterial({ color: SIDE_COLOR[side], transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false }));
     foot.position.z = 0.004;
     blob.add(foot);
     const extras = new Group();
@@ -430,6 +436,8 @@ export class Stage {
       }
     }
     extras.add(shield, ice);
+    // tameng, es, dan bintang pusing ngikutin ukuran bidak
+    extras.scale.setScalar(0.72);
     rig.root.position.set(x, 0, z);
     blob.position.set(x, 0.025, z);
     extras.position.set(x, 0, z);
@@ -766,7 +774,7 @@ export class Stage {
         if (e.amount >= 40) this.fx.shake = Math.max(this.fx.shake, 0.3);
         const p = chest(e.at, 1.6);
         const big = e.amount >= 40;
-        this.float({ ...p, x: p.x + Math.random() * 0.5 - 0.25 }, `${e.amount}`, big ? "#ff9a2e" : "#ffffff", big ? 25 : 16, big ? 0.9 : 0.65, big ? "big" : "hit");
+        this.float({ ...p, x: p.x + Math.random() * 0.5 - 0.25 }, `${e.amount}`, big ? "#ff9a2e" : "#ffffff", big ? 21 : 14, big ? 0.9 : 0.65, big ? "big" : "hit");
       } else if (e.type === "heal") {
         this.fx.plus(chest(e.at, 1.1));
         this.float(chest(e.at, 1.8), `+${e.amount}`, "#4dffa0", 17, 0.85, "heal");
@@ -939,8 +947,8 @@ export class Stage {
     const { view, hp, maxHp, shield } = status;
     if (hp === null) return;
     const c = this.overlay;
-    const w = 44;
-    const h = 7;
+    const w = 34;
+    const h = 5;
     const left = x - w / 2;
     const top = y - h / 2;
     const block = (from: number, width: number, color: string | CanvasGradient): void => {
@@ -1021,17 +1029,18 @@ export class Stage {
       if (view.hidden) continue;
       const p = this.screen({ x: view.x, y: view.rig.height + view.lift + (view.rig.gait === "melayang" ? 0.3 : 0.12), z: view.z });
       this.healthBar(status, p.x, p.y);
-      if (badge) this.write("★", p.x - (hp === null ? 0 : 30), p.y + 5, "#ffd34d", hp === null ? 18 : 14);
+      if (badge) this.write("★", p.x - (hp === null ? 0 : 23), p.y + 4, "#ffd34d", hp === null ? 15 : 12);
     }
     if (this.banner) {
       // di atas wilayah lawan, yang belum keliatan isinya
-      const p = this.screen({ x: 0, y: 0, z: -3 * this.flip });
-      const band = c.createLinearGradient(0, 0, this.width, 0);
-      ["rgba(18,9,42,0)", "rgba(18,9,42,.8)", "rgba(18,9,42,.8)", "rgba(18,9,42,0)"].forEach((color, i) => band.addColorStop([0, 0.22, 0.78, 1][i] ?? 1, color));
+      const p = this.screen({ x: 0, y: 0, z: -2.05 * this.flip });
+      const half = 190;
+      const band = c.createLinearGradient(p.x - half, 0, p.x + half, 0);
+      ["rgba(18,9,42,0)", "rgba(18,9,42,.78)", "rgba(18,9,42,.78)", "rgba(18,9,42,0)"].forEach((color, i) => band.addColorStop([0, 0.22, 0.78, 1][i] ?? 1, color));
       c.fillStyle = band;
-      c.fillRect(0, p.y - 36, this.width, 60);
-      this.write("?  ?  ?  ?  ?", p.x, p.y - 8, SIDE_COLOR[this.flip > 0 ? "hantu" : "penjaga"], 22);
-      this.write(this.banner, p.x, p.y + 15, "#f7f3ff", 14);
+      c.fillRect(p.x - half, p.y - 25, half * 2, 44);
+      this.write("?  ?  ?  ?  ?", p.x, p.y - 5, SIDE_COLOR[this.flip > 0 ? "hantu" : "penjaga"], 17);
+      this.write(this.banner, p.x, p.y + 13, "#f7f3ff", 12);
     }
     this.texts = this.texts.filter((t) => this.now - t.born < t.life);
     // angka biasa dulu, yang telak di paling depan
@@ -1045,11 +1054,12 @@ export class Stage {
    * - "badan": mau megang karakter, badannya (sampai kepala) menang.
    * - "campur": lagi ada yang kepilih; kaki dan perut menang atas petak, kepala kalah.
    */
-  pick(clientX: number, clientY: number, units: readonly Cell[], mode: PickMode = "petak"): Cell | null {
+  pick(clientX: number, clientY: number, units: readonly Cell[], mode: PickMode = "petak", lift = 0): Cell | null {
     const box = this.gl.getBoundingClientRect();
-    const x = clientX - box.left;
-    const y = clientY - box.top;
-    if (x < 0 || y < 0 || x > box.width || y > box.height) return null;
+    // di HP tegak seluruh layar diputar 90 derajat, jadi sumbunya ditukar
+    const x = this.turned ? clientY - box.top : clientX - box.left;
+    const y = (this.turned ? box.right - clientX : clientY - box.top) - lift;
+    if (x < 0 || y < 0 || x > this.width || y > this.height) return null;
     let nearest: Cell | null = null;
     let nearestScore = 2.4;
     let empty: Cell | null = null;
@@ -1061,8 +1071,8 @@ export class Stage {
       for (let col = 0; col < COLS; col++) {
         const at = { x: cellX(col), y: 0, z: cellZ(row) };
         const foot = this.screen(at);
-        const rx = Math.abs(this.screen({ ...at, x: at.x + 0.7 }).x - foot.x);
-        const ry = Math.abs(this.screen({ ...at, z: at.z + 0.6 * this.flip }).y - foot.y);
+        const rx = Math.abs(this.screen({ ...at, x: at.x + 0.55 }).x - foot.x);
+        const ry = Math.abs(this.screen({ ...at, z: at.z + 0.5 * this.flip }).y - foot.y);
         const taken = units.some((u) => u.col === col && u.row === row);
         const score = ((x - foot.x) / rx) ** 2 + ((y - foot.y) / ry) ** 2;
         if (!taken && score <= 0.8) empty = { col, row };
@@ -1072,11 +1082,11 @@ export class Stage {
         }
         if (!taken || Math.abs(x - foot.x) > rx * 0.9 || y > foot.y + ry * 0.5) continue;
         const depth = at.z * this.flip;
-        if (y >= this.screen({ ...at, y: 1.15 }).y && depth > torsoDepth) {
+        if (y >= this.screen({ ...at, y: 0.8 }).y && depth > torsoDepth) {
           torso = { col, row };
           torsoDepth = depth;
         }
-        if (y >= this.screen({ ...at, y: 1.95 }).y && depth > bodyDepth) {
+        if (y >= this.screen({ ...at, y: 1.35 }).y && depth > bodyDepth) {
           body = { col, row };
           bodyDepth = depth;
         }

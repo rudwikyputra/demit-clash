@@ -32,7 +32,7 @@ export interface Placement extends Cell {
 
 export type Army = readonly Placement[];
 
-export const COLS = 5;
+export const COLS = 7;
 export const ROWS = 6;
 export const SLOTS = 5;
 
