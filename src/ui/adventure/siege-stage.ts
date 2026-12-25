@@ -940,7 +940,7 @@ export class SiegeStage {
     else if (kind === "laser") this.fx.laser({ ...from, x: from.x + 0.35 }, edge + 0.6, color, delay);
     else if (kind === "bakar") this.fx.inferno(ahead);
     else if (kind === "beku") this.fx.ice(ahead, 1.6);
-    else if (kind === "petir") for (const t of to) this.fx.lightning(t);
+    else if (kind === "petir") for (const t of to) this.fx.lightning(t, 0.45);
     else if (kind === "ombak") this.fx.tide(from, edge, rows, color);
     else if (kind === "meteor") this.fx.meteor(at, delay, () => this.fx.blast(at));
     else if (kind === "gempa") this.fx.quake(Array.from({ length: 14 }, (_, i) => ({ x: xOf(2 + ((i * 3) % (TILES - 2)) + 0.3), y: 0, z: zOf(i % LANES) })));

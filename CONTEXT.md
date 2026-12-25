@@ -36,8 +36,17 @@
 | Markas | `Base` | Bangunan yang dijaga di kiri |
 | Pasukan | `deck` | Kartu karakter yang dibawa ke satu level |
 | Bahan fusion | `recipe` | Semua karakter yang udah dilebur ke satu badan di petualangan, maksimal 10 |
-| Evolusi | `tier` | Tingkat hasil fusion: Jagoan (3), Sakti (6), Legenda (10) |
-| Karakter khusus | `ExtraKind`, `EXTRAS` | Cuma ada di petualangan: penusuk, jebakan, tunggangan |
+| Evolusi | `tier` | Tingkat hasil fusion: Jagoan (2), Sakti (4), Legenda (6) |
+| Jurus evolusi | `SKILLS`, `picks` | Satu dari dua yang dipilih pemain tiap evolusi |
+| Elemen | `ELEMENT_OF` | Satu dari enam: api, air, es, angin, tanah, roh |
+| Reaksi | `REACTIONS` | Efek dari dua elemen terbanyak di satu badan |
+| Resep rahasia | `SECRETS` | Pasangan atau trio tertentu yang punya nama dan bonus |
+| Buku resep | `Profile.recipes`, `createBook` | Reaksi dan resep rahasia yang udah pernah ketemu |
+| Racikan | `encodeBrew`, `Profile.brews` | Badan hasil fusion yang dicatet, dinilai, dan bisa dibagiin jadi kode |
+| Jurus besar | `BLASTS`, `castOf` | Serangan sebaris, tiga baris, atau selapangan |
+| Penguat | `BoostKind`, `BOOST` | Nggak nyerang; peluru temen yang lewat jadi lebih kuat |
+| Penembak | `ShooterKind` | Karakter khusus yang serangannya nyampe ujung baris |
+| Karakter khusus | `ExtraKind`, `EXTRAS` | Cuma ada di petualangan: penusuk, penembak, penguat, jebakan, tunggangan |
 | Jebakan | `TrapKind` | Nggak ngalangin dan nggak bisa diserang, kerja pas keinjek |
 | Tunggangan | `MountKind`, `mount` | Maung, Naga Jawa, Buaya Putih, Naga Siluman; bisa sendiri atau dinaikin |
 | Perlengkapan | `trimFor`, `Dress` | Yang nongol di badan tiap naik level atau evolusi |

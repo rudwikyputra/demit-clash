@@ -56,7 +56,7 @@ const FUSE_REST = 0.6;
 const ECHO = { damage: 0.28, burst: 0.8 };
 const ZONE = { wide: 0.65, tick: 0.5 };
 /** `boss` = pengali damage ke bos; `most` = sasaran paling banyak buat petir dan arwah */
-const BLAST = { boss: 0.6, nukeBoss: 0.3, petir: 6, arwah: 5, push: 1.3 };
+const BLAST = { boss: 0.6, nukeBoss: 0.3, char: 0.92, petir: 6, arwah: 5, push: 1.3 };
 /** sapuan jarak jauh nggak sekuat yang deket */
 const FAR_SWEEP = { from: 2.6, damage: 0.45 };
 /** pukulan ke bos dari jebakan */
@@ -778,7 +778,9 @@ function burstOut(s: Siege, g: Guard, { kind, power }: Cast, aim: Spot): void {
     }
     case "nuklir":
       for (const r of foes) {
-        land(r);
+        // yang bukan bos gosong beneran, setebel apa pun
+        if (r.boss) land(r);
+        else hurt(s, r, Math.max(damage, r.maxHp * BLAST.char));
         ignite(s, r, BURN.dps * 3);
       }
   }

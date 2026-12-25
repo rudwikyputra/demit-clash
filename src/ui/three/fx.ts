@@ -614,7 +614,7 @@ export class Effects {
   }
 
   /** Sambaran petir dari langit. */
-  lightning(at: Point): void {
+  lightning(at: Point, scale = 1): void {
     for (let strike = 0; strike < 2; strike++) {
       const group = new Group();
       let x = at.x;
@@ -635,10 +635,10 @@ export class Effects {
         mat.opacity = t < 0.6 ? 1 - ((t * 9) % 1) * 0.5 : (1 - t) / 0.4;
       }, strike * 0.1);
     }
-    this.flash({ x: at.x, y: 1, z: at.z }, "#fff7b0", 5, 0.4);
-    this.star({ x: at.x, y: 0.9, z: at.z }, "#fff7b0", 3.2, 0, 0.3);
+    this.flash({ x: at.x, y: 1, z: at.z }, "#fff7b0", 5 * scale, 0.4);
+    this.star({ x: at.x, y: 0.9, z: at.z }, "#fff7b0", 3.2 * scale, 0, 0.3);
     this.puffs({ x: at.x, y: 0.12, z: at.z }, "#8a7aa8", 6, 1, 0.7, 0.05);
-    this.ring({ x: at.x, y: 0.1, z: at.z }, "#ffe45c", 1.8, 0.5);
+    this.ring({ x: at.x, y: 0.1, z: at.z }, "#ffe45c", 1.8 * scale, 0.5);
     this.burst({ x: at.x, y: 0.6, z: at.z }, "#ffe45c", 34, 4, 0.09, 5, 0.8);
     this.shake = Math.max(this.shake, 0.4);
   }
