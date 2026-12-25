@@ -93,3 +93,11 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 - Jumlah baris (6) dan jumlah pasukan (5 slot) tetap. Versi protokol main bareng naik jadi 2, jadi dua HP harus sama versinya.
 - HP yang dipegang tegak: layarnya diputar lewat CSS. Layar yang ada kotak isian kode ruang tetap tegak.
 - Tombol: ikon gambar sendiri, bangku karakter per halaman (7), jurus bulat yang cincinnya keisi sesuai energi.
+
+## Layar pembuka dan lobi (permintaan Wik, 25 Des)
+- Pas pertama masuk ada splash screen, terus lobi dulu, baru milih kubu.
+
+### Keputusan yang diambil agent (belum dikonfirmasi Wik)
+- Splash pake logo Demit Clash, sekalian nama di judul halaman. "Ketuk buat mulai" (sekalian ngebuka izin suara).
+- Lobi nimpa lapangan kampung: tiga karakter tiap kubu mejeng, tombol Duel, Main bareng, Petualangan (belum aktif), Toko, Jurus, Cara main.
+- Pertandingan lawan bot yang belum kelar nggak langsung kebuka lagi: lobi nawarin "Lanjutin duel".

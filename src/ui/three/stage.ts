@@ -587,7 +587,7 @@ export class Stage {
     this.animate(view, dt, facing, false);
   }
 
-  showSetup(army: Army, marks: readonly PadMark[], dt: number): void {
+  showSetup(army: Army, marks: readonly PadMark[], dt: number, face?: (x: number) => number): void {
     this.battleSince = null;
     this.closeUp = null;
     const wanted = new Map(army.map((p) => [`s:${p.col},${p.row},${p.kind},${p.mate}`, p]));
@@ -604,11 +604,17 @@ export class Stage {
         this.fx.ring({ x: at.x, y: 0.08, z: at.z }, "#ffffff", 0.95, 0.45, 0.22);
       }
       view.speed = 0;
-      this.animate(view, dt, this.facing(view.side, 0, 0, view.x), false);
+      this.animate(view, dt, face?.(view.x) ?? this.facing(view.side, 0, 0, view.x), false);
       if (p.mate) this.statuses.push({ view, hp: null, maxHp: 0, shield: 0, badge: true });
     }
     this.setMarks(marks);
     this.banner = "Lawan juga lagi nyusun pasukan";
+  }
+
+  /** Lobi: dua kubu mejeng madep kamera, tanpa petak pilihan dan tulisan. */
+  showLobby(cast: Army, dt: number): void {
+    this.showSetup(cast, [], dt, (x) => -x * 0.12);
+    this.banner = null;
   }
 
   showBattle(battle: Battle, alpha: number, marks: readonly PadMark[], dt: number): void {
