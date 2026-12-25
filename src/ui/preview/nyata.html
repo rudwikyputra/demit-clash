@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demit Clash: contoh gaya baru</title>
+<meta name="claude:search" content="Contoh tampilan baru Demit Clash: splash, lobi, dan satu adegan mode Normal dengan karakter dan kampung bergaya lebih realistis, digambar three.js.">
+<style>
+/*FONTS*/
+:root{color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#0b1026;overflow:hidden;font:600 13px Fredoka,system-ui,sans-serif;color:#fff6e4;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+#wrap{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0}
+canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#tabs{position:absolute;left:50%;top:4px;transform:translateX(-50%);display:flex;gap:4px;z-index:2;background:rgba(14,8,28,.78);border:1px solid #c9902a;border-radius:99px;padding:3px}
+#tabs button{font:inherit;color:#d9ceef;background:none;border:0;border-radius:99px;padding:4px 10px;cursor:pointer;white-space:nowrap}
+#tabs button[aria-pressed=true]{background:linear-gradient(#ffd66a,#c9861a);color:#2a1404}
+#stat{position:absolute;right:6px;top:8px;z-index:2;background:rgba(14,8,28,.7);border-radius:8px;padding:2px 8px;font-size:11.5px;font-variant-numeric:tabular-nums}
+#gagal{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center}
+#gagal[hidden]{display:none}
+</style>
+</head>
+<body>
+<div id="wrap">
+<canvas id="field"></canvas>
+<canvas id="labels"></canvas>
+<nav id="tabs">
+<button type="button" data-view="splash" aria-pressed="true">Splash</button>
+<button type="button" data-view="lobi" aria-pressed="false">Lobi</button>
+<button type="button" data-view="main" aria-pressed="false">Adegan main</button>
+<button type="button" id="hemat" aria-pressed="false">Mode hemat</button>
+</nav>
+<div id="stat">…</div>
+<p id="gagal" hidden>HP atau browser ini nggak bisa nampilin 3D (WebGL).</p>
+</div>
+<script>/*SCRIPT*/</script>
+</body>
+</html>

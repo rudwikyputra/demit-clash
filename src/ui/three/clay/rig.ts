@@ -9,21 +9,31 @@ import { BONES, type Bone as BoneName, MATERIALS, SURFACES } from "./spec.ts";
 /** Dari satuan boneka ke ukuran lapangan. */
 export const CLAY_SCALE = 1.45;
 
-/** "penuh" buat mode battle dan foto; "ringan" buat mode adventure yang layarnya rame (termasuk dua karakter tambahannya). */
-export type Detail = "penuh" | "ringan";
+/**
+ * "penuh" buat mode battle dan foto; "ringan" buat mode adventure yang layarnya rame (termasuk dua karakter tambahannya).
+ * "nyata" = sebelas karakter gaya baru, masih contoh: datanya cuma kebawa kalau `nyata/load.ts` dipanggil.
+ */
+export type Detail = "penuh" | "ringan" | "nyata";
 
 interface Library {
   header: Header;
   geos: Map<string, Geo>;
 }
 
-const FILES: Record<Detail, Uint8Array> = { penuh: cast, ringan: castLight };
+const FILES: Partial<Record<Detail, Uint8Array>> = { penuh: cast, ringan: castLight };
+
+/** Daftarin file model tambahan. */
+export function addCast(detail: Detail, file: Uint8Array): void {
+  FILES[detail] = file;
+}
 const libraries: Partial<Record<Detail, Library>> = {};
 const cache = new Map<string, BufferGeometry>();
 const CACHE_MAX = 96;
 
 function load(detail: Detail): Library {
-  return (libraries[detail] ??= open(FILES[detail], (data) => unzlibSync(data)));
+  const file = FILES[detail];
+  if (!file) throw new Error(`model ${detail} belum didaftarin`);
+  return (libraries[detail] ??= open(file, (data) => unzlibSync(data)));
 }
 
 function meta(name: string, detail: Detail): Meta {
@@ -92,7 +102,8 @@ function geometry(kind: string, gear: readonly string[], detail: Detail): Buffer
     position.set(geo.positions, base * 3);
     normal.set(geo.normals, base * 3);
     color.set(geo.colors, base * 3);
-    vivid(color, base, geo.mats.length);
+    // gaya nyata warnanya sengaja kalem, jadi nggak dipekatin
+    if (detail !== "nyata") vivid(color, base, geo.mats.length);
     geo.mats.forEach((mat, i) => {
       const bone = geo.bones[i] ?? 0;
       const name = BONES[bone] ?? "body";
