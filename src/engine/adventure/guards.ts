@@ -1,7 +1,8 @@
 /** Angka karakter di mode adventure: sebagai penjaga markas (`GuardSpec`) dan sebagai penyerang (`RaiderSpec`). */
 import { RANK_STATS } from "../battle.ts";
 import type { Side, UnitKind } from "../types.ts";
-import { type Ability, type AttackStyle, isUnitKind, SPECIALS, specOf, UNITS } from "../units.ts";
+import { type Gift, type Mix, mixOf, type Pick } from "./recipes.ts";
+import { type Ability, type AttackStyle, isUnitKind, specOf, UNITS } from "../units.ts";
 
 /** Penghasil power tiap kubu: nggak nyerang, cuma ngasilin power. */
 export type ProducerKind = "jamu" | "jenglot";
@@ -75,9 +76,8 @@ export const sideOf = (kind: GuardKind): Side => (isProducer(kind) ? PRODUCERS[k
 export const MAX_FUSION = 10;
 /** Tingkat evolusi: 0 biasa, 1 Jagoan, 2 Sakti, 3 Legenda. */
 export type Tier = 0 | 1 | 2 | 3;
-export const TIER_AT = [0, 3, 6, 10] as const;
+export const TIER_AT = [0, 2, 4, 6] as const;
 export const TIER_NAME = ["", "Jagoan", "Sakti", "Legenda"] as const;
-export const TIER_TEXT = ["", "serangannya nembus ke musuh di belakang", "serangannya nyebar ke baris sebelah", "tiap 9 detik ngeluarin jurus pamungkas"] as const;
 export const tierOf = (fusions: number): Tier => (fusions >= TIER_AT[3] ? 3 : fusions >= TIER_AT[2] ? 2 : fusions >= TIER_AT[1] ? 1 : 0);
 
 export interface GuardSpec {
@@ -99,6 +99,9 @@ export interface GuardSpec {
   abilities: readonly Ability[];
   /** kemampuan yang sama numpuk = makin kuat; 1 = biasa */
   boost: Partial<Record<Ability, number>>;
+  /** reaksi elemen dan resep rahasia yang lagi nyala di badan ini */
+  mix: Mix;
+  gifts: readonly Gift[];
 }
 
 /** jangkauan penjaga markas dari jarak serang di mode battle (1..4) */
@@ -135,6 +138,11 @@ export const TRAP: Record<TrapKind, { arm: number; uses: number; rest: number; d
   kubur: { arm: 4, uses: 1, rest: 0, damage: 420, stun: 1 },
 };
 
+const TRAP_TAG: Record<TrapKind, string> = { pisang: "Licin", mercon: "Mercon", akar: "Berakar", kubur: "Kuburan" };
+
+/** Jebakan yang dilebur ke badan karakter: aktif sendiri tiap sekian detik kalau ada musuh yang nempel. */
+export const CARRY: Record<TrapKind, number> = { pisang: 9, mercon: 14, akar: 10, kubur: 30 };
+
 interface Base {
   name: string;
   side: Side;
@@ -166,7 +174,7 @@ function base(kind: GuardKind): Base {
   }
   if (isTrap(kind)) {
     const { name, side, cost, recharge } = EXTRAS[kind];
-    return { name, side, cost, recharge, hp: 1, dmg: TRAP[kind].damage, cooldown: 1, reach: 0, style: "pukul", abilities: [], tag: "" };
+    return { name, side, cost, recharge, hp: 70, dmg: 0, cooldown: 1, reach: 0, style: "pukul", abilities: [], tag: TRAP_TAG[kind] };
   }
   if (isExtra(kind)) {
     const { name, side, cost, recharge } = EXTRAS[kind];
@@ -190,70 +198,89 @@ export interface Tile {
   kind: GuardKind;
   recipe: readonly GuardKind[];
   mount: MountKind | null;
+  /** tunggangan lain yang udah dilebur ke tunggangannya */
+  herd: readonly MountKind[];
+  /** jurus yang dipilih di tiap evolusi */
+  picks: readonly Pick[];
 }
 
-/** Hasil naruh `extra` di atas petak yang udah keisi; null = nggak bisa. */
+export const tile = (kind: GuardKind, recipe: readonly GuardKind[] = [], mount: MountKind | null = null): Tile => ({ kind, recipe, mount, herd: [], picks: [] });
+/** Semua yang ada di petak itu, termasuk tunggangannya. */
+export const partsOf = (t: Tile): readonly GuardKind[] => [t.kind, ...t.recipe, ...(t.mount ? [t.mount] : []), ...t.herd];
+/** Kebuka semua: yang sekubu bisa dilebur, sampai mentok. */
 export function merge(there: Tile, extra: GuardKind): Tile | null {
-  if (sideOf(there.kind) !== sideOf(extra) || isTrap(there.kind) || isTrap(extra)) return null;
-  if (isMount(extra)) return !isMount(there.kind) && canFight(there.kind, there.recipe) && !there.mount ? { ...there, mount: extra } : null;
-  if (isMount(there.kind)) return isMeld(extra) ? { kind: extra, recipe: [], mount: there.kind } : null;
-  if (there.recipe.length >= MAX_FUSION) return null;
+  if (sideOf(there.kind) !== sideOf(extra)) return null;
+  if (there.recipe.length + there.herd.length >= MAX_FUSION) return null;
+  if (isMount(extra)) {
+    // yang punya kaki naik; tunggangan ketemu tunggangan nyatu; jebakan nempel di badan tunggangannya
+    if (isTrap(there.kind)) return { ...tile(extra), recipe: [there.kind, ...there.recipe] };
+    if (isMount(there.kind)) return { ...there, recipe: [...there.recipe, extra] };
+    return there.mount ? { ...there, herd: [...there.herd, extra] } : { ...there, mount: extra };
+  }
+  if (isTrap(extra)) return { ...there, recipe: [...there.recipe, extra] };
+  // karakter dateng ke jebakan: jebakannya dipungut
+  if (isTrap(there.kind)) return { ...tile(extra), recipe: [there.kind, ...there.recipe] };
+  if (isMount(there.kind)) return { kind: extra, recipe: there.recipe.filter((k) => !isMount(k)), mount: there.kind, herd: there.recipe.filter(isMount), picks: [] };
   return { ...there, recipe: [...there.recipe, extra] };
 }
 
+/** Pas naruh ini, yang kejadian fusion atau cuma naik tunggangan? */
+export const rides = (there: Tile, extra: GuardKind): boolean => isMount(there.kind) !== isMount(extra) && !isTrap(there.kind) && !isTrap(extra) && there.mount === null;
+
 const cache = new Map<string, GuardSpec>();
 
-/** Angka satu badan, polos atau hasil fusion. Tunggangannya diitung sendiri. */
-export function guardSpec(kind: GuardKind, recipe: readonly GuardKind[] = []): GuardSpec {
-  const key = `${kind}+${recipe.join("+")}`;
+/** Angka satu badan, polos atau hasil fusion. Tunggangannya (`steeds`) diitung sendiri, cuma ikut nentuin racikannya. */
+export function guardSpec(kind: GuardKind, recipe: readonly GuardKind[] = [], steeds: readonly MountKind[] = []): GuardSpec {
+  const key = `${kind}+${recipe.join("+")}/${steeds.join("+")}`;
   const known = cache.get(key);
   if (known) return known;
-  const made = build(kind, recipe);
-  if (cache.size > 600) cache.clear();
+  const made = build(kind, recipe, steeds);
+  if (cache.size > 900) cache.clear();
   cache.set(key, made);
   return made;
 }
 
-/** Pasangan khusus: badan utama plus salah satu bahannya. */
-function specialOf(kind: GuardKind, recipe: readonly GuardKind[]): (typeof SPECIALS)[number] | undefined {
-  return SPECIALS.find(({ pair: [x, y] }) => (x === kind && recipe.includes(y)) || (y === kind && recipe.includes(x)));
-}
-
-function fusionName(kind: GuardKind, recipe: readonly GuardKind[]): string {
-  const host = base(kind).name;
+function fusionName(kind: GuardKind, recipe: readonly GuardKind[], mix: Mix): string {
+  const [secret] = mix.secrets;
+  if (secret) return secret.name;
   const mate = recipe.find((k) => k !== kind);
-  if (!mate) return recipe.length > 0 && !isProducer(kind) ? `Juragan ${shortOf(kind)}` : host;
-  return specialOf(kind, recipe)?.name ?? `${shortOf(kind)} ${base(mate).tag}`;
+  if (mate) return `${shortOf(kind)} ${base(mate).tag}`;
+  return recipe.length === 0 || isProducer(kind) ? base(kind).name : isTrap(kind) ? `${shortOf(kind)} Numpuk` : `Juragan ${shortOf(kind)}`;
 }
 
-function build(kind: GuardKind, recipe: readonly GuardKind[]): GuardSpec {
+function build(kind: GuardKind, recipe: readonly GuardKind[], steeds: readonly MountKind[]): GuardSpec {
   const host = base(kind);
-  const mates = recipe.map(base);
-  const all = [host, ...mates];
+  const parts = [kind, ...recipe];
+  const all = parts.map(base);
   const fusions = recipe.length;
+  const mix = mixOf([...parts, ...steeds]);
+  const gifts = [...new Set(mix.secrets.map((r) => r.gift))];
+  const gift = (g: Gift, value: number): number => (gifts.includes(g) ? value : 1);
   const fights = canFight(kind, recipe);
-  // penghasil power nggak ikut nentuin cara nyerangnya, dia cuma nyumbang darah
-  const fighters = [kind, ...recipe].filter((k) => !isProducer(k)).map(base);
+  // penghasil power dan jebakan nggak ikut nentuin cara nyerangnya, cuma nyumbang darah
+  const fighters = parts.filter((k) => isMeld(k) || isMount(k)).map(base);
   const lead = fighters[0] ?? host;
   const tier = fights ? tierOf(fusions) : 0;
   const title = TIER_NAME[tier];
   const strongest = Math.max(...all.map((b) => b.dmg));
   const damage = all.reduce((n, b) => n + b.dmg, 0);
+  const extra = mix.secrets.flatMap((r) => r.extra);
   const boost: Partial<Record<Ability, number>> = {};
   for (const b of all) for (const a of b.abilities) boost[a] = (boost[a] ?? 0.65) + 0.35;
-  for (const a of specialOf(kind, recipe)?.extra ?? []) boost[a] ??= 1;
-  const abilities = [...new Set<Ability>([...all.flatMap((b) => b.abilities), ...(specialOf(kind, recipe)?.extra ?? [])])];
+  for (const a of extra) boost[a] ??= 1;
+  const abilities = [...new Set<Ability>([...all.flatMap((b) => b.abilities), ...extra])];
   const reach = Math.max(...all.map((b) => b.reach));
   const thrower = lead.reach < 3 ? fighters.find((m) => m.reach > 3) : undefined;
+  const name = fusionName(kind, recipe, mix);
   return {
-    kind, recipe, tier, side: host.side,
-    name: title ? `${fusionName(kind, recipe)} ${title}` : fusionName(kind, recipe),
+    kind, recipe, tier, side: host.side, mix, gifts,
+    name: title ? `${name} ${title}` : name,
     cost: all.reduce((n, b) => n + b.cost, 0), recharge: host.recharge,
-    hp: Math.round(all.reduce((n, b) => n + b.hp, 0) * (fusions > 0 ? 1.1 : 1)),
-    dmg: Math.round(strongest + 0.72 * (damage - strongest)),
-    cooldown: Math.min(...(fights ? fighters : all).map((b) => b.cooldown)) * 0.985 ** fusions,
+    hp: Math.round(all.reduce((n, b) => n + b.hp, 0) * (fusions > 0 ? 1.1 : 1) * gift("alot", 1.35)),
+    dmg: Math.round((strongest + 0.72 * (damage - strongest)) * gift("kuat", 1.25)),
+    cooldown: Math.min(...(fights ? fighters : all).map((b) => b.cooldown)) * 0.985 ** fusions * gift("cepat", 0.85),
     // badan jarak deket yang udah berevolusi jangkauannya nambah
-    reach: reach < 3 && tier > 0 ? reach + 0.9 : reach,
+    reach: fights && reach < 3 && tier > 0 ? reach + 0.9 : reach,
     style: thrower?.style ?? lead.style,
     abilities, boost,
   };

@@ -4,7 +4,8 @@
  */
 import { canFight, type GuardKind, guardSpec, isMeld, isMount, isProducer, isTrap, makersIn, MAX_FUSION, PRODUCER_OF, type Ranks, sideOf } from "./guards.ts";
 import type { Level } from "./levels.ts";
-import { canMerge, type Card, collect, createSiege, type Guard, guardAt, LANES, play, refusal, type Siege, step, suggestDeck, TILES } from "./siege.ts";
+import type { Pick } from "./recipes.ts";
+import { canMerge, type Card, choosePick, collect, createSiege, type Guard, guardAt, LANES, pendingPick, play, refusal, type Siege, step, suggestDeck, TILES } from "./siege.ts";
 
 export interface Skill {
   /** detik antar keputusan */
@@ -15,6 +16,8 @@ export interface Skill {
   careless?: boolean;
   /** suka ngelebur penghasil power ke penembak dari awal: powernya deres dan cepet berevolusi */
   brew?: boolean;
+  /** jurus yang selalu dipilih tiap evolusi; kosong = yang mikir milih sendiri */
+  picks?: readonly [Pick, Pick, Pick];
 }
 
 const dps = (g: Guard): number => (g.spec.dmg / g.spec.cooldown) * (g.spec.reach > 3 ? 1 + 0.35 * g.spec.tier : 0.5) + (g.mount ? (g.mount.spec.dmg / g.mount.spec.cooldown) * 0.8 : 0);
@@ -101,6 +104,18 @@ function scatter(s: Siege): void {
   play(s, index, Math.floor(s.rng() * TILES), Math.floor(s.rng() * LANES));
 }
 
+/** Yang jauh nembus dan nyebar, yang deket nahan; asal = ngacak. */
+function evolve(s: Siege, skill: Skill): void {
+  for (const g of s.guards) {
+    for (let tier = pendingPick(g); tier; tier = pendingPick(g)) {
+      const front = g.spec.reach <= 3;
+      const crowd = s.guards.filter((o) => o !== g && Math.abs(o.col - g.col) <= 1 && Math.abs(o.row - g.row) <= 1 && canFight(o.kind, o.recipe)).length;
+      const wise = { 1: front ? 1 : 0, 2: front ? 1 : 0, 3: crowd >= 2 ? 1 : 0 } as const;
+      choosePick(s, g.id, skill.careless ? (s.rng() < 0.5 ? 0 : 1) : (skill.picks?.[tier - 1] ?? wise[tier]));
+    }
+  }
+}
+
 /** Mainin satu level sampai kelar (paling lama 10 menit waktu game). */
 export function autoplay(level: Level, owned: readonly GuardKind[], seed: number, ranks: Ranks = {}, skill: Skill = { think: 0.8, catch: 0.9 }): Siege {
   const deck: GuardKind[] = [PRODUCER_OF[level.side], ...suggestDeck(level, owned.filter((k) => sideOf(k) === level.side))];
@@ -118,6 +133,7 @@ export function autoplay(level: Level, owned: readonly GuardKind[], seed: number
     }
     if (skill.careless) scatter(s);
     else choose(s, skill.brew ?? false);
+    evolve(s, skill);
   }
   return s;
 }

@@ -1,5 +1,7 @@
 import type { Origin, Side, SkillKind, UnitKind } from "./types.ts";
 import { isProducer, isShopKind, type Ranks, type ShopKind } from "./adventure/guards.ts";
+import { addBrews, parseBrews } from "./adventure/brews.ts";
+import { discover, type Discovery, isRecipe, type RecipeId } from "./adventure/recipes.ts";
 import { finish, landsBeaten, newSaga, parseSaga, type Prize, type Saga, type Stars } from "./adventure/saga.ts";
 import { isUnitKind, PRICE, ROSTER, SKILL_KINDS, STARTERS, UNITS } from "./units.ts";
 
@@ -37,10 +39,16 @@ export interface Profile {
   skills: readonly SkillKind[];
   /** bintang mode adventure */
   saga: Saga;
+  /** resep fusion yang udah pernah ketemu */
+  recipes: readonly RecipeId[];
+  /** racikan terkuat bikinan sendiri, bentuknya kode */
+  brews: readonly string[];
+  /** racikan temen yang disimpen buat dicoba */
+  saved: readonly string[];
 }
 
 export function newProfile(): Profile {
-  return { level: 1, stars: 0, best: 1, points: 0, owned: [], ranks: {}, skills: ["beku", "tameng", "meteor"], saga: newSaga() };
+  return { level: 1, stars: 0, best: 1, points: 0, owned: [], ranks: {}, skills: ["beku", "tameng", "meteor"], saga: newSaga(), recipes: [], brews: [], saved: [] };
 }
 
 export interface Report {
@@ -95,6 +103,20 @@ export function settleSaga(profile: Profile, side: Side, index: number, stars: S
     opened: worldOf(best) === worldOf(profile.best) ? null : worldOf(best),
   };
 }
+
+/** Resep yang baru ketemu dicatet saat itu juga, walau levelnya nanti kalah. */
+export function settleRecipes(profile: Profile, found: readonly RecipeId[]): { profile: Profile; news: Discovery } {
+  const news = discover(profile.recipes, found);
+  return { profile: news.fresh.length === 0 ? profile : { ...profile, recipes: news.recipes, points: profile.points + news.points }, news };
+}
+
+/** Racikan dari lapangan masuk buku; yang disimpen cuma yang paling kuat. */
+export function noteBrews(profile: Profile, codes: readonly string[]): Profile {
+  const brews = addBrews(profile.brews, codes);
+  return brews.length === profile.brews.length && brews.every((c, i) => c === profile.brews[i]) ? profile : { ...profile, brews };
+}
+export const saveBrew = (profile: Profile, code: string): Profile => ({ ...profile, saved: addBrews(profile.saved, [code]) });
+export const dropBrew = (profile: Profile, code: string): Profile => ({ ...profile, saved: profile.saved.filter((c) => c !== code) });
 
 /** Keluar di tengah pertandingan: bintang ilang kayak kalah, tanpa poin (biar nggak bisa ditambang). */
 export function forfeit(profile: Profile): Profile {
@@ -198,6 +220,9 @@ export function parseProfile(value: unknown): Profile | null {
   return {
     level, stars, best, points, ranks,
     saga: "saga" in value ? parseSaga(value.saga) : newSaga(),
+    recipes: "recipes" in value && Array.isArray(value.recipes) ? [...new Set(value.recipes.filter(isRecipe))] : [],
+    brews: "brews" in value ? parseBrews(value.brews) : [],
+    saved: "saved" in value ? parseBrews(value.saved) : [],
     owned: [...new Set(owned)],
     skills: picked.length === SKILL_SLOTS ? picked : newProfile().skills,
   };
