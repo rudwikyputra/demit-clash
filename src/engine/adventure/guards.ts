@@ -4,7 +4,16 @@ import { type Ability, type AttackStyle, SPECIALS, specOf, UNITS } from "../unit
 
 /** Penghasil power tiap kubu: nggak nyerang, cuma ngasilin power. */
 export type ProducerKind = "jamu" | "jenglot";
-export type GuardKind = UnitKind | ProducerKind;
+/** Penusuk: jangkauannya dua petak dan nembus temen di depannya. */
+export type ReachKind = "tombak" | "leak";
+/** Jebakan: nggak ngalangin jalan dan nggak bisa diserang, kerjanya pas keinjek. */
+export type TrapKind = "pisang" | "mercon" | "akar" | "kubur";
+/** Tunggangan: bisa berdiri sendiri, atau dinaikin karakter lain. */
+export type MountKind = "maung" | "naga" | "buaya" | "siluman";
+export type ExtraKind = ReachKind | TrapKind | MountKind;
+/** yang bisa dilebur jadi satu badan */
+export type MeldKind = UnitKind | ReachKind;
+export type GuardKind = UnitKind | ProducerKind | ExtraKind;
 
 export interface ProducerInfo {
   name: string;
@@ -18,14 +27,54 @@ export const PRODUCERS: Record<ProducerKind, ProducerInfo> = {
   jenglot: { name: "Jenglot", short: "Jenglot", side: "hantu", desc: "Kecil, tapi ngumpulin power terus-terusan. Taruh di belakang." },
 };
 
+interface ExtraInfo extends ProducerInfo {
+  role: "penusuk" | "jebakan" | "tunggangan";
+  cost: number;
+  recharge: number;
+  /** kebuka setelah level ini (0..29) menang di kubunya */
+  after: number;
+}
+
+export const EXTRAS: Record<ExtraKind, ExtraInfo> = {
+  pisang: { name: "Kulit Pisang", short: "Pisang", side: "penjaga", role: "jebakan", cost: 50, recharge: 14, after: 1, desc: "Jebakan. Yang nginjek kepleset mundur jauh. Bisa dipake 3 kali." },
+  tombak: { name: "Prajurit Tombak", short: "Tombak", side: "penjaga", role: "penusuk", cost: 100, recharge: 7, after: 2, desc: "Tombaknya nyampe 2 petak ke depan, walau ada temen di depannya." },
+  mercon: { name: "Mercon Bumbung", short: "Mercon", side: "penjaga", role: "jebakan", cost: 100, recharge: 20, after: 4, desc: "Jebakan. Sumbunya nyala dulu, abis itu meledak kena tiga baris. Sekali pake." },
+  maung: { name: "Maung", short: "Maung", side: "penjaga", role: "tunggangan", cost: 150, recharge: 16, after: 6, desc: "Harimau penjaga hutan. Nerkam cepet, dan yang nunggangin ikut ngebut." },
+  naga: { name: "Naga Jawa", short: "Naga", side: "penjaga", role: "tunggangan", cost: 250, recharge: 28, after: 12, desc: "Nyembur api ke semua musuh sampai 4 petak. Bisa ditunggangin." },
+  akar: { name: "Akar Beringin", short: "Akar", side: "hantu", role: "jebakan", cost: 50, recharge: 14, after: 1, desc: "Jebakan. Akarnya ngelilit yang lewat sampai nggak bisa gerak. Bisa dipake 3 kali." },
+  leak: { name: "Leak", short: "Leak", side: "hantu", role: "penusuk", cost: 100, recharge: 7, after: 2, desc: "Lidahnya nyampe 2 petak ke depan, walau ada temen di depannya." },
+  kubur: { name: "Lubang Kubur", short: "Kubur", side: "hantu", role: "jebakan", cost: 125, recharge: 22, after: 4, desc: "Jebakan. Satu musuh ditelen bulat-bulat, terus lubangnya nutup. Bos cuma luka." },
+  buaya: { name: "Buaya Putih", short: "Buaya", side: "hantu", role: "tunggangan", cost: 150, recharge: 16, after: 6, desc: "Kulitnya tebel, gigitan ke-4 dobel. Yang nunggangin ikut kelindung." },
+  siluman: { name: "Naga Siluman", short: "Naga", side: "hantu", role: "tunggangan", cost: 250, recharge: 28, after: 12, desc: "Napas birunya kena semua musuh sampai 4 petak dan bikin lambat. Bisa ditunggangin." },
+};
+
 export const PRODUCER_OF: Record<Side, ProducerKind> = { penjaga: "jamu", hantu: "jenglot" };
 export const isProducer = (kind: GuardKind): kind is ProducerKind => kind === "jamu" || kind === "jenglot";
-export const nameOf = (kind: GuardKind): string => (isProducer(kind) ? PRODUCERS[kind].name : UNITS[kind].name);
-export const shortOf = (kind: GuardKind): string => (isProducer(kind) ? PRODUCERS[kind].short : UNITS[kind].short);
+export const isExtra = (kind: GuardKind): kind is ExtraKind => Object.hasOwn(EXTRAS, kind);
+export const isTrap = (kind: GuardKind): kind is TrapKind => isExtra(kind) && EXTRAS[kind].role === "jebakan";
+export const isMount = (kind: GuardKind): kind is MountKind => isExtra(kind) && EXTRAS[kind].role === "tunggangan";
+export const isMeld = (kind: GuardKind): kind is MeldKind => !isProducer(kind) && !isTrap(kind) && !isMount(kind);
+const isExtraKey = (key: string): key is ExtraKind => Object.hasOwn(EXTRAS, key);
+export const EXTRA_KINDS: readonly ExtraKind[] = Object.keys(EXTRAS).filter(isExtraKey);
+
+export const nameOf = (kind: GuardKind): string => (isProducer(kind) ? PRODUCERS[kind] : isExtra(kind) ? EXTRAS[kind] : UNITS[kind]).name;
+export const shortOf = (kind: GuardKind): string => (isProducer(kind) ? PRODUCERS[kind] : isExtra(kind) ? EXTRAS[kind] : UNITS[kind]).short;
+export const sideOf = (kind: GuardKind): Side => (isProducer(kind) ? PRODUCERS[kind] : isExtra(kind) ? EXTRAS[kind] : UNITS[kind]).side;
+
+/** paling banyak segini fusion di satu badan */
+export const MAX_FUSION = 10;
+/** Tingkat evolusi: 0 biasa, 1 Jagoan, 2 Sakti, 3 Legenda. */
+export type Tier = 0 | 1 | 2 | 3;
+export const TIER_AT = [0, 3, 6, 10] as const;
+export const TIER_NAME = ["", "Jagoan", "Sakti", "Legenda"] as const;
+export const TIER_TEXT = ["", "serangannya nembus ke musuh di belakang", "serangannya nyebar ke baris sebelah", "tiap 9 detik ngeluarin jurus pamungkas"] as const;
+export const tierOf = (fusions: number): Tier => (fusions >= TIER_AT[3] ? 3 : fusions >= TIER_AT[2] ? 2 : fusions >= TIER_AT[1] ? 1 : 0);
 
 export interface GuardSpec {
   kind: GuardKind;
-  mate: UnitKind | null;
+  /** semua yang dilebur ke badan ini, urut */
+  recipe: readonly GuardKind[];
+  tier: Tier;
   name: string;
   side: Side;
   cost: number;
@@ -38,6 +87,8 @@ export interface GuardSpec {
   reach: number;
   style: AttackStyle;
   abilities: readonly Ability[];
+  /** kemampuan yang sama numpuk = makin kuat; 1 = biasa */
+  boost: Partial<Record<Ability, number>>;
 }
 
 /** jangkauan penjaga markas dari jarak serang di mode battle (1..4) */
@@ -63,49 +114,133 @@ const HEALTH: Partial<Record<UnitKind, number>> = { kunti: 80, bocah: 90, pemana
 
 export const PRODUCER = { cost: 50, recharge: 6, hp: 130, first: 5, every: 12.5 } as const;
 
-const cache = new Map<string, GuardSpec>();
+/** Angka jebakan. `arm` = detik sampai siap, `rest` = jeda antar pakai. */
+export const TRAP: Record<TrapKind, { arm: number; uses: number; rest: number; damage: number; stun: number }> = {
+  pisang: { arm: 1, uses: 3, rest: 1.2, damage: 12, stun: 1.1 },
+  mercon: { arm: 5, uses: 1, rest: 0, damage: 330, stun: 0.6 },
+  akar: { arm: 1, uses: 3, rest: 3.5, damage: 45, stun: 3.2 },
+  kubur: { arm: 4, uses: 1, rest: 0, damage: 420, stun: 1 },
+};
 
-/** Dua karakter ini bisa digabung di lapangan? Penghasil power nggak ikut fusion. */
-export function canMerge(host: GuardKind, mate: GuardKind | null, extra: GuardKind): extra is UnitKind {
-  return !mate && !isProducer(host) && !isProducer(extra) && UNITS[host].side === UNITS[extra].side;
+interface Base {
+  name: string;
+  side: Side;
+  cost: number;
+  recharge: number;
+  hp: number;
+  dmg: number;
+  cooldown: number;
+  reach: number;
+  style: AttackStyle;
+  abilities: readonly Ability[];
+  /** kata tambahan di nama hasil fusion */
+  tag: string;
 }
 
-export function guardSpec(kind: GuardKind, mate: UnitKind | null = null): GuardSpec {
-  const key = `${kind}+${mate ?? ""}`;
+const FIGHTING: Record<ReachKind | MountKind, Omit<Base, "name" | "side" | "cost" | "recharge">> = {
+  tombak: { hp: 210, dmg: 31, cooldown: 1.15, reach: 2.45, style: "tusuk", abilities: ["sapu"], tag: "Tombak" },
+  leak: { hp: 190, dmg: 29, cooldown: 1.05, reach: 2.45, style: "tusuk", abilities: ["sapu"], tag: "Leak" },
+  maung: { hp: 430, dmg: 38, cooldown: 0.85, reach: 1.6, style: "pukul", abilities: ["amuk"], tag: "Maung" },
+  buaya: { hp: 760, dmg: 46, cooldown: 1.5, reach: 1.35, style: "pukul", abilities: ["tebal", "jitu"], tag: "Buaya" },
+  naga: { hp: 520, dmg: 27, cooldown: 1.7, reach: 4.4, style: "api", abilities: ["sapu", "bara"], tag: "Naga" },
+  siluman: { hp: 520, dmg: 27, cooldown: 1.7, reach: 4.4, style: "es", abilities: ["sapu", "dingin"], tag: "Naga" },
+};
+
+function base(kind: GuardKind): Base {
+  if (isProducer(kind)) {
+    const { name, side } = PRODUCERS[kind];
+    return { name, side, cost: PRODUCER.cost, recharge: PRODUCER.recharge, hp: PRODUCER.hp, dmg: 0, cooldown: 1, reach: 0, style: "doa", abilities: [], tag: "" };
+  }
+  if (isTrap(kind)) {
+    const { name, side, cost, recharge } = EXTRAS[kind];
+    return { name, side, cost, recharge, hp: 1, dmg: TRAP[kind].damage, cooldown: 1, reach: 0, style: "pukul", abilities: [], tag: "" };
+  }
+  if (isExtra(kind)) {
+    const { name, side, cost, recharge } = EXTRAS[kind];
+    return { ...FIGHTING[kind], name, side, cost, recharge };
+  }
+  const u = UNITS[kind];
+  const at = step(u.range);
+  const wall = isWall(kind);
+  return {
+    name: u.name, side: u.side, cost: COST[kind], recharge: wall ? 16 : 5 + COST[kind] / 50,
+    hp: Math.round((HEALTH[kind] ?? u.hp) * (wall ? 4 : 1.7)), dmg: Math.round((DAMAGE[kind] ?? u.dmg) * PUNCH[at]),
+    cooldown: u.cooldown, reach: REACH[at], style: u.style, abilities: [u.ability], tag: u.tag,
+  };
+}
+
+/** Penunggang dapet ini dari tunggangannya. */
+export const RIDE = { maung: { haste: 0.75, guard: 1 }, naga: { haste: 0.9, guard: 0.85 }, buaya: { haste: 1, guard: 0.6 }, siluman: { haste: 0.9, guard: 0.85 } } as const satisfies Record<MountKind, { haste: number; guard: number }>;
+
+/** Isi satu petak, seperlunya buat mutusin boleh digabung atau nggak. */
+export interface Tile {
+  kind: GuardKind;
+  recipe: readonly GuardKind[];
+  mount: MountKind | null;
+}
+
+/** Hasil naruh `extra` di atas petak yang udah keisi; null = nggak bisa. */
+export function merge(there: Tile, extra: GuardKind): Tile | null {
+  if (sideOf(there.kind) !== sideOf(extra) || isTrap(there.kind) || isTrap(extra)) return null;
+  if (isMount(extra)) return isMeld(there.kind) && !there.mount ? { ...there, mount: extra } : null;
+  if (isMount(there.kind)) return isMeld(extra) ? { kind: extra, recipe: [], mount: there.kind } : null;
+  const same = isProducer(there.kind) || isProducer(extra);
+  if (same && there.kind !== extra) return null;
+  if (there.recipe.length >= MAX_FUSION) return null;
+  return { ...there, recipe: [...there.recipe, extra] };
+}
+
+const cache = new Map<string, GuardSpec>();
+
+/** Angka satu badan, polos atau hasil fusion. Tunggangannya diitung sendiri. */
+export function guardSpec(kind: GuardKind, recipe: readonly GuardKind[] = []): GuardSpec {
+  const key = `${kind}+${recipe.join("+")}`;
   const known = cache.get(key);
   if (known) return known;
-  const made = build(kind, mate);
+  const made = build(kind, recipe);
+  if (cache.size > 600) cache.clear();
   cache.set(key, made);
   return made;
 }
 
-function build(kind: GuardKind, mate: UnitKind | null): GuardSpec {
-  if (isProducer(kind)) {
-    const { name, side } = PRODUCERS[kind];
-    return { kind, mate: null, name, side, cost: PRODUCER.cost, recharge: PRODUCER.recharge, hp: PRODUCER.hp, dmg: 0, cooldown: 1, reach: 0, style: "doa", abilities: [] };
-  }
-  const u = UNITS[kind];
-  const at = step(u.range);
-  if (!mate) {
-    const wall = isWall(kind);
-    return {
-      kind, mate, name: u.name, side: u.side, cost: COST[kind], recharge: wall ? 16 : 5 + COST[kind] / 50,
-      hp: Math.round((HEALTH[kind] ?? u.hp) * (wall ? 4 : 1.7)), dmg: Math.round((DAMAGE[kind] ?? u.dmg) * PUNCH[at]),
-      cooldown: u.cooldown, reach: REACH[at], style: u.style, abilities: [u.ability],
-    };
-  }
-  const a = guardSpec(kind);
-  const b = guardSpec(mate);
-  const joined = specOf(kind, mate);
-  const extra = SPECIALS.find(({ pair: [x, y] }) => (x === kind && y === mate) || (x === mate && y === kind))?.extra ?? [];
+/** Pasangan khusus: badan utama plus salah satu bahannya. */
+function specialOf(kind: GuardKind, recipe: readonly GuardKind[]): (typeof SPECIALS)[number] | undefined {
+  return SPECIALS.find(({ pair: [x, y] }) => (x === kind && recipe.includes(y)) || (y === kind && recipe.includes(x)));
+}
+
+function fusionName(kind: GuardKind, recipe: readonly GuardKind[]): string {
+  const host = base(kind).name;
+  const mate = recipe.find((k) => k !== kind);
+  if (!mate) return recipe.length > 0 && !isProducer(kind) ? `Juragan ${shortOf(kind)}` : host;
+  return specialOf(kind, recipe)?.name ?? `${shortOf(kind)} ${base(mate).tag}`;
+}
+
+function build(kind: GuardKind, recipe: readonly GuardKind[]): GuardSpec {
+  const host = base(kind);
+  const mates = recipe.map(base);
+  const all = [host, ...mates];
+  const fusions = recipe.length;
+  const tier = isProducer(kind) ? 0 : tierOf(fusions);
+  const title = TIER_NAME[tier];
+  const strongest = Math.max(...all.map((b) => b.dmg));
+  const damage = all.reduce((n, b) => n + b.dmg, 0);
+  const boost: Partial<Record<Ability, number>> = {};
+  for (const b of all) for (const a of b.abilities) boost[a] = (boost[a] ?? 0.65) + 0.35;
+  for (const a of specialOf(kind, recipe)?.extra ?? []) boost[a] ??= 1;
+  const abilities = [...new Set<Ability>([...all.flatMap((b) => b.abilities), ...(specialOf(kind, recipe)?.extra ?? [])])];
+  const reach = Math.max(...all.map((b) => b.reach));
+  const thrower = host.reach < 3 ? mates.find((m) => m.reach > 3) : undefined;
   return {
-    kind, mate, name: joined.name, side: u.side, cost: a.cost + b.cost, recharge: b.recharge,
-    hp: Math.round((a.hp + b.hp) * 1.15),
-    dmg: Math.round(Math.max(a.dmg, b.dmg) + 0.6 * Math.min(a.dmg, b.dmg)),
-    cooldown: Math.min(a.cooldown, b.cooldown),
-    reach: Math.max(a.reach, b.reach),
-    style: joined.style,
-    abilities: [...new Set<Ability>([u.ability, UNITS[mate].ability, ...extra])],
+    kind, recipe, tier, side: host.side,
+    name: title ? `${fusionName(kind, recipe)} ${title}` : fusionName(kind, recipe),
+    cost: all.reduce((n, b) => n + b.cost, 0), recharge: host.recharge,
+    hp: Math.round(all.reduce((n, b) => n + b.hp, 0) * (fusions > 0 ? 1.1 : 1)),
+    dmg: Math.round(strongest + 0.72 * (damage - strongest)),
+    cooldown: Math.min(...all.map((b) => b.cooldown)) * 0.985 ** fusions,
+    // badan jarak deket yang udah berevolusi jangkauannya nambah
+    reach: reach < 3 && tier > 0 ? reach + 0.9 : reach,
+    style: thrower?.style ?? host.style,
+    abilities, boost,
   };
 }
 

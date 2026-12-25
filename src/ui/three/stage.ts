@@ -1,15 +1,16 @@
 import {
-  AdditiveBlending, BackSide, BufferAttribute, CanvasTexture, CircleGeometry, Color, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight,
+  AdditiveBlending, BackSide, Box3, BufferAttribute, CanvasTexture, CircleGeometry, Color, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator,
   RingGeometry, Scene, SphereGeometry, Sprite, SRGBColorSpace, type Texture, Vector3, WebGLRenderer, type WebGLRenderTarget,
 } from "three";
 import { type Battle, type BattleEvent, type Fighter, FREEZE_SECONDS, METEOR_FALL, TICK } from "../../engine/battle.ts";
 import { type Army, type Cell, COLS, type Origin, ROWS, type Side, type UnitKind } from "../../engine/types.ts";
-import { type AttackStyle, specOf } from "../../engine/units.ts";
-import { isProducer, PRODUCERS, type ProducerKind } from "../../engine/adventure/guards.ts";
+import { type AttackStyle, isUnitKind, specOf } from "../../engine/units.ts";
+import { type GuardKind, isMeld, isProducer, isTrap, sideOf } from "../../engine/adventure/guards.ts";
 import { type Arena, buildArena, disposeScenery, fogColor } from "./arena.ts";
 import { createMaterials, type Materials } from "./builder.ts";
 import { Effects, type Point, type Melee } from "./fx.ts";
+import { PLAIN } from "./clay/trim.ts";
 import { BOARD, cellPos, cellX, cellZ } from "./layout.ts";
 import { buildModel, clayModel, type Rig } from "./models.ts";
 import { ATTACK_SECONDS, damp, drop, smooth, type Spring, spring, springStep } from "./motion.ts";
@@ -101,6 +102,8 @@ interface Status {
   maxHp: number;
   shield: number;
   badge: boolean;
+  /** level karakter; 1 nggak ditulis */
+  rank: number;
 }
 
 const TILT = 0.06;
@@ -305,10 +308,13 @@ export class Stage {
     this.frameCamera();
   }
 
+  /** pengali ketajaman gambar, diturunin kalau HP-nya keteteran */
+  sharpness = 1;
+
   resize(): void {
     const width = Math.max(120, this.host.clientWidth);
     const height = Math.max(120, this.host.clientHeight);
-    const dpr = this.quality === "tinggi" ? Math.min(2, window.devicePixelRatio || 1) : 1;
+    const dpr = (this.quality === "tinggi" ? Math.min(2, window.devicePixelRatio || 1) : 1) * this.sharpness;
     if (width === this.width && height === this.height && this.renderer.getPixelRatio() === dpr) return;
     this.width = width;
     this.height = height;
@@ -398,8 +404,8 @@ export class Stage {
     if (shell) shell.visible = this.quality === "tinggi";
   }
 
-  private createView(kind: UnitKind, mate: UnitKind | null, x: number, z: number, born: number): View {
-    const rig = buildModel(kind, mate, this.mats, this.sculpted);
+  private createView(kind: UnitKind, mate: UnitKind | null, x: number, z: number, born: number, rank = 1): View {
+    const rig = buildModel(kind, mate, this.mats, this.sculpted, rank);
     this.outline(rig);
     rig.root.scale.multiplyScalar(UNIT_SCALE);
     rig.height *= UNIT_SCALE;
@@ -589,16 +595,19 @@ export class Stage {
       const from = { x: 0, y: 1, z: 0 };
       const to = { x: view.attackDx * 2.3, y: 0.7, z: view.attackDz * 2.3 };
       if (view.style === "teriak") this.fx.scream(from, to, 0.08);
+      else if (view.style === "tusuk") this.fx.thrust(from, to, "#ffe9b0");
       else if (view.style === "pukul" || view.style === "sapu") this.fx.melee(from, { x: view.attackDx * 1.35, y: 0.95, z: view.attackDz * 1.35 }, meleeLook(view.kind, view.style));
       else this.fx.projectile(from, to, view.style, 0.34, 0.1);
     }
     this.animate(view, dt, facing, false);
   }
 
-  showSetup(army: Army, marks: readonly PadMark[], dt: number, face?: (x: number) => number): void {
+  /** `ranks` = level upgrade karakter pemain, biar perlengkapannya langsung keliatan waktu nyusun. */
+  showSetup(army: Army, marks: readonly PadMark[], dt: number, ranks: Partial<Record<UnitKind, number>> = {}, face?: (x: number) => number): void {
     this.battleSince = null;
     this.closeUp = null;
-    const wanted = new Map(army.map((p) => [`s:${p.col},${p.row},${p.kind},${p.mate}`, p]));
+    const rankOf = (p: Army[number]): number => ((ranks[p.kind] ?? 1) + (p.mate ? (ranks[p.mate] ?? 1) : (ranks[p.kind] ?? 1))) / 2;
+    const wanted = new Map(army.map((p) => [`s:${p.col},${p.row},${p.kind},${p.mate},${rankOf(p)}`, p]));
     for (const key of [...this.views.keys()]) {
       if (!wanted.has(key)) this.drop(key);
     }
@@ -607,21 +616,23 @@ export class Stage {
       let view = this.views.get(key);
       if (!view) {
         const at = cellPos(p);
-        view = this.createView(p.kind, p.mate, at.x, at.z, this.now);
+        view = this.createView(p.kind, p.mate, at.x, at.z, this.now, rankOf(p));
         this.views.set(key, view);
         this.fx.ring({ x: at.x, y: 0.08, z: at.z }, "#ffffff", 0.95, 0.45, 0.22);
       }
       view.speed = 0;
       this.animate(view, dt, face?.(view.x) ?? this.facing(view.side, 0, 0, view.x), false);
-      if (p.mate) this.statuses.push({ view, hp: null, maxHp: 0, shield: 0, badge: true });
+      const rank = Math.round(rankOf(p));
+      if (p.mate || rank > 1) this.statuses.push({ view, hp: null, maxHp: 0, shield: 0, badge: p.mate !== null, rank });
     }
     this.setMarks(marks);
     this.banner = "Lawan juga lagi nyusun pasukan";
   }
 
   /** Lobi: dua kubu mejeng madep kamera, tanpa petak pilihan dan tulisan. */
-  showLobby(cast: Army, dt: number): void {
-    this.showSetup(cast, [], dt, (x) => -x * 0.12);
+  showLobby(cast: Army, dt: number, ranks: Partial<Record<UnitKind, number>> = {}): void {
+    this.showSetup(cast, [], dt, ranks, (x) => -x * 0.12);
+    this.statuses = [];
     this.banner = null;
   }
 
@@ -638,7 +649,7 @@ export class Stage {
       if (!view) {
         if (f.hp <= 0) continue;
         const at = cellPos(f);
-        view = this.createView(f.kind, f.mate, at.x, at.z, -9);
+        view = this.createView(f.kind, f.mate, at.x, at.z, -9, f.rank);
         this.views.set(key, view);
       }
       seen.add(key);
@@ -649,7 +660,7 @@ export class Stage {
       }
       this.follow(view, f, time, dt);
       const shield = f.shield > 0 && time < f.shieldUntil ? f.shield : 0;
-      this.statuses.push({ view, hp: f.hp / f.maxHp, maxHp: f.maxHp, shield, badge: f.mate !== null });
+      this.statuses.push({ view, hp: f.hp / f.maxHp, maxHp: f.maxHp, shield, badge: f.mate !== null, rank: Math.round(f.rank) });
     }
     for (const key of [...this.views.keys()]) {
       if (!seen.has(key)) this.drop(key);
@@ -774,6 +785,7 @@ export class Stage {
         }
         // nunggu ayunannya nyampe dulu baru efeknya keluar
         if (e.style === "teriak") this.fx.scream(from, to, 0.08);
+        else if (e.style === "tusuk") this.fx.thrust(from, to, "#ffe9b0");
         else if (e.style === "pukul" || e.style === "sapu") this.fx.melee(from, to, meleeLook(view?.kind, e.style));
         else this.fx.projectile(from, to, e.style, 0.24, 0.1);
       } else if (e.type === "damage") {
@@ -1044,6 +1056,7 @@ export class Stage {
       const p = this.screen({ x: view.x, y: view.rig.height + view.lift + (view.rig.gait === "melayang" ? 0.3 : 0.12), z: view.z });
       this.healthBar(status, p.x, p.y);
       if (badge) this.write("★", p.x - (hp === null ? 0 : 23), p.y + 4, "#ffd34d", hp === null ? 15 : 12);
+      if (status.rank > 1) this.write(`Lv${status.rank}`, p.x + (hp === null ? (badge ? 18 : 0) : 26), p.y + 4, "#9dffc4", 11);
     }
     if (this.banner) {
       // di atas wilayah lawan, yang belum keliatan isinya
@@ -1112,9 +1125,11 @@ export class Stage {
   }
 
   /** Foto kecil karakter buat tombol, dirender pake model yang sama. */
-  portrait(kind: UnitKind | ProducerKind, mate: UnitKind | null = null): string {
+  portrait(kind: GuardKind, rank = 1, full = false): string {
     const scene = new Scene();
-    const rig = isProducer(kind) ? clayModel(kind, null, PRODUCERS[kind].side, this.mats, "ringan") : buildModel(kind, mate, this.mats, this.sculpted);
+    const rig = isUnitKind(kind) ? buildModel(kind, null, this.mats, this.sculpted, rank) : clayModel(kind, PLAIN, sideOf(kind), this.mats, "ringan");
+    // jebakan dan tunggangan bentuknya rebah, jadi difoto utuh
+    const whole = !isMeld(kind) && !isProducer(kind);
     rig.root.rotation.y = 0.32;
     if (rig.gait === "melayang") rig.root.position.y = 0.08;
     scene.environment = this.scene.environment;
@@ -1125,10 +1140,20 @@ export class Stage {
     const height = rig.height * 1.04;
     const camera = new PerspectiveCamera(24, 10 / 11, 0.5, 40);
     // model baru kepalanya lebih kecil, jadi fotonya dideketin ke muka dan badan atas
-    const [span, eye, focus] = this.sculpted ? [0.44, 0.72, 0.64] : [0.62, 0.62, 0.52];
+    const [span, eye, focus] = full ? [0.64, 0.72, 0.5] : this.sculpted ? [0.44, 0.72, 0.64] : [0.62, 0.62, 0.52];
     const distance = (height * span) / Math.tan((camera.fov * Math.PI) / 360);
     camera.position.set(0, height * eye, distance);
     camera.lookAt(0, height * focus, 0);
+    if (whole) {
+      rig.root.rotation.y = isTrap(kind) ? 0.4 : 0.8;
+      rig.root.updateMatrixWorld(true);
+      const box = new Box3().setFromObject(rig.root);
+      const middle = box.getCenter(new Vector3());
+      const size = box.getSize(new Vector3());
+      const room = (Math.max(size.y * 1.15, size.x / camera.aspect) * 0.56) / Math.tan((camera.fov * Math.PI) / 360) + size.z / 2;
+      camera.position.set(middle.x, middle.y + room * (isTrap(kind) ? 0.5 : 0.2), middle.z + room);
+      camera.lookAt(middle);
+    }
     const ratio = this.renderer.getPixelRatio();
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(200, 220, false);

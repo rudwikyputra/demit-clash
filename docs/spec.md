@@ -123,3 +123,22 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 - Lapangan 9 petak. Ada tombol angkat karakter (sebagian power balik), kecepatan 2x, dan jeda.
 - Kesulitan disetel lewat `npm run balance:adventure`, belum dari pemain beneran.
 - Pintu masuknya tombol "Petualangan" di lobi.
+
+## Versi 7: evolusi, karakter khusus, kesulitan, musik (permintaan Wik, 25 Des, abis nyoba versi 6)
+- Naik level dan fusion harus keliatan jelas bedanya, jangan kayak nggak ada perubahan.
+- Di petualangan, fusion bisa berkali-kali di satu karakter (5 sampai 10), tampilannya beda dan skill-nya berevolusi. Karakter yang sama juga bisa difusion.
+- Karakter yang nyerang 2 petak ke depan walau petak di depannya ada temennya.
+- Karakter jebakan dan karakter yang bisa ditunggangin. Buaya, harimau, naga boleh, asal masuk ke cerita.
+- Narik karakter ke lapangan dibikin lebih mulus.
+- Kesulitannya imbang: strategi bagus menang, asal naruh kalah.
+- Musiknya jangan kayak kaset rusak: ngikutin permainan, naik pas gelombang baru, paling kenceng pas gelombang akhir.
+
+### Angka dan keputusan yang diambil agent (belum dikonfirmasi Wik)
+- Fusion mentok di 10. Evolusi di fusion ke-3 (Jagoan: nembus ke musuh di belakang), ke-6 (Sakti: nyebar ke baris sebelah), ke-10 (Legenda: jurus pamungkas tiap 9 detik). Di Duel fusion tetep sekali.
+- Penghasil power cuma bisa digabung sama kembarannya; tiap fusion nambah isi power yang keluar.
+- Tampilan level (dua mode): Lv 2 selempang, Lv 3 pelindung bahu, Lv 4 jubah, Lv 5 permata melayang. Tampilan fusion: ciri khas bahannya, badan membesar, cincin dan permata sebanyak jumlah fusion, sayap mulai evolusi 1.
+- Karakter khusus (petualangan aja, gratis, kebuka abis menang level 2, 3, 5, 7, 13 di kubunya). Penjaga: Kulit Pisang, Prajurit Tombak, Mercon Bumbung, Maung, Naga Jawa. Hantu: Akar Beringin, Leak, Lubang Kubur, Buaya Putih, Naga Siluman.
+- Jatah pasukan jadi maksimal 7.
+- Kesulitan disetel dari dua pemain otomatis (`npm run tune:adventure`): yang mikir ditarget menang 97% di awal sampai 77% di akhir. Level 1 dan 2 sengaja longgar buat belajar. Belum dari pemain beneran.
+- Musik dikarang program (ADR 0008), jadi lagu Tanner Helland dicopot. Belum didenger telinga manusia sebelum pratinjau ini.
+- Kalau HP keteteran, ketajaman gambar diturunin sendiri setahap-setahap.

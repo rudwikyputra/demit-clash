@@ -1,14 +1,16 @@
 /**
  * Panggang karakter versi ringan buat mode adventure (layarnya bisa rame sampai 50 karakter),
- * ditambah Mbok Jamu dan Jenglot: src/ui/adventure/cast-ringan.bin. pakai: npm run bake:adventure
+ * ditambah karakter khusus petualangan dan atribut naik level: src/ui/adventure/cast-ringan.bin. pakai: npm run bake:adventure
  */
 import { writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { MeshoptSimplifier } from "meshoptimizer";
+import { EXTRA_CAST } from "../src/ui/adventure/cast-extra.ts";
 import { POWER_CAST } from "../src/ui/adventure/cast-power.ts";
 import { lightHash } from "../src/ui/adventure/hash.ts";
 import { bake } from "../src/ui/three/clay/bake.ts";
 import { CAST, CROWN } from "../src/ui/three/clay/cast.ts";
+import { REGALIA } from "../src/ui/three/clay/regalia.ts";
 import { assemble, encode, type Geo, type Header, reorder } from "../src/ui/three/clay/format.ts";
 
 const BODY = 2300;
@@ -22,7 +24,7 @@ const add = (name: string, geo: Geo): void => {
   header.blocks.push({ name, vertices: ordered.positions.length / 3, triangles: ordered.indices.length / 3 });
   chunks.push(...encode(ordered));
 };
-for (const [name, figure] of [...Object.entries(CAST), ...Object.entries(POWER_CAST), ["crown", CROWN] as const]) {
+for (const [name, figure] of [...Object.entries(CAST), ...Object.entries(POWER_CAST), ...Object.entries(EXTRA_CAST), ["crown", CROWN] as const, ...Object.entries(REGALIA)]) {
   const body = bake(figure.layers, figure.eyes, MeshoptSimplifier, { budget: BODY, coarse: 1.35 });
   add(name, body);
   add(`${name}+`, bake(figure.gear, [], MeshoptSimplifier, { budget: GEAR, coarse: 1.35 }));

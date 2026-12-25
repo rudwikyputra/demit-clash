@@ -104,7 +104,16 @@ const CROWD: Record<Side, readonly [number, number, number]> = { penjaga: [1.08,
 /** makin ke belakang makin dikurangin segini per level */
 const EASE: Record<Side, readonly [number, number, number]> = { penjaga: [0, 0.008, 0.016], hantu: [0.012, 0.026, 0.036] };
 
-export function levelAt(side: Side, index: number): Level {
+/**
+ * Pengali kerumunan tiap level, hasil `npm run tune:adventure`: strategi yang bener menang,
+ * naruh asal kalah, dan makin ke belakang makin mepet. Level 1 sengaja dilonggarin buat belajar.
+ */
+const TUNED: Record<Side, readonly number[]> = {
+  penjaga: [1.35, 1.8, 2.09, 1.59, 1.35, 0.9, 0.9, 0.69, 0.8, 0.54, 2.63, 1.77, 1.65, 1.3, 1.33, 1.08, 1.05, 0.69, 0.69, 0.9, 1.91, 1.69, 1.44, 0.94, 1.15, 0.94, 0.94, 0.94, 0.83, 0.87],
+  hantu: [1.4, 1.7, 1.91, 1.66, 1.55, 1.15, 0.94, 0.98, 0.98, 0.87, 2.38, 1.84, 1.15, 1.23, 1.44, 1.41, 1.15, 0.94, 0.85, 0.83, 2.09, 1.55, 1.26, 1.19, 1.26, 1.08, 1.08, 1.23, 1.01, 1.15],
+};
+
+export function levelAt(side: Side, index: number, tuned?: number): Level {
   const at = Math.max(0, Math.min(LEVEL_COUNT - 1, Math.floor(index)));
   const world = Math.floor(at / LEVELS_PER_LAND);
   const number = (at % LEVELS_PER_LAND) + 1;
@@ -118,6 +127,7 @@ export function levelAt(side: Side, index: number): Level {
   // level bos: kerumunannya kayak level 7, sisanya urusan bosnya
   const heat = boss ? 7 : number;
   const crowd = (CROWD[side][world] ?? 1) * (1 - (EASE[side][world] ?? 0) * (heat - 1));
+  const scale = tuned ?? TUNED[side][at] ?? 1;
   const waves = boss ? 6 : 4 + Math.floor(number / 2);
   return {
     index: at, number, side, land,
@@ -129,10 +139,10 @@ export function levelAt(side: Side, index: number): Level {
     boss,
     waves,
     big: waves >= 7 ? [Math.floor(waves / 2), waves - 1] : [waves - 1],
-    budget: (wave) => crowd * (0.8 + world * 0.9 + heat * 0.16) * (1 + wave * (0.3 + heat * 0.016)),
+    budget: (wave) => scale * crowd * (0.8 + world * 0.9 + heat * 0.16) * (1 + wave * (0.3 + heat * 0.016)),
     might: (LAND_MIGHT[world] ?? 1) + (LAND_STEP[world] ?? 0.03) * (heat - 1),
     power: 150 + world * 25,
-    deck: Math.min(6, world > 0 ? 6 : 2 + number),
+    deck: Math.min(7, world > 0 ? 7 : 2 + number),
   };
 }
 

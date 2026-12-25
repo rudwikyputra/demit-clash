@@ -1,5 +1,6 @@
 /** Kemajuan mode adventure: bintang tiap level, buat dua kubu. */
 import type { Side } from "../types.ts";
+import { EXTRA_KINDS, EXTRAS, type ExtraKind } from "./guards.ts";
 import { LEVEL_COUNT, LEVELS_PER_LAND } from "./levels.ts";
 
 export type Stars = 0 | 1 | 2 | 3;
@@ -16,6 +17,11 @@ export function frontier(saga: Saga, side: Side): number {
   while (index < LEVEL_COUNT - 1 && starsAt(saga, side, index) > 0) index++;
   return index;
 }
+
+/** Karakter khusus petualangan yang udah kebuka: hadiah nembus level tertentu di kubu itu. */
+export const extrasOpen = (saga: Saga, side: Side): readonly ExtraKind[] => EXTRA_KINDS.filter((k) => EXTRAS[k].side === side && starsAt(saga, side, EXTRAS[k].after) > 0);
+/** Yang kebuka kalau level ini menang. */
+export const extraFrom = (side: Side, index: number): ExtraKind | null => EXTRA_KINDS.find((k) => EXTRAS[k].side === side && EXTRAS[k].after === index) ?? null;
 
 /** berapa dunia yang bosnya udah kalah, dari kubu mana aja */
 export function landsBeaten(saga: Saga): number {

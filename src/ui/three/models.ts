@@ -4,6 +4,7 @@ import { specOf } from "../../engine/units.ts";
 import { Bag, box, capsule, cone, dome, lathe, meshOf, ring, sphere, tube, type Materials, type V3 } from "./builder.ts";
 import { EXTRA } from "./models-extra.ts";
 import { buildClay, CLAY_SCALE, type Detail } from "./clay/rig.ts";
+import { type Dress, duelDress, growth, trimFor } from "./clay/trim.ts";
 import { arm, bigEars, blush, bowl, broom, brows, cap, curlers, eyes, flame, FUR, GHOUL, grin, headband, helmet, horns, leg, longHair, PALE, peci, PI, potLid, shroudKnot, SKIN, SKIN_DARK, SKIN_LIGHT, tasbih, torso, towel, type Bags, type Design, type Rig } from "./parts.ts";
 
 export type { Rig } from "./parts.ts";
@@ -361,9 +362,12 @@ const CHIBI_HEAD = 1.32;
 const CHIBI_ARM = 1.16;
 
 /** `kind` boleh karakter tambahan mode adventure, asal ada di file model `detail` itu. */
-export function clayModel(kind: string, mate: string | null, side: Side, mats: Materials, detail: Detail = "penuh"): Rig {
-  const { root, bones, meta } = buildClay(kind, mate, mats.clay[side], detail === "penuh" ? mats.outline[side] : null, detail);
-  const scale = CLAY_SCALE * meta.scale * (mate ? 1.16 : 1);
+export function clayModel(kind: string, dress: Dress, side: Side, mats: Materials, detail: Detail = "penuh"): Rig {
+  // kembar dapet mahkota, yang lain dapet ciri khas bahannya
+  const gear = [...dress.mates.map((mate) => (mate === kind ? "crown" : mate)), ...trimFor(side, dress.rank, dress.tier)];
+  const shine = dress.tier >= 2 || Math.round(dress.rank) >= 5;
+  const { root, bones, meta } = buildClay(kind, gear, (shine ? mats.radiant : mats.clay)[side], detail === "penuh" ? mats.outline[side] : null, detail);
+  const scale = CLAY_SCALE * meta.scale * growth(dress.rank, dress.fusions);
   root.scale.setScalar(scale);
   const { body, head, eyes, armL, armR, legL, legR } = bones;
   // proporsi "chibi": kepala dan bawaan digedein biar kebaca dari atas papan
@@ -383,8 +387,8 @@ export function clayModel(kind: string, mate: string | null, side: Side, mats: M
  * Model satu bidak. Hasil fusion: badan `kind`, ditempelin ciri khas `mate`.
  * `clay` = model baru yang lebih realistis; selain itu model boneka lama.
  */
-export function buildModel(kind: UnitKind, mate: UnitKind | null, mats: Materials, clay = false): Rig {
-  if (clay) return clayModel(kind, mate, specOf(kind, mate).side, mats);
+export function buildModel(kind: UnitKind, mate: UnitKind | null, mats: Materials, clay = false, rank = 1): Rig {
+  if (clay) return clayModel(kind, duelDress(mate, rank), specOf(kind, mate).side, mats);
   const key = `${kind}+${mate ?? ""}`;
   let made = cache.get(key);
   if (!made) {

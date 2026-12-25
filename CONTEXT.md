@@ -33,3 +33,10 @@
 | Gelombang | `waves`, `big` | Rombongan penyerang; yang besar ditandain bendera |
 | Markas | `Base` | Bangunan yang dijaga di kiri |
 | Pasukan | `deck` | Kartu karakter yang dibawa ke satu level |
+| Bahan fusion | `recipe` | Semua karakter yang udah dilebur ke satu badan di petualangan, maksimal 10 |
+| Evolusi | `tier` | Tingkat hasil fusion: Jagoan (3), Sakti (6), Legenda (10) |
+| Karakter khusus | `ExtraKind`, `EXTRAS` | Cuma ada di petualangan: penusuk, jebakan, tunggangan |
+| Jebakan | `TrapKind` | Nggak ngalangin dan nggak bisa diserang, kerja pas keinjek |
+| Tunggangan | `MountKind`, `mount` | Maung, Naga Jawa, Buaya Putih, Naga Siluman; bisa sendiri atau dinaikin |
+| Perlengkapan | `trimFor`, `Dress` | Yang nongol di badan tiap naik level atau evolusi |
+| Suasana | `Energy` | Seberapa genting keadaan (0 sampai 4), dipake musik |

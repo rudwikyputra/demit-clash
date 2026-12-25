@@ -3,11 +3,11 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { inflateSync } from "node:zlib";
 import { autoplay } from "../src/engine/adventure/autoplay.ts";
-import { canMerge, guardSpec, PRODUCER } from "../src/engine/adventure/guards.ts";
+import { EXTRA_KINDS, EXTRAS, type GuardKind, guardSpec, MAX_FUSION, merge, PRODUCER, type Tile, tierOf, TRAP } from "../src/engine/adventure/guards.ts";
 import { LEVEL_COUNT, levelAt } from "../src/engine/adventure/levels.ts";
-import { finish, frontier, isOpen, mergeSaga, newSaga, parseSaga } from "../src/engine/adventure/saga.ts";
+import { extraFrom, extrasOpen, finish, frontier, isOpen, mergeSaga, newSaga, parseSaga } from "../src/engine/adventure/saga.ts";
 import {
-  BREACH_X, collect, createSiege, dig, guardAt, LANES, play, type Raider, refusal, rescuesLeft, type Siege, starsNow, step, suggestDeck, TILES,
+  BREACH_X, canMerge, collect, createSiege, dig, guardAt, LANES, play, type Raider, refusal, rescuesLeft, type Siege, starsNow, step, suggestDeck, TILES,
 } from "../src/engine/adventure/siege.ts";
 import { newProfile, parseProfile, settleSaga, shopState } from "../src/engine/progress.ts";
 import { reconcile } from "../src/engine/sync.ts";
@@ -56,22 +56,173 @@ test("power kurang atau petak di luar lapangan ditolak", () => {
   assert.equal(refusal(s, card, 0, LANES), "luar");
 });
 
-test("naruh di atas temen sekubu jadi fusion: kemampuan dua-duanya, nggak bisa dua kali", () => {
-  const s = rich(["hansip", "emak", "silat"]);
-  assert.ok(play(s, 0, 4, 2));
-  assert.ok(play(s, 1, 4, 2));
+/** kartunya langsung siap dan powernya penuh lagi */
+const again = (s: Siege): void => {
+  s.power = 9000;
+  for (const card of s.cards) card.readyAt = 0;
+};
+/** satu badan yang udah digabung `count` kali di petak itu */
+const stack = (s: Siege, card: number, mate: number, count: number, col: number, row: number): void => {
+  again(s);
+  assert.ok(play(s, card, col, row));
+  for (let i = 0; i < count; i++) {
+    again(s);
+    assert.ok(play(s, mate, col, row), `fusion ke-${i + 1}`);
+  }
+};
+/** satu penyerang boneka yang diem di tempat */
+const dummy = (s: Siege, x: number, row: number, id = 9000 + Math.round(x * 10)): Raider => {
+  const base = { ...firstRaider(createSiege(levelAt("penjaga", 0), [], 5)) };
+  const made: Raider = { ...base, id, x, row, hp: 5000, maxHp: 5000, leaped: true, boss: false, spec: { ...base.spec, dmg: 0, speed: 0 } };
+  s.raiders.push(made);
+  return made;
+};
+const quiet = (s: Siege): void => {
+  s.nextWave = Infinity;
+  s.nextSky = Infinity;
+  s.queue = [];
+};
+
+test("naruh di atas temen sekubu jadi fusion: kemampuan dua-duanya nyatu", () => {
+  const s = rich(["hansip", "emak"]);
+  stack(s, 0, 1, 1, 4, 2);
   const made = guardAt(s, 4, 2);
   assert.equal(s.guards.length, 1);
-  assert.equal(made?.mate, "emak");
+  assert.deepEqual(made?.recipe, ["emak"]);
   assert.equal(made?.spec.name, "Emak Ronda");
   assert.ok(made && made.maxHp > guardSpec("hansip").hp && made.spec.abilities.includes("tebal") && made.spec.abilities.includes("dorong"));
-  assert.equal(play(s, 2, 4, 2), false, "yang udah fusion nggak bisa digabung lagi");
 });
 
-test("penghasil power nggak ikut fusion", () => {
-  assert.equal(canMerge("jamu", null, "bocah"), false);
-  assert.equal(canMerge("bocah", null, "jamu"), false);
-  assert.equal(canMerge("bocah", null, "pocong"), false);
+test("satu karakter bisa fusion sampai 10 kali, tiap kali makin kuat, terus mentok", () => {
+  const s = rich(["bocah", "emak"]);
+  let [hp, dmg] = [guardSpec("bocah").hp, guardSpec("bocah").dmg];
+  stack(s, 0, 1, 0, 2, 2);
+  for (let i = 1; i <= MAX_FUSION; i++) {
+    again(s);
+    assert.ok(play(s, i % 2, 2, 2));
+    const g = guardAt(s, 2, 2);
+    assert.ok(g);
+    assert.equal(g.recipe.length, i);
+    assert.ok(g.maxHp > hp && g.spec.dmg > dmg, `fusion ${i} lebih kuat`);
+    [hp, dmg] = [g.maxHp, g.spec.dmg];
+    assert.equal(g.spec.tier, tierOf(i));
+  }
+  again(s);
+  assert.equal(play(s, 0, 2, 2), false);
+  assert.equal(guardAt(s, 2, 2)?.spec.tier, 3);
+});
+
+test("evolusi di fusion ke-3, 6, dan 10; karakter kembar juga bisa", () => {
+  assert.deepEqual([0, 2, 3, 5, 6, 9, 10].map(tierOf), [0, 0, 1, 1, 2, 2, 3]);
+  const s = rich(["bocah"]);
+  stack(s, 0, 0, 3, 1, 1);
+  const g = guardAt(s, 1, 1);
+  assert.equal(g?.spec.tier, 1);
+  assert.match(g?.spec.name ?? "", /Juragan .* Jagoan/);
+  const fused = s.events.filter((e) => e.type === "fuse");
+  assert.deepEqual(fused.map((e) => e.evolved), [false, false, true]);
+});
+
+test("evolusi 1 nembus ke belakang, evolusi 2 nyebar ke baris sebelah, evolusi 3 punya jurus pamungkas", () => {
+  const hurt = (count: number, seconds: number): { back: boolean; beside: boolean; ultimate: boolean } => {
+    const s = rich(["bocah"]);
+    quiet(s);
+    stack(s, 0, 0, count, 1, 2);
+    dummy(s, 4, 2, 1001);
+    const back = dummy(s, 5, 2, 1002);
+    const beside = dummy(s, 4, 3, 1003);
+    s.events = [];
+    run(s, seconds);
+    return { back: back.hp < back.maxHp, beside: beside.hp < beside.maxHp, ultimate: s.events.some((e) => e.type === "ultimate") };
+  };
+  assert.deepEqual(hurt(2, 4), { back: false, beside: false, ultimate: false });
+  assert.deepEqual(hurt(3, 4), { back: true, beside: false, ultimate: false });
+  assert.deepEqual(hurt(6, 4), { back: true, beside: true, ultimate: false });
+  assert.equal(hurt(10, 12).ultimate, true);
+});
+
+test("Tombak dan Leak nyerang 2 petak ke depan walau ada temen di depannya", () => {
+  for (const [kind, friend, side] of [["tombak", "hansip", "penjaga"], ["leak", "pocong", "hantu"]] satisfies [GuardKind, GuardKind, Side][]) {
+    const s = rich([kind, friend], side);
+    quiet(s);
+    play(s, 0, 2, 1);
+    play(s, 1, 3, 1);
+    const target = dummy(s, 4, 1);
+    const far = dummy(s, 6, 1);
+    const solo = guardAt(s, 3, 1);
+    assert.ok(solo);
+    solo.stunUntil = Infinity;
+    run(s, 3);
+    assert.ok(target.hp < target.maxHp, `${kind} nembus temennya`);
+    assert.equal(far.hp, far.maxHp, "yang kejauhan nggak kena");
+  }
+});
+
+test("jebakan: nggak ngalangin, siapnya nunggu, terus kena yang nginjek", () => {
+  for (const kind of ["pisang", "mercon", "akar", "kubur"] satisfies GuardKind[]) {
+    const s = rich([kind], EXTRAS[kind].side);
+    quiet(s);
+    play(s, 0, 4, 2);
+    const early = dummy(s, 4, 2);
+    run(s, TRAP[kind].arm * 0.6);
+    assert.equal(early.hp, early.maxHp, `${kind} belum siap`);
+    run(s, TRAP[kind].arm + 0.5);
+    assert.ok(early.hp < early.maxHp, `${kind} kena`);
+    assert.ok(s.events.some((e) => e.type === "trap" && e.kind === kind));
+    const [trap] = s.guards;
+    if (TRAP[kind].uses === 1) assert.equal(trap, undefined, `${kind} sekali pake`);
+    else assert.equal(trap?.uses, TRAP[kind].uses - 1);
+  }
+});
+
+test("tunggangan: bisa berdiri sendiri, bisa dinaikin, dan penunggangnya masih bisa fusion", () => {
+  const s = rich(["maung", "bocah", "emak"]);
+  quiet(s);
+  assert.ok(play(s, 0, 2, 2));
+  assert.ok(play(s, 1, 2, 2));
+  const g = guardAt(s, 2, 2);
+  assert.equal(g?.kind, "bocah");
+  assert.equal(g?.mount?.kind, "maung");
+  assert.ok(play(s, 2, 2, 2));
+  assert.deepEqual(guardAt(s, 2, 2)?.recipe, ["emak"]);
+  assert.equal(guardAt(s, 2, 2)?.mount?.kind, "maung", "tunggangannya nggak ilang");
+  const near = dummy(s, 3, 2);
+  s.events = [];
+  run(s, 3);
+  assert.ok(near.hp < near.maxHp);
+  assert.ok(s.events.some((e) => e.type === "attack" && e.mount), "macannya ikut nyerang");
+});
+
+test("penghasil power cuma bisa digabung sama kembarannya, dan isinya jadi lebih banyak", () => {
+  const plain = (kind: GuardKind): Tile => ({ kind, recipe: [], mount: null });
+  assert.equal(merge(plain("jamu"), "bocah"), null);
+  assert.equal(merge(plain("bocah"), "jamu"), null);
+  assert.equal(merge(plain("bocah"), "pocong"), null);
+  assert.equal(merge(plain("pisang"), "bocah"), null);
+  assert.equal(merge(plain("maung"), "naga"), null);
+  assert.ok(merge(plain("jamu"), "jamu"));
+  const value = (count: number): number => {
+    const s = rich(["jamu"]);
+    s.nextSky = Infinity;
+    stack(s, 0, 0, count, 0, 0);
+    run(s, PRODUCER.first + 0.3);
+    return s.drops[0]?.value ?? 0;
+  };
+  assert.equal(value(2), value(0) * 3);
+  const s = rich(["bocah"]);
+  play(s, 0, 0, 0);
+  const g = guardAt(s, 0, 0);
+  assert.ok(g && canMerge(g, "emak") && !canMerge(g, "mercon"));
+});
+
+test("karakter khusus kebuka satu-satu dari menang level", () => {
+  assert.deepEqual(extrasOpen(newSaga(), "penjaga"), []);
+  for (const kind of EXTRA_KINDS) {
+    const { side, after } = EXTRAS[kind];
+    assert.equal(extraFrom(side, after), kind);
+    const saga = { ...newSaga(), [side]: Array.from({ length: after + 1 }, () => 1 as const) };
+    assert.ok(extrasOpen(saga, side).includes(kind));
+  }
 });
 
 test("penghasil power ngejatuhin power yang bisa diambil", () => {
@@ -185,17 +336,23 @@ test("penyerang kesebar ke semua baris", () => {
   assert.equal(rows.size, LANES);
 });
 
-test("pemain biasa bisa menang di level awal dua kubu, dan pertandingannya pasti kelar", () => {
+test("strategi yang bener menang, naruh asal kalah", () => {
   for (const side of SIDES) {
-    let wins = 0;
-    for (let seed = 1; seed <= 4; seed++) {
-      const s = autoplay(levelAt(side, 0), STARTERS[side], seed);
-      assert.ok(s.result);
-      if (s.result === "menang") wins++;
+    // level 1 sampai 2 masih buat belajar; abis itu yang asal harus kalah
+    for (const index of [4, 14, 24]) {
+      const world = Math.floor(index / 10);
+      const units = ROSTER[side].filter((k) => UNITS[k].starter || (world > 0 && UNITS[k].origin === "nusantara") || (world > 1 && UNITS[k].origin === "jepang"));
+      const owned: GuardKind[] = [...units, ...EXTRA_KINDS.filter((k) => EXTRAS[k].side === side && EXTRAS[k].after < index)];
+      const ranks = Object.fromEntries(units.map((k) => [k, 1 + world]));
+      const wins = (careless: boolean): number =>
+        [1, 2, 3, 4, 5].filter((seed) => autoplay(levelAt(side, index), owned, seed * 31, ranks, { think: 0.9, catch: 0.88, careless }).result === "menang").length;
+      const [smart, random] = [wins(false), wins(true)];
+      assert.ok(smart >= 3, `${side} level ${index + 1}: yang mikir menang ${smart} dari 5`);
+      assert.ok(random <= 1, `${side} level ${index + 1}: yang asal menang ${random} dari 5`);
     }
-    assert.ok(wins >= 3, `${side} menang ${wins} dari 4`);
-    const boss = autoplay(levelAt(side, 9), STARTERS[side], 3);
-    assert.ok(boss.result);
+    const first = autoplay(levelAt(side, 0), STARTERS[side], 2);
+    assert.equal(first.result, "menang");
+    assert.ok(autoplay(levelAt(side, 9), STARTERS[side], 3).result, "level bos pasti kelar");
   }
 });
 

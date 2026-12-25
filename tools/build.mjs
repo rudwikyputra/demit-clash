@@ -11,7 +11,7 @@ const result = await build({
   format: "iife",
   target: "es2020",
   charset: "utf8",
-  loader: { ".mp3": "base64", ".bin": "binary", ".css": "text" },
+  loader: { ".bin": "binary", ".css": "text" },
   define: { __PREVIEW__: String(preview) },
   write: false,
 });
