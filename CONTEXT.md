@@ -21,6 +21,8 @@
 | Karakter bawaan | `STARTERS` | 6 per kubu yang udah dipunya; sisanya dibeli |
 | Upgrade | `ranks`, `rank` | Level karakter 1-5 yang dibeli pake poin |
 | Main bareng | `Duel` | Pertandingan dua pemain dari dua HP |
+| Normal | `adventure` | Mode utama di lobi: petualangan jaga markas |
+| Battle | `showDuelPick` | Mode duel susun pasukan lawan bot |
 | Ruang | `code` | 4 huruf buat nyambungin dua HP |
 | Relay | `RELAY` | Server Cloudflare yang cuma nerusin pesan antar dua HP |
 | Adventure | `src/engine/adventure`, `Saga` | Mode jaga markas. `Saga` = bintang per level, per kubu |
