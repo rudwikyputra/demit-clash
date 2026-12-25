@@ -82,3 +82,14 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 - Susunan dikirim waktu pencet "Siap" dan baru keliatan pas perang mulai.
 - Online nggak ngubah bintang dan poin. Waktu perang nggak bisa di-pause, dan waktu nggak diperlambat pas ngebidik jurus.
 - Jalur dan hosting: lihat [ADR 0005](adr/0005-multiplayer.md).
+
+## Revisi tampilan (permintaan Wik, 25 Des)
+- Karakter lebih kecil, papan lebih kecil, 7 kolom.
+- Layar mendatar (landscape).
+- Lapangan nyatu sama suasana sekitar (kampung beneran, lagi berantem sama demit di lapangan), bukan papan ngambang.
+- Tombol kontrol jangan tombol standar.
+
+### Keputusan yang diambil agent (belum dikonfirmasi Wik)
+- Jumlah baris (6) dan jumlah pasukan (5 slot) tetap. Versi protokol main bareng naik jadi 2, jadi dua HP harus sama versinya.
+- HP yang dipegang tegak: layarnya diputar lewat CSS. Layar yang ada kotak isian kode ruang tetap tegak.
+- Tombol: ikon gambar sendiri, bangku karakter per halaman (7), jurus bulat yang cincinnya keisi sesuai energi.

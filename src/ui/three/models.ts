@@ -357,12 +357,21 @@ function release(): void {
 }
 
 /** Bidak gaya tanah liat (kayak pembalap Gasspol). */
+const CHIBI_HEAD = 1.32;
+const CHIBI_ARM = 1.16;
+
 function clayModel(kind: UnitKind, mate: UnitKind | null, mats: Materials): Rig {
-  const { root, bones, meta } = buildClay(kind, mate, mats.clay[specOf(kind, mate).side]);
+  const { side } = specOf(kind, mate);
+  const { root, bones, meta } = buildClay(kind, mate, mats.clay[side], mats.outline[side]);
   const scale = CLAY_SCALE * meta.scale * (mate ? 1.16 : 1);
   root.scale.setScalar(scale);
   const { body, head, eyes, armL, armR, legL, legR } = bones;
-  const rig: Rig = { root, body, head, armL, armR, legL, legR, flames: [], eyes, height: (meta.height + 0.04) * scale, gait: meta.gait };
+  // proporsi "chibi": kepala dan bawaan digedein biar kebaca dari atas papan
+  head.scale.setScalar(CHIBI_HEAD);
+  armL.scale.setScalar(CHIBI_ARM);
+  armR.scale.setScalar(CHIBI_ARM);
+  const tall = meta.neck + (meta.height - meta.neck) * CHIBI_HEAD;
+  const rig: Rig = { root, body, head, armL, armR, legL, legR, flames: [], eyes, height: (tall + 0.04) * scale, gait: meta.gait };
   for (const f of meta.flames) {
     const parent = f.bone === "head" ? head : body;
     flame(rig, parent, [f.at[0], f.at[1] - (f.bone === "head" ? meta.neck : 0), f.at[2]], f.size, f.color);

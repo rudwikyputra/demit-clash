@@ -13,7 +13,7 @@ import { type Army, type Cell, other, type Side, type SkillKind } from "../engin
 import { SKILL_KINDS, SKILLS } from "../engine/units.ts";
 
 /** naikin kalau aturan atau bentuk pesannya berubah: dua HP harus sama */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 /** host ngirim jam tiap segini tick (0,1 detik) */
 const SEND_EVERY = 2;
 /** tamu ketinggalan lebih dari ini langsung ngejar */

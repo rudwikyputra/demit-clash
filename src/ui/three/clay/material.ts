@@ -3,7 +3,7 @@
  * sifatnya dibaca per titik dari atribut `aSurf`. Jadi satu bidak cuma sekali gambar.
  * Lampu tepi dan "tembus kulit" ngikutin Gasspol.
  */
-import { Color, MeshStandardMaterial, type WebGLProgramParametersWithUniforms } from "three";
+import { BackSide, Color, MeshBasicMaterial, MeshStandardMaterial, type WebGLProgramParametersWithUniforms } from "three";
 
 const NOISE = `
 float claySeed(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
@@ -22,7 +22,8 @@ const GLOW = `{float facing=saturate(dot(normal,normalize(vViewPosition)));
 float up=.35+.65*saturate(normal.y*.6+.5);
 totalEmissiveRadiance+=clayRim*pow(1.-facing,3.)*up*(.3+diffuseColor.rgb);
 totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.42,.3)*.14*max(vSurf.z,0.)*pow(1.-facing,1.5);
-totalEmissiveRadiance+=diffuseColor.rgb*1.6*max(-vSurf.z,0.);}`;
+totalEmissiveRadiance+=diffuseColor.rgb*1.6*max(-vSurf.z,0.);
+totalEmissiveRadiance+=diffuseColor.rgb*.09;}`;
 
 /** Sisipan ke shader bawaan three.js; dipisah biar bisa dites tanpa layar. */
 export function patchShader(shader: Pick<WebGLProgramParametersWithUniforms, "vertexShader" | "fragmentShader">): void {
@@ -42,10 +43,25 @@ export function patchShader(shader: Pick<WebGLProgramParametersWithUniforms, "ve
 export function clayMaterial(rim: string, strength: number): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, envMapIntensity: 1 });
   const uniforms = { clayRim: { value: new Color(rim).multiplyScalar(strength) } };
+  material.userData["rim"] = uniforms.clayRim.value;
+  material.userData["lift"] = 0.09;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     patchShader(shader);
   };
   material.customProgramCacheKey = () => "clay";
+  return material;
+}
+
+/** Garis tepi: badan yang sama digembungin dikit, cuma sisi belakangnya digambar. Bikin karakter lepas dari lantai. */
+export function outlineMaterial(color: string, width: number): MeshBasicMaterial {
+  const material = new MeshBasicMaterial({ color, side: BackSide });
+  material.userData["inflate"] = width;
+  material.onBeforeCompile = (shader) => {
+    const tag = "#include <begin_vertex>";
+    if (!shader.vertexShader.includes(tag)) throw new Error(`shader three.js berubah: ${tag} nggak ada`);
+    shader.vertexShader = shader.vertexShader.replace(tag, `${tag}\ntransformed+=normalize(normal)*${width.toFixed(4)};`);
+  };
+  material.customProgramCacheKey = () => `garis-tepi-${width}`;
   return material;
 }

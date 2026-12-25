@@ -9,7 +9,7 @@ import {
 import { type Army, type Cell, COLS, other, ROWS, type Side, type SkillKind, SLOTS, type UnitKind } from "../engine/types.ts";
 import { ABILITY_TEXT, ENERGY_MAX, ROSTER, SKILL_KINDS, SKILLS, specOf, SPECIALS, STARTERS, UNITS } from "../engine/units.ts";
 import { type Sfx, Sound } from "./audio.ts";
-import { SKILL_ICONS, SOUND_OFF, SOUND_ON } from "./icons.ts";
+import { SKILL_ICONS, SOUND_OFF, SOUND_ON, UI_ICONS } from "./icons.ts";
 import { createLobby } from "./lobby.ts";
 import type { Duel, Notice } from "../online/duel.ts";
 import { loadMatch, loadProfile, saveMatch, saveProfile, syncProfile } from "./store.ts";
@@ -94,7 +94,9 @@ let qualityChosen = false;
 const portraits = new Map<UnitKind, string>();
 
 /** lebih dari ini bangkunya digeser */
-const BENCH_FIT = 6;
+/** karakter per halaman di bangku */
+const BENCH_PAGE = 7;
+let benchPage = 0;
 
 const newSeed = (): number => Math.floor(Math.random() * 2 ** 31);
 
@@ -151,7 +153,26 @@ function hud(): void {
 }
 
 function say(message: string): void {
-  el("hint").textContent = message;
+  const hint = el("hint");
+  hint.textContent = message;
+  // animasinya diulang tiap ada petunjuk baru
+  hint.classList.remove("show");
+  void hint.offsetWidth;
+  hint.classList.add("show");
+}
+
+/** layar diputar lewat CSS kalau HP dipegang tegak; koordinat sentuhan ikut diputar */
+const portraitScreen = window.matchMedia("(orientation: portrait)");
+const turned = (): boolean => portraitScreen.matches && !document.body.classList.contains("upright");
+const onScreen = (x: number, y: number): { x: number; y: number } => (turned() ? { x: y, y: window.innerWidth - x } : { x, y });
+
+/** tombol kayu bergambar: ikon di atas, tulisan kecil di bawahnya */
+function gear(className: string, icon: string, text: string, onClick: () => void): HTMLButtonElement {
+  const b = button(className, "", onClick);
+  const art = node("span", "art");
+  art.innerHTML = icon;
+  b.append(art, node("span", "", text));
+  return b;
 }
 
 const IDLE_HINT = "Tarik karakter ke lapangan, atau pencet karakternya terus pencet petak.";
@@ -327,18 +348,18 @@ function startDrag(event: PointerEvent, source: Source): void {
   if (state.phase !== "setup" || locked() || !event.isPrimary || event.button !== 0) return;
   // tarikan lama yang nyangkut (pointerup-nya ilang) diganti yang baru
   cancelDrag();
-  drag = { source, pointer: event.pointerId, x0: event.clientX, y0: event.clientY, x: event.clientX, y: event.clientY, moving: false };
+  const at = onScreen(event.clientX, event.clientY);
+  drag = { source, pointer: event.pointerId, x0: at.x, y0: at.y, x: at.x, y: at.y, moving: false };
 }
 
 function moveDrag(event: PointerEvent): void {
   if (!drag || event.pointerId !== drag.pointer) return;
-  drag.x = event.clientX;
-  drag.y = event.clientY;
+  const at = onScreen(event.clientX, event.clientY);
+  drag.x = at.x;
+  drag.y = at.y;
   const ghost = el("ghost");
   if (!drag.moving) {
     if (Math.hypot(drag.x - drag.x0, drag.y - drag.y0) < 9) return;
-    // bangku yang bisa digeser: gerakan ke samping itu lagi ngegeser, bukan narik
-    if ("kind" in drag.source && el("controls").querySelector(".bench.scroll") && Math.abs(drag.x - drag.x0) > Math.abs(drag.y - drag.y0)) return;
     drag.moving = true;
     const held = dragged(drag.source);
     if (ghost instanceof HTMLImageElement && held) ghost.src = portraits.get(held.kind) ?? "";
@@ -370,11 +391,11 @@ function finishDrag(event: PointerEvent, cancelled: boolean): void {
   }
   swallowClick = true;
   window.setTimeout(() => (swallowClick = false), 60);
-  const cell = cancelled ? null : (stage?.pick(event.clientX, event.clientY - 14, state.army) ?? null);
+  const cell = cancelled ? null : (stage?.pick(event.clientX, event.clientY, state.army, "petak", 14) ?? null);
   if (!cell || sideOfRow(cell.row) !== state.match.player) {
-    // dilepas di luar lapangan sendiri
-    const box = el("controls").getBoundingClientRect();
-    if (!cancelled && "cell" in source && event.clientY >= box.top) return removeUnit(source.cell);
+    // dilepas di atas tombol-tombol bawah = dibuang
+    const under = document.elementFromPoint(event.clientX, event.clientY);
+    if (!cancelled && "cell" in source && under?.closest(".bench, .row, .actions")) return removeUnit(source.cell);
     deselect();
     renderPanel();
     return say(cell ? "Itu wilayah lawan." : IDLE_HINT);
@@ -480,7 +501,7 @@ function setupPanel(panel: HTMLElement): void {
   const picked = state.selected ? unitAt(state.army, state.selected) : undefined;
   if (state.fusing) {
     actions.append(
-      button("act", "Batal fusion", () => {
+      gear("act", UI_ICONS.batal, "Batal", () => {
         deselect();
         renderPanel();
         say(IDLE_HINT);
@@ -489,38 +510,53 @@ function setupPanel(panel: HTMLElement): void {
   } else if (state.match.round === 1 && !picked) {
     const b = button("act skills-open", "", () => showSkills(() => overlay(null)));
     b.setAttribute("aria-label", "Ganti jurus yang dibawa");
-    b.append(node("span", "", "Jurus"), ...state.profile.skills.map((kind) => icon(kind, "mini")));
+    const minis = node("span", "minis");
+    minis.append(...state.profile.skills.map((kind) => icon(kind, "mini")));
+    b.append(minis, node("span", "", "Jurus"));
     actions.append(b);
   } else if (state.selected && picked) {
     const cell = state.selected;
     if (!picked.mate) {
       actions.append(
-        button("act gold", "✨ Fusion", () => {
+        gear("act gold", UI_ICONS.fusion, "Fusion", () => {
           state.fusing = cell;
           renderPanel();
           say(`Pilih pasangan ${UNITS[picked.kind].name}: karakter di bawah atau yang di lapangan.`);
         }),
       );
     }
-    actions.append(button("act", "Buang", () => removeUnit(cell)));
+    actions.append(gear("act", UI_ICONS.buang, "Buang", () => removeUnit(cell)));
   }
 
   const owned = bench(side);
-  const scrolls = owned.length > BENCH_FIT;
-  const seats = node("div", `bench${state.fusing ? " fusing" : ""}${scrolls ? " scroll" : ""}`);
-  seats.append(...owned.map(chip));
-  // roda mouse ikut geser bangku ke samping
-  if (scrolls) seats.addEventListener("wheel", (event) => (seats.scrollLeft += event.deltaY), { passive: true });
+  const pages = Math.max(1, Math.ceil(owned.length / BENCH_PAGE));
+  benchPage = Math.min(benchPage, pages - 1);
+  const seats = node("div", `bench${state.fusing ? " fusing" : ""}`);
+  const turn = (text: string, label: string, by: number): HTMLButtonElement => {
+    const b = button("turn", text, () => {
+      benchPage += by;
+      sound.sfx("klik");
+      renderPanel();
+    });
+    b.setAttribute("aria-label", label);
+    b.disabled = benchPage + by < 0 || benchPage + by >= pages;
+    return b;
+  };
+  seats.append(...owned.slice(benchPage * BENCH_PAGE, (benchPage + 1) * BENCH_PAGE).map(chip));
+  if (pages > 1) {
+    seats.prepend(turn("‹", "Karakter sebelumnya", -1));
+    seats.append(turn("›", "Karakter berikutnya", 1));
+  }
 
   const row = node("div", "row");
   row.append(
-    button("act", "Kosongin", () => {
+    gear("act", UI_ICONS.sapu, "Kosong", () => {
       state.army = [];
       deselect();
       renderPanel();
       say("Lapangan lu udah kosong.");
     }),
-    button("act", "Susunin dong", () => {
+    gear("act", UI_ICONS.susun, "Susunin", () => {
       state.army = botArmy(side, newSeed(), 0.45, bench(side));
       deselect();
       sound.sfx("taruh");
@@ -528,7 +564,7 @@ function setupPanel(panel: HTMLElement): void {
       say("Udah gua susunin. Boleh diubah.");
     }),
   );
-  const go = button("act go", state.duel ? "Siap!" : "Mulai perang", state.duel ? sendReady : startBattle);
+  const go = gear("act go", UI_ICONS.perang, state.duel ? "Siap!" : "Mulai", state.duel ? sendReady : startBattle);
   go.disabled = state.army.length === 0;
   row.append(go);
   panel.append(actions, seats, row);
@@ -681,7 +717,7 @@ function battlePanel(panel: HTMLElement): void {
   for (const kind of state.game.skills) {
     const spec = SKILLS[kind];
     const b = button("skill", "", () => aim(kind));
-    b.append(node("span", "cost", `${spec.cost}`), icon(kind, "ico"), node("span", "", spec.name));
+    b.append(node("span", "cost", `${spec.cost}`), icon(kind, "ico"), node("b", "", spec.name));
     skillButtons.set(kind, b);
     skills.append(b);
   }
@@ -698,6 +734,7 @@ function refreshBattlePanel(): void {
   if (energyText) energyText.textContent = `${whole}/${ENERGY_MAX}`;
   for (const [kind, b] of skillButtons) {
     const ready = have >= SKILLS[kind].cost;
+    b.style.setProperty("--fill", String(Math.min(1, have / SKILLS[kind].cost)));
     b.classList.toggle("off", !ready);
     b.setAttribute("aria-disabled", String(!ready));
     b.setAttribute("aria-pressed", String(state.aiming === kind));
@@ -794,6 +831,8 @@ function overlay(children: Node[] | null): void {
   document.querySelector("main")?.toggleAttribute("inert", Boolean(children));
   const card = el("card");
   card.replaceChildren(...(children ?? []));
+  // ada kotak isian (kode ruang): jangan diputar, biar keyboard HP-nya searah
+  document.body.classList.toggle("upright", Boolean(children && card.querySelector("input")));
   card.scrollTop = 0;
 }
 
@@ -892,7 +931,13 @@ function showPick(): void {
   );
   renderPanel();
   const friends = button("act gold wide", "Main bareng temen", () => lobby.open());
-  overlay([title, progressCard(), node("p", "", "Pilih kubu lu. Lawannya bot."), picks, friends, menu, button("act", "Cara main & setelan", showHelp)]);
+  const left = node("div");
+  left.append(title, progressCard(), friends, menu, button("act", "Cara main & setelan", showHelp));
+  const right = node("div");
+  right.append(node("p", "", "Pilih kubu lu. Lawannya bot."), picks);
+  const home = node("div", "home-menu");
+  home.append(left, right);
+  overlay([home]);
 }
 
 /** Satu baris karakter di toko: beli dulu, abis itu bisa di-upgrade. */
@@ -1235,6 +1280,7 @@ function frame(ms: number): void {
   const dt = Math.min(0.1, gap);
   last = now;
   watchSpeed(gap);
+  stage.turned = turned();
   stage.resize();
   driveDuel();
   const { battle, bot, duel } = state;
@@ -1326,6 +1372,21 @@ function main(): void {
   el("help").addEventListener("click", () => {
     sound.unlock();
     showHelp();
+  });
+  const full = el("full");
+  full.innerHTML = UI_ICONS.penuh;
+  full.hidden = !document.fullscreenEnabled;
+  full.addEventListener("click", () => {
+    if (document.fullscreenElement) return void document.exitFullscreen().catch(() => {});
+    // layar penuh sekalian dikunci mendatar, kalau HP-nya ngizinin
+    void document.documentElement
+      .requestFullscreen()
+      .then(() => {
+        const lock = Reflect.get(screen.orientation, "lock");
+        if (typeof lock === "function") return lock.call(screen.orientation, "landscape");
+        return undefined;
+      })
+      .catch(() => {});
   });
   el("mute").addEventListener("click", () => {
     sound.unlock();

@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pratinjau visual Hantu vs Penjaga</title>
-<meta name="claude:search" content="Pratinjau 32 karakter gaya baru dan tampilan 3D game auto battle hantu lawan penjaga kampung. Perang otomatis di lapangan panggung batu, plus mode lihat karakter yang bisa diputar, di tiga dunia: Kampung, Yokai, dan Kastil.">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&family=Lilita+One&display=swap" rel="stylesheet">
+<meta name="claude:search" content="Pratinjau 32 karakter gaya baru dan tampilan 3D game auto battle hantu lawan penjaga kampung. Perang otomatis di arena batu ngambang, plus mode lihat karakter yang bisa diputar, di tiga dunia: Kampung, Yokai, dan Kastil.">
 <style>
 :root{color-scheme:dark;--bg:#120b28;--panel:#261a4d;--line:#46357f;--text:#f7f3ff;--muted:#c3b8e8;--go:#7dffb4}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -20,6 +21,7 @@ button:focus-visible{outline:3px solid var(--go);outline-offset:2px}
 #field{touch-action:none}#labels{pointer-events:none}
 #fps{position:absolute;right:8px;top:6px;font:600 11px system-ui;color:var(--muted);background:rgba(18,9,42,.6);border-radius:99px;padding:1px 8px;pointer-events:none}
 #title{position:absolute;left:0;right:0;bottom:8px;text-align:center;pointer-events:none;text-shadow:0 2px 6px #000}
+#stage::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 60px rgba(8,3,24,.55)}
 #title b{display:block;font-size:19px}#title span{color:var(--muted);font-size:12.5px}
 [hidden]{display:none!important}
 </style>
