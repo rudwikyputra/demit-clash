@@ -1,4 +1,4 @@
-# Hantu vs Penjaga Kampung
+# Demit Clash
 
 Game auto battle 3D di browser HP. TypeScript strict, tanpa framework, three.js.
 
