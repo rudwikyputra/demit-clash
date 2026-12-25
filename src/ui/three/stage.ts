@@ -10,7 +10,7 @@ import { type GuardKind, isMeld, isProducer, isTrap, sideOf } from "../../engine
 import { type Arena, buildArena, disposeScenery, fogColor } from "./arena.ts";
 import { createMaterials, type Materials } from "./builder.ts";
 import { Effects, type Point, type Melee } from "./fx.ts";
-import { PLAIN } from "./clay/trim.ts";
+import { type Dress, PLAIN } from "./clay/trim.ts";
 import { BOARD, cellPos, cellX, cellZ } from "./layout.ts";
 import { buildModel, clayModel, type Rig } from "./models.ts";
 import { ATTACK_SECONDS, damp, drop, smooth, type Spring, spring, springStep } from "./motion.ts";
@@ -1125,9 +1125,9 @@ export class Stage {
   }
 
   /** Foto kecil karakter buat tombol, dirender pake model yang sama. */
-  portrait(kind: GuardKind, rank = 1, full = false): string {
+  portrait(kind: GuardKind, rank = 1, full = false, dress: Dress | null = null): string {
     const scene = new Scene();
-    const rig = isUnitKind(kind) ? buildModel(kind, null, this.mats, this.sculpted, rank) : clayModel(kind, PLAIN, sideOf(kind), this.mats, "ringan");
+    const rig = dress ? clayModel(kind, dress, sideOf(kind), this.mats, "ringan") : isUnitKind(kind) ? buildModel(kind, null, this.mats, this.sculpted, rank) : clayModel(kind, isProducer(kind) ? { ...PLAIN, rank } : PLAIN, sideOf(kind), this.mats, "ringan");
     // jebakan dan tunggangan bentuknya rebah, jadi difoto utuh
     const whole = !isMeld(kind) && !isProducer(kind);
     rig.root.rotation.y = 0.32;

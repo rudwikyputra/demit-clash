@@ -135,7 +135,7 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 
 ### Angka dan keputusan yang diambil agent (belum dikonfirmasi Wik)
 - Fusion mentok di 10. Evolusi di fusion ke-3 (Jagoan: nembus ke musuh di belakang), ke-6 (Sakti: nyebar ke baris sebelah), ke-10 (Legenda: jurus pamungkas tiap 9 detik). Di Duel fusion tetep sekali.
-- Penghasil power cuma bisa digabung sama kembarannya; tiap fusion nambah isi power yang keluar.
+- Penghasil power cuma bisa digabung sama kembarannya; tiap fusion nambah isi power yang keluar. (Diganti di "Versi 8".)
 - Tampilan level (dua mode): Lv 2 selempang, Lv 3 pelindung bahu, Lv 4 jubah, Lv 5 permata melayang. Tampilan fusion: ciri khas bahannya, badan membesar, cincin dan permata sebanyak jumlah fusion, sayap mulai evolusi 1.
 - Karakter khusus (petualangan aja, gratis, kebuka abis menang level 2, 3, 5, 7, 13 di kubunya). Penjaga: Kulit Pisang, Prajurit Tombak, Mercon Bumbung, Maung, Naga Jawa. Hantu: Akar Beringin, Leak, Lubang Kubur, Buaya Putih, Naga Siluman.
 - Jatah pasukan jadi maksimal 7.
@@ -149,3 +149,40 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 ### Keputusan yang diambil agent (belum dikonfirmasi Wik)
 - Tombol "Main" di lobi buka pilihan "Normal" (berlabel Utama) dan "Battle". "Default" dibaca sebagai pilihan yang ditonjolin, bukan langsung jalan.
 - "Main bareng" tetap tombol sendiri. Duel yang belum kelar dilanjutin lewat kartu Battle.
+
+## Versi 8: penghasil power boleh fusion (permintaan Wik, 25 Des)
+- Mbok Jamu dan Jenglot bisa difusion sama karakter lain, nggak cuma sama kembarannya.
+
+### Angka dan keputusan yang diambil agent (belum dikonfirmasi Wik)
+- Bisa dua arah: karakter ditaruh di atas penghasil, atau penghasil ditaruh di atas karakter. Dapet serangan pasangannya, dan powernya tetep keluar.
+- Tiap penghasil di badan itu nyumbang satu jatah power. Penghasil cuma nambah darah dan jatah power, nggak nambah damage.
+- Fusion sama penghasil ikut diitung ke evolusi (3, 6, 10). Penghasil polos nggak berevolusi soalnya nggak nyerang.
+- Level karakter nggak turun gara-gara dilebur sama penghasil.
+- Bakul jamu dan jimat Jenglot ikut nempel di badan hasil fusion.
+- (Tambahan, permintaan Wik 25 Des) Mbok Jamu dan Jenglot masuk toko dan bisa di-upgrade.
+  - Pilihan agent: udah punya dari awal, Lv 1-5 dengan harga sama kayak karakter lain. Tiap level darah +8% dan power keluar 10% lebih sering (12,5 detik jadi 8,9 detik di Lv 5). Perlengkapan di badannya ikut nongol.
+  - Pas dilebur, level penghasil cuma ngaruh ke cepetnya power; kuatnya petarung tetep dari level petarungnya.
+  - Susahnya dunia 2 dan 3 dinaikin dikit: upgrade penghasil itu untung, tapi nggak wajib.
+
+## Versi 9: fusion yang bikin nagih (permintaan Wik, 25 Des)
+- Fusion harus bikin pemain penasaran nyoba banyak campuran. Jebakan dan tunggangan ikut dipertimbangkan.
+- Pemain bisa nemuin racikan yang kuat, nongol di buku resep, dan bisa diadu keunikannya sama pemain lain.
+- Tempo: sambil bertahan, Wik cuma sempet 4 sampai 5 fusion. Wujud paling kuat harus kekejar.
+- Hasil fusion bisa punya serangan macem-macem: banyak baris, nuklir yang ngegosongin semua musuh, sebaris beku atau kebakar, laser.
+- Serangan berlipat kayak kayu bakar di PvZ: peluru yang lewat jadi ada apinya.
+- Tambah karakter jarak jauh, yang ada terlalu sedikit.
+
+### Angka dan keputusan yang diambil agent (belum dikonfirmasi Wik)
+- **Elemen:** tiap karakter, jebakan, tunggangan, penguat, dan penghasil punya satu dari enam elemen. Dua elemen yang paling banyak di satu badan nyalain satu dari 15 reaksi. Makin banyak dua-duanya, makin kuat (maksimal 2,2x).
+- **Resep rahasia:** 36 pasangan atau trio (18 tiap kubu) yang ngasih nama dan bonus. Yang belum ketemu keliatan siluetnya sama petunjuk. Hadiah 25 poin tiap reaksi, 40 tiap resep rahasia, plus bonus di resep ke-5, 10, 20, 30, dan semuanya. Kecatet walau levelnya kalah.
+- Pas narik kartu, petak yang bakal ngasilin resep baru ditandain "?", yang udah ketemu ditulis namanya.
+- **Evolusi** maju ke fusion ke-2, 4, dan 6 (tadinya 3, 6, 10). Mentoknya tetep 10. Tiap evolusi permainan berhenti dan pemain milih satu dari dua jurus: Tembus/Beruntun, Nyebar/Kebal, Pamungkas/Wibawa.
+- **Tempo:** selama kartu dipegang waktu jalan 30%, dan kartu yang dilebur siap lagi 40% lebih cepet. Di simulasi dengan tempo orang (mikir 2 detik, 25% power kelewat), pemain yang niat ngeracik nyampe evolusi terakhir di 84% level.
+- **Jebakan dan tunggangan:** semua yang sekubu bisa dilebur. Jebakan numpuk nambah jatah pakai; dibawa karakter jadi aktif sendiri tiap 9 sampai 30 detik. Tunggangan ketemu tunggangan nyatu, dan racikannya kebawa ke penunggangnya.
+- **Jurus besar:** 10 jenis (Sapu Jagat, Sinar Laser, Lautan Api, Zaman Es, Hujan Petir, Banjir Bandang, Batu Langit, Gempa Bumi, Pasukan Arwah, Kiamat). Kebuka di evolusi kedua, jenisnya ngikutin reaksinya, keluar tiap 14 detik (9 detik kalau milih Pamungkas).
+- 11 karakter lama dapet versi kecilnya tanpa fusion, tiap 20 detik: Sate, Ustaz, Miko, Alkemis, Samurai, Banaspati, Genderuwo, Yuki-onna, Kappa, Penyihir, Kitsune.
+- **Kiamat (nuklir)** cuma dari dua resep trio, dan cuma pas udah Legenda: Mercon + Naga Jawa + Tukang Sate, atau Banaspati + Lubang Kubur + Naga Siluman. Ngabisin 92% darah semua musuh biasa; bos kena jauh lebih sedikit. Jedanya 42 detik (30 kalau Pamungkas), dan ditahan sampai musuhnya rame.
+- **Penguat** (nggak nyerang, ditaruh di depan penembak): Obor Bambu (+60%, kebakar), Gong Kembar (peluru dobel), Kemenyan (+45%, musuh jadi rapuh), Cermin Retak (mantul ke dua baris sebelah). Bisa ditumpuk beda jenis, dan bisa dilebur ke penembaknya.
+- **Penembak baru**, semuanya nyampe ujung baris: Kang Sumpit, Kang Es Dawet, Ki Dalang (tiga baris); Jerangkong, Hantu Halimun, Kuyang (tiga baris). Sama kayak karakter khusus lain: gratis, cuma di petualangan, kebuka abis menang level 4, 6, 8, 9, 11.
+- **Racikan:** 24 racikan terkuat pemain kecatet otomatis dengan nilai kekuatan (dihitung di level 1 semua, biar adil). Dibagiin lewat kode pendek atau link `#racik=`; isinya cuma bahan dan jurus, tanpa akun dan tanpa server. Nama racikan selalu dibikin game, pemain nggak bisa ngetik nama sendiri.
+- Semua level disetel ulang. Di simulasi yang mikir menang kira-kira 65 sampai 100%, yang naruh asal di bawah 40% mulai level 3. Belum dari pemain beneran.

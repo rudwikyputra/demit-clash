@@ -2,10 +2,10 @@
  * Dua pemain otomatis buat nyetel susahnya level dan test: yang mikir (`choose`) dan yang naruh asal (`scatter`).
  * Targetnya: yang mikir menang, yang asal kalah.
  */
-import type { UnitKind } from "../types.ts";
-import { type GuardKind, guardSpec, isMeld, isMount, isProducer, isTrap, MAX_FUSION, PRODUCER_OF, sideOf } from "./guards.ts";
+import { BOOST, canFight, type GuardKind, guardSpec, isBoost, isMeld, isMount, isProducer, isTrap, makersIn, MAX_FUSION, PRODUCER_OF, type Ranks, sideOf } from "./guards.ts";
 import type { Level } from "./levels.ts";
-import { canMerge, type Card, collect, createSiege, type Guard, guardAt, LANES, play, refusal, type Siege, step, suggestDeck, TILES } from "./siege.ts";
+import type { Pick } from "./recipes.ts";
+import { canMerge, type Card, choosePick, collect, createSiege, type Guard, guardAt, LANES, pendingPick, play, refusal, type Siege, step, suggestDeck, TILES } from "./siege.ts";
 
 export interface Skill {
   /** detik antar keputusan */
@@ -14,29 +14,38 @@ export interface Skill {
   catch: number;
   /** naruh asal, nggak pake mikir */
   careless?: boolean;
+  /** suka ngelebur penghasil power ke penembak dari awal: powernya deres dan cepet berevolusi */
+  brew?: boolean;
+  /** jurus yang selalu dipilih tiap evolusi; kosong = yang mikir milih sendiri */
+  picks?: readonly [Pick, Pick, Pick];
 }
 
+/** penembak yang udah ada penguat di depannya */
+const lift = (s: Siege, g: Guard): number => {
+  const ahead = new Set(s.guards.filter((o) => o.row === g.row && o.col >= g.col).flatMap((o) => [o.kind, ...o.recipe].filter(isBoost)));
+  return g.spec.reach > 3 ? [...ahead].reduce((n, k) => n * (BOOST[k].more + BOOST[k].copy + BOOST[k].split * 0.8), 1) : 1;
+};
 const dps = (g: Guard): number => (g.spec.dmg / g.spec.cooldown) * (g.spec.reach > 3 ? 1 + 0.35 * g.spec.tier : 0.5) + (g.mount ? (g.mount.spec.dmg / g.mount.spec.cooldown) * 0.8 : 0);
 
-function choose(s: Siege): void {
+function choose(s: Siege, brew: boolean): void {
   const cards = s.cards.map((card, index) => ({ card, index, spec: guardSpec(card.kind) }));
   const can = (card: Card): boolean => s.time >= card.readyAt && s.power >= card.cost;
   const free = (cols: readonly number[], row: number): number | undefined => cols.find((c) => !guardAt(s, c, row));
-  const makers = s.guards.filter((g) => isProducer(g.kind));
-  const producers = makers.reduce((n, g) => n + 1 + g.recipe.length, 0);
+  const producers = s.guards.reduce((n, g) => n + makersIn(g.kind, g.recipe), 0);
   const maker = cards.find((c) => isProducer(c.card.kind));
   const fighters = cards.filter((c) => isMeld(c.card.kind));
   const shooters = fighters.filter((c) => c.spec.reach > 3).sort((a, b) => b.spec.dmg / b.spec.cooldown - a.spec.dmg / a.spec.cooldown);
   const walls = fighters.filter((c) => c.spec.hp > 550);
   const melee = fighters.filter((c) => c.spec.reach <= 3 && c.spec.hp <= 550);
   const traps = cards.filter((c) => isTrap(c.card.kind)).sort((a, b) => b.card.cost - a.card.cost);
+  const boosts = cards.filter((c) => isBoost(c.card.kind));
   const mounts = cards.filter((c) => isMount(c.card.kind));
 
   const rows = Array.from({ length: LANES }, (_, row) => {
     const foes = s.raiders.filter((r) => r.row === row);
-    const mine = s.guards.filter((g) => g.row === row && !isProducer(g.kind) && !isTrap(g.kind));
+    const mine = s.guards.filter((g) => g.row === row && canFight(g.kind, g.recipe));
     const threat = foes.reduce((n, r) => n + r.hp * (r.x < 5 ? 1.6 : 1), 0);
-    return { row, foes, mine, threat, power: mine.reduce((n, g) => n + dps(g), 0), nearest: Math.min(99, ...foes.map((r) => r.x)) };
+    return { row, foes, mine, threat, power: mine.reduce((n, g) => n + dps(g) * lift(s, g), 0), nearest: Math.min(99, ...foes.map((r) => r.x)) };
   });
   const place = (list: typeof cards, cols: readonly number[], row: number): boolean => {
     const col = free(cols, row);
@@ -45,7 +54,7 @@ function choose(s: Siege): void {
     return pick ? play(s, pick.index, col, row) : false;
   };
   const stack = (row: number, list: typeof cards): boolean => {
-    const hosts = s.guards.filter((g) => g.row === row && isMeld(g.kind) && g.spec.reach > 3 && g.recipe.length < MAX_FUSION).sort((a, b) => b.recipe.length - a.recipe.length);
+    const hosts = s.guards.filter((g) => g.row === row && canFight(g.kind, g.recipe) && !isMount(g.kind) && g.spec.reach > 3 && g.recipe.length < MAX_FUSION).sort((a, b) => b.recipe.length - a.recipe.length);
     for (const host of hosts) for (const c of list) if (can(c.card) && canMerge(host, c.card.kind) && refusal(s, c.card, host.col, row) === null) return play(s, c.index, host.col, row);
     return false;
   };
@@ -61,16 +70,24 @@ function choose(s: Siege): void {
     if (stack(urgent.row, shooters)) return;
     if (producers >= 3) return;
   }
-  const want = Math.min(10, 2 + Math.floor(s.time / 11));
+  const want = brew ? Math.min(30, 2 + Math.floor(s.time / 9)) : Math.min(10, 2 + Math.floor(s.time / 11));
   if (maker && producers < want) {
     if (!can(maker.card)) return;
-    for (const col of [0, 1]) for (const row of [2, 1, 3, 0, 4]) if (!guardAt(s, col, row) && play(s, maker.index, col, row)) return;
+    const back = (): boolean => [0, 1].some((col) => [2, 1, 3, 0, 4].some((row) => !guardAt(s, col, row) && play(s, maker.index, col, row)));
+    if (!brew && back()) return;
+    // belakangnya penuh (atau emang sukanya gitu): dilebur ke penembak, powernya tetep keluar
+    const host = s.guards.filter((g) => isMeld(g.kind) && g.spec.reach > 3 && g.recipe.length < MAX_FUSION).sort((a, b) => b.recipe.length - a.recipe.length)[0];
+    if (host && play(s, maker.index, host.col, host.row)) return;
+    if (brew && back()) return;
   }
   const weakest = [...rows].sort((a, b) => a.power - b.power)[0];
   if (!weakest) return;
   if (weakest.power < 60 && place(shooters, [2, 3], weakest.row)) return;
   const bare = rows.find((r) => r.power > 0 && !r.mine.some((g) => g.maxHp > 550));
   if (bare && place(walls, [5, 6], bare.row)) return;
+  // penguat paling untung di baris yang penembaknya udah lumayan, tiap jenis satu
+  const lane = [...rows].sort((a, b) => b.power - a.power).find((r) => r.power > 40 && boosts.some((c) => can(c.card) && !s.guards.some((g) => g.row === r.row && [g.kind, ...g.recipe].includes(c.card.kind))));
+  if (lane && place(boosts.filter((c) => !s.guards.some((g) => g.row === lane.row && [g.kind, ...g.recipe].includes(c.card.kind))), [4, 5, 3], lane.row)) return;
   if (s.power < 200) return;
   for (const r of rows) {
     // tunggangan ditaruh di depan, terus dinaikin penusuk
@@ -96,8 +113,20 @@ function scatter(s: Siege): void {
   play(s, index, Math.floor(s.rng() * TILES), Math.floor(s.rng() * LANES));
 }
 
+/** Yang jauh nembus dan nyebar, yang deket nahan; asal = ngacak. */
+function evolve(s: Siege, skill: Skill): void {
+  for (const g of s.guards) {
+    for (let tier = pendingPick(g); tier; tier = pendingPick(g)) {
+      const front = g.spec.reach <= 3;
+      const crowd = s.guards.filter((o) => o !== g && Math.abs(o.col - g.col) <= 1 && Math.abs(o.row - g.row) <= 1 && canFight(o.kind, o.recipe)).length;
+      const wise = { 1: front ? 1 : 0, 2: front ? 1 : 0, 3: crowd >= 2 ? 1 : 0 } as const;
+      choosePick(s, g.id, skill.careless ? (s.rng() < 0.5 ? 0 : 1) : (skill.picks?.[tier - 1] ?? wise[tier]));
+    }
+  }
+}
+
 /** Mainin satu level sampai kelar (paling lama 10 menit waktu game). */
-export function autoplay(level: Level, owned: readonly GuardKind[], seed: number, ranks: Partial<Record<UnitKind, number>> = {}, skill: Skill = { think: 0.8, catch: 0.9 }): Siege {
+export function autoplay(level: Level, owned: readonly GuardKind[], seed: number, ranks: Ranks = {}, skill: Skill = { think: 0.8, catch: 0.9 }): Siege {
   const deck: GuardKind[] = [PRODUCER_OF[level.side], ...suggestDeck(level, owned.filter((k) => sideOf(k) === level.side))];
   const s = createSiege(level, deck, seed, ranks);
   const skipped = new Set<number>();
@@ -112,7 +141,8 @@ export function autoplay(level: Level, owned: readonly GuardKind[], seed: number
       else skipped.add(d.id);
     }
     if (skill.careless) scatter(s);
-    else choose(s);
+    else choose(s, skill.brew ?? false);
+    evolve(s, skill);
   }
   return s;
 }

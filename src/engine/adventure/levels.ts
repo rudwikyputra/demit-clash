@@ -106,12 +106,15 @@ const EASE: Record<Side, readonly [number, number, number]> = { penjaga: [0, 0.0
 
 /**
  * Pengali kerumunan tiap level, hasil `npm run tune:adventure`: strategi yang bener menang,
- * naruh asal kalah, dan makin ke belakang makin mepet. Level 1 sengaja dilonggarin buat belajar.
+ * naruh asal kalah, dan makin ke belakang makin mepet. Level 1 dan 2 sengaja dilonggarin buat belajar.
+ * Dunia 2 dan 3 diambil di tengah antara penghasil power yang di-upgrade dan yang nggak, biar upgrade itu untung tapi nggak wajib.
  */
 const TUNED: Record<Side, readonly number[]> = {
-  penjaga: [1.35, 1.8, 2.09, 1.59, 1.35, 0.9, 0.9, 0.69, 0.8, 0.54, 2.63, 1.77, 1.65, 1.3, 1.33, 1.08, 1.05, 0.69, 0.69, 0.9, 1.91, 1.69, 1.44, 0.94, 1.15, 0.94, 0.94, 0.94, 0.83, 0.87],
-  hantu: [1.4, 1.7, 1.91, 1.66, 1.55, 1.15, 0.94, 0.98, 0.98, 0.87, 2.38, 1.84, 1.15, 1.23, 1.44, 1.41, 1.15, 0.94, 0.85, 0.83, 2.09, 1.55, 1.26, 1.19, 1.26, 1.08, 1.08, 1.23, 1.01, 1.15],
+  penjaga: [1.83, 1.64, 1.85, 1.58, 1.43, 0.98, 0.74, 0.99, 1.02, 0.95, 2.92, 1.75, 1.6, 1.36, 1.31, 1.24, 0.88, 0.76, 0.68, 0.71, 1.38, 1.38, 1.31, 1.24, 1.3, 0.99, 0.84, 1.01, 0.84, 0.83],
+  hantu: [1.47, 1.25, 1.89, 1.18, 1.57, 0.79, 1.03, 0.89, 1, 1.03, 1.83, 1.39, 1.12, 1.06, 1.35, 1.38, 1, 0.81, 0.95, 0.85, 1.78, 1.92, 1.38, 1.26, 1.44, 1.2, 1.07, 1.05, 1.4, 1],
 };
+
+export const tunedAt = (side: Side, index: number): number => TUNED[side][index] ?? 1;
 
 export function levelAt(side: Side, index: number, tuned?: number): Level {
   const at = Math.max(0, Math.min(LEVEL_COUNT - 1, Math.floor(index)));
@@ -127,7 +130,7 @@ export function levelAt(side: Side, index: number, tuned?: number): Level {
   // level bos: kerumunannya kayak level 7, sisanya urusan bosnya
   const heat = boss ? 7 : number;
   const crowd = (CROWD[side][world] ?? 1) * (1 - (EASE[side][world] ?? 0) * (heat - 1));
-  const scale = tuned ?? TUNED[side][at] ?? 1;
+  const scale = tuned ?? tunedAt(side, at);
   const waves = boss ? 6 : 4 + Math.floor(number / 2);
   return {
     index: at, number, side, land,

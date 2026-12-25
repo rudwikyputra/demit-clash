@@ -3,13 +3,15 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { inflateSync } from "node:zlib";
 import { autoplay } from "../src/engine/adventure/autoplay.ts";
-import { EXTRA_KINDS, EXTRAS, type GuardKind, guardSpec, MAX_FUSION, merge, PRODUCER, type Tile, tierOf, TRAP } from "../src/engine/adventure/guards.ts";
+import { EXTRA_KINDS, EXTRAS, type GuardKind, guardSpec, makerEvery, makerHp, isMount, MAX_FUSION, merge, partsOf, PRODUCER, PRODUCER_OF, sideOf, type Tile, tile, tierOf, TRAP } from "../src/engine/adventure/guards.ts";
 import { LEVEL_COUNT, levelAt } from "../src/engine/adventure/levels.ts";
+import { addBrews, BREW_SLOTS, decodeBrew, encodeBrew, rate, rebuild } from "../src/engine/adventure/brews.ts";
+import { discover, ELEMENT_OF, ELEMENTS, isRecipe, MILESTONES, mixOf, REACTIONS, reactionBetween, RECIPE_IDS, recipesIn, SECRETS, SKILLS } from "../src/engine/adventure/recipes.ts";
 import { extraFrom, extrasOpen, finish, frontier, isOpen, mergeSaga, newSaga, parseSaga } from "../src/engine/adventure/saga.ts";
 import {
-  BREACH_X, canMerge, collect, createSiege, dig, guardAt, LANES, play, type Raider, refusal, rescuesLeft, type Siege, starsNow, step, suggestDeck, TILES,
+  BREACH_X, choosePick, collect, createSiege, dig, DROP_VALUE, forecast, guardAt, LANES, pendingPick, play, type Raider, refusal, rescuesLeft, type Siege, starsNow, step, suggestDeck, TILES,
 } from "../src/engine/adventure/siege.ts";
-import { newProfile, parseProfile, settleSaga, shopState } from "../src/engine/progress.ts";
+import { newProfile, parseProfile, settleRecipes, settleSaga, shopState } from "../src/engine/progress.ts";
 import { reconcile } from "../src/engine/sync.ts";
 import type { Side } from "../src/engine/types.ts";
 import { ROSTER, STARTERS, UNITS } from "../src/engine/units.ts";
@@ -112,18 +114,18 @@ test("satu karakter bisa fusion sampai 10 kali, tiap kali makin kuat, terus ment
   assert.equal(guardAt(s, 2, 2)?.spec.tier, 3);
 });
 
-test("evolusi di fusion ke-3, 6, dan 10; karakter kembar juga bisa", () => {
-  assert.deepEqual([0, 2, 3, 5, 6, 9, 10].map(tierOf), [0, 0, 1, 1, 2, 2, 3]);
+test("evolusi di fusion ke-2, 4, dan 6; karakter kembar juga bisa", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 10].map(tierOf), [0, 0, 1, 1, 2, 2, 3, 3]);
   const s = rich(["bocah"]);
   stack(s, 0, 0, 3, 1, 1);
   const g = guardAt(s, 1, 1);
   assert.equal(g?.spec.tier, 1);
   assert.match(g?.spec.name ?? "", /Juragan .* Jagoan/);
   const fused = s.events.filter((e) => e.type === "fuse");
-  assert.deepEqual(fused.map((e) => e.evolved), [false, false, true]);
+  assert.deepEqual(fused.map((e) => e.evolved), [false, true, false]);
 });
 
-test("evolusi 1 nembus ke belakang, evolusi 2 nyebar ke baris sebelah, evolusi 3 punya jurus pamungkas", () => {
+test("evolusi 1 nembus ke belakang, evolusi 2 nyebar ke baris sebelah, terus jurus besarnya kebuka", () => {
   const hurt = (count: number, seconds: number): { back: boolean; beside: boolean; ultimate: boolean } => {
     const s = rich(["bocah"]);
     quiet(s);
@@ -133,12 +135,12 @@ test("evolusi 1 nembus ke belakang, evolusi 2 nyebar ke baris sebelah, evolusi 3
     const beside = dummy(s, 4, 3, 1003);
     s.events = [];
     run(s, seconds);
-    return { back: back.hp < back.maxHp, beside: beside.hp < beside.maxHp, ultimate: s.events.some((e) => e.type === "ultimate") };
+    return { back: back.hp < back.maxHp, beside: beside.hp < beside.maxHp, ultimate: s.events.some((e) => e.type === "blast") };
   };
-  assert.deepEqual(hurt(2, 4), { back: false, beside: false, ultimate: false });
-  assert.deepEqual(hurt(3, 4), { back: true, beside: false, ultimate: false });
-  assert.deepEqual(hurt(6, 4), { back: true, beside: true, ultimate: false });
-  assert.equal(hurt(10, 12).ultimate, true);
+  assert.deepEqual(hurt(1, 4), { back: false, beside: false, ultimate: false });
+  assert.deepEqual(hurt(2, 4), { back: true, beside: false, ultimate: false });
+  assert.deepEqual({ ...hurt(4, 3), ultimate: null }, { back: true, beside: true, ultimate: null });
+  assert.equal(hurt(4, 12).ultimate, true, "jurus besar kebuka di evolusi kedua");
 });
 
 test("Tombak dan Leak nyerang 2 petak ke depan walau ada temen di depannya", () => {
@@ -171,7 +173,7 @@ test("jebakan: nggak ngalangin, siapnya nunggu, terus kena yang nginjek", () => 
     assert.ok(s.events.some((e) => e.type === "trap" && e.kind === kind));
     const [trap] = s.guards;
     if (TRAP[kind].uses === 1) assert.equal(trap, undefined, `${kind} sekali pake`);
-    else assert.equal(trap?.uses, TRAP[kind].uses - 1);
+    else assert.equal(trap?.uses[kind], TRAP[kind].uses - 1);
   }
 });
 
@@ -193,26 +195,357 @@ test("tunggangan: bisa berdiri sendiri, bisa dinaikin, dan penunggangnya masih b
   assert.ok(s.events.some((e) => e.type === "attack" && e.mount), "macannya ikut nyerang");
 });
 
-test("penghasil power cuma bisa digabung sama kembarannya, dan isinya jadi lebih banyak", () => {
-  const plain = (kind: GuardKind): Tile => ({ kind, recipe: [], mount: null });
-  assert.equal(merge(plain("jamu"), "bocah"), null);
-  assert.equal(merge(plain("bocah"), "jamu"), null);
-  assert.equal(merge(plain("bocah"), "pocong"), null);
-  assert.equal(merge(plain("pisang"), "bocah"), null);
-  assert.equal(merge(plain("maung"), "naga"), null);
-  assert.ok(merge(plain("jamu"), "jamu"));
-  const value = (count: number): number => {
-    const s = rich(["jamu"]);
-    s.nextSky = Infinity;
+test("penghasil power bisa fusion sama siapa aja: tetep ngasilin power dan dapet serangan pasangannya", () => {
+  for (const [maker, mate, side] of [["jamu", "bocah", "penjaga"], ["jenglot", "kunti", "hantu"]] satisfies [GuardKind, GuardKind, Side][]) {
+    // dua arah: pasangannya ditaruh di atas penghasil, atau kebalikannya
+    for (const [host, extra] of [[maker, mate], [mate, maker]] satisfies [GuardKind, GuardKind][]) {
+      const s = rich([host, extra], side);
+      quiet(s);
+      stack(s, 0, 1, 1, 1, 2);
+      const g = guardAt(s, 1, 2);
+      assert.equal(g?.kind, host);
+      assert.equal(g?.spec.style, guardSpec(mate).style);
+      assert.equal(g?.spec.dmg, guardSpec(mate).dmg);
+      assert.ok(g && g.maxHp > guardSpec(mate).hp);
+      assert.ok(g.spec.cooldown <= guardSpec(mate).cooldown && g.spec.cooldown > guardSpec(mate).cooldown * 0.95, "nggak ikut dicepetin penghasilnya");
+      const foe = dummy(s, 4, 2);
+      run(s, PRODUCER.first + 0.3);
+      assert.ok(foe.hp < foe.maxHp, `${host}+${extra} nyerang`);
+      assert.equal(s.drops.length, 1, `${host}+${extra} ngasilin power`);
+      assert.equal(s.drops[0]?.value, DROP_VALUE);
+    }
+  }
+});
+
+test("penghasil polos cuma ngasilin power; makin banyak dilebur makin gede isinya, termasuk di badan campuran", () => {
+  const value = (count: number, fighter: boolean): number => {
+    const s = rich(["jamu", "bocah"]);
+    quiet(s);
     stack(s, 0, 0, count, 0, 0);
+    if (fighter) {
+      again(s);
+      assert.ok(play(s, 1, 0, 0));
+    }
+    const foe = dummy(s, 3, 0);
     run(s, PRODUCER.first + 0.3);
+    assert.equal(foe.hp < foe.maxHp, fighter);
     return s.drops[0]?.value ?? 0;
   };
-  assert.equal(value(2), value(0) * 3);
+  assert.equal(value(2, false), DROP_VALUE * 3);
+  assert.equal(value(2, true), DROP_VALUE * 3);
+  const s = rich(["jamu"]);
+  stack(s, 0, 0, 10, 0, 0);
+  assert.equal(guardAt(s, 0, 0)?.spec.tier, 0, "tanpa petarung nggak ada serangan yang berevolusi");
+});
+
+test("ngelebur penghasil power nggak nurunin level karakter dan nggak ngulang jam powernya", () => {
+  const s = createSiege(levelAt("penjaga", 0), ["bocah", "jamu"], 5, { bocah: 5 });
+  quiet(s);
+  stack(s, 0, 1, 1, 1, 1);
+  assert.equal(guardAt(s, 1, 1)?.rank, 5);
+  const due = guardAt(s, 1, 1)?.nextPower;
+  run(s, 2);
+  again(s);
+  assert.ok(play(s, 0, 1, 1));
+  assert.equal(guardAt(s, 1, 1)?.nextPower, due);
+  assert.equal(guardAt(s, 1, 1)?.rank, 5);
+});
+
+test("penghasil power yang di-upgrade: darahnya nambah dan powernya lebih sering keluar, juga pas udah dilebur", () => {
+  const drops = (rank: number, fused: boolean): number => {
+    const s = createSiege(levelAt("penjaga", 0), ["jamu", "bocah"], 5, { jamu: rank });
+    quiet(s);
+    stack(s, 0, 1, fused ? 1 : 0, 0, 0);
+    s.events = [];
+    run(s, 60);
+    return s.events.filter((e) => e.type === "drop").length;
+  };
+  const hp = (rank: number): number | undefined => {
+    const s = createSiege(levelAt("penjaga", 0), ["jamu"], 5, { jamu: rank });
+    stack(s, 0, 0, 0, 0, 0);
+    return guardAt(s, 0, 0)?.maxHp;
+  };
+  assert.equal(hp(1), PRODUCER.hp);
+  assert.equal(hp(5), makerHp(5));
+  assert.ok(makerHp(5) > PRODUCER.hp && makerEvery(5) < makerEvery(1));
+  assert.equal(makerEvery(1), PRODUCER.every);
+  for (const fused of [false, true]) assert.ok(drops(5, fused) > drops(1, fused), `dilebur: ${fused}`);
+});
+
+test("semua yang sekubu bisa dilebur, termasuk jebakan dan tunggangan; beda kubu dan yang udah mentok ditolak", () => {
+  assert.equal(merge(tile("bocah"), "pocong"), null);
+  assert.equal(merge(tile("jamu"), "jenglot"), null);
+  const mine: GuardKind[] = [...ROSTER.penjaga, "jamu", "tombak", "pisang", "mercon", "maung", "naga"];
+  for (const a of mine) for (const b of mine) {
+    const made = merge(tile(a), b);
+    assert.ok(made, `${a} + ${b}`);
+    assert.deepEqual([...partsOf(made)].sort(), [a, b].sort(), "bahannya nggak ada yang ilang");
+  }
+  assert.deepEqual(merge(tile("pisang"), "bocah"), { ...tile("bocah"), recipe: ["pisang"] }, "jebakannya dipungut");
+  assert.equal(merge(tile("jamu"), "maung")?.mount, "maung");
+  const pack = merge(tile("maung"), "naga");
+  assert.ok(pack);
+  const rider = merge(pack, "bocah");
+  assert.deepEqual([rider?.kind, rider?.mount, rider?.herd], ["bocah", "maung", ["naga"]]);
+  assert.equal(merge({ ...tile("bocah", new Array<GuardKind>(MAX_FUSION).fill("bocah")) }, "naga"), null);
+});
+
+test("jebakan ditumpuk: jatahnya nambah, dua jenis kena bareng", () => {
+  const s = rich(["pisang", "mercon"]);
+  quiet(s);
+  stack(s, 0, 0, 1, 4, 2);
+  assert.equal(guardAt(s, 4, 2)?.uses.pisang, TRAP.pisang.uses * 2);
+  again(s);
+  assert.ok(play(s, 1, 4, 2));
+  const foe = dummy(s, 4, 2);
+  run(s, TRAP.mercon.arm + 0.5);
+  const sprung = s.events.flatMap((e) => (e.type === "trap" ? [e.kind] : []));
+  assert.ok(sprung.includes("pisang") && sprung.includes("mercon"));
+  assert.ok(foe.hp < foe.maxHp);
+  assert.equal(guardAt(s, 4, 2)?.uses.pisang, TRAP.pisang.uses * 2 - 1, "pisangnya masih sisa");
+});
+
+test("jebakan yang dibawa karakter aktif sendiri, terus ngisi lagi", () => {
+  const s = rich(["hansip", "pisang"]);
+  quiet(s);
+  stack(s, 0, 1, 1, 3, 2);
+  const g = guardAt(s, 3, 2);
+  assert.ok(g);
+  g.stunUntil = 0;
+  const seconds: number[] = [];
+  for (let i = 0; i < 20 / 0.05; i++) {
+    if (s.raiders.length === 0) dummy(s, 4, 2);
+    for (const r of s.raiders) r.x = 4;
+    s.events = [];
+    step(s);
+    if (s.events.some((e) => e.type === "trap")) seconds.push(s.time);
+  }
+  assert.ok(seconds.length >= 2, "nggak abis sekali pake");
+  assert.ok((seconds[1] ?? 0) - (seconds[0] ?? 0) > 5, "tapi ada jedanya");
+});
+
+test("tiap pasangan elemen punya satu reaksi, dan semuanya bisa dibikin di dua kubu", () => {
+  for (const a of ELEMENTS) for (const b of ELEMENTS) assert.equal(reactionBetween(a, b) !== null, a !== b);
+  for (const side of SIDES) {
+    const pool = [...ROSTER[side], PRODUCER_OF[side], ...EXTRA_KINDS.filter((k) => EXTRAS[k].side === side)];
+    for (const { pair } of REACTIONS) for (const e of pair) assert.ok(pool.some((k) => ELEMENT_OF[k] === e), `${side} punya ${e}`);
+  }
+  assert.equal(mixOf(["bocah", "bocah"]).reaction, null, "elemen kembar nggak bereaksi");
+  assert.equal(mixOf(["bocah", "sate", "bakso", "bakso"]).reaction?.id, "lumpur", "dua elemen terbanyak yang nyala");
+  assert.ok(mixOf(["sate", "sate", "bakso", "bakso"]).force > mixOf(["sate", "bakso"]).force);
+});
+
+test("semua reaksi beneran kerja: nambah sakit, nahan, atau ngelindungin", () => {
+  for (const reaction of REACTIONS) {
+    const pairs = SIDES.flatMap((side) => ROSTER[side].flatMap((a) => ROSTER[side].map((b) => [a, b] as const)));
+    const pair = pairs.find(([a, b]) => guardSpec(a).reach > 3 && a !== b && mixOf([a, b]).reaction === reaction);
+    assert.ok(pair, reaction.name);
+    const s = rich([...pair], sideOf(pair[0]));
+    quiet(s);
+    stack(s, 0, 1, 1, 2, 2);
+    const main = dummy(s, 4, 2, 1);
+    dummy(s, 5, 2, 2);
+    dummy(s, 4.4, 1, 3);
+    if (reaction.id === "arwah-api") main.hp = 40;
+    const g = guardAt(s, 2, 2);
+    assert.ok(g);
+    if (reaction.id === "berkah") g.hp = g.maxHp * 0.5;
+    if (reaction.id === "gema" || reaction.id === "batu") {
+      // yang ini nempel di serangan dan badan, jadi dicek langsung
+      main.x = 3;
+      main.spec = { ...main.spec, dmg: 50 };
+    }
+    run(s, 9);
+    assert.ok(s.events.some((e) => e.type === "react" && e.id === reaction.id), `${reaction.name} nyala`);
+  }
+});
+
+test("semua resep rahasia bisa dibikin dari dua urutan, dan ngasih bonusnya", () => {
+  assert.equal(new Set(RECIPE_IDS).size, RECIPE_IDS.length);
+  for (const r of SECRETS) {
+    for (const order of [r.need, [...r.need].reverse()]) {
+      const [first, ...rest] = order;
+      assert.ok(first);
+      const made = rest.reduce<Tile | null>((t, k) => t && merge(t, k), tile(first));
+      assert.ok(made, r.name);
+      assert.ok(order.every((k) => sideOf(k) === r.side));
+      assert.ok(recipesIn(partsOf(made)).includes(r.id), r.name);
+      const spec = guardSpec(made.kind, made.recipe, made.mount ? [made.mount, ...made.herd] : []);
+      assert.ok(spec.gifts.includes(r.gift));
+      assert.ok(r.extra.every((a) => spec.abilities.includes(a)));
+      if (r.need.length === 2 && !made.mount && !isMount(made.kind)) assert.equal(spec.name, r.name);
+    }
+  }
+});
+
+test("tiap evolusi milih satu dari dua jurus, dan pilihannya kebawa ke fusion berikutnya", () => {
   const s = rich(["bocah"]);
-  play(s, 0, 0, 0);
-  const g = guardAt(s, 0, 0);
-  assert.ok(g && canMerge(g, "emak") && !canMerge(g, "mercon"));
+  quiet(s);
+  stack(s, 0, 0, 1, 1, 2);
+  const id = guardAt(s, 1, 2)?.id ?? 0;
+  assert.equal(choosePick(s, id, 1), false, "belum evolusi, belum boleh milih");
+  again(s);
+  play(s, 0, 1, 2);
+  const g = guardAt(s, 1, 2);
+  assert.ok(g);
+  assert.equal(pendingPick(g), 1);
+  assert.ok(choosePick(s, g.id, 1));
+  assert.equal(pendingPick(g), null);
+  assert.equal(choosePick(s, g.id, 0), false, "nggak bisa diganti");
+  assert.ok(s.events.some((e) => e.type === "skill" && e.name === SKILLS[1][1].name));
+  // Beruntun: nggak nembus, tapi lebih sering kena
+  const front = dummy(s, 4, 2, 1);
+  const back = dummy(s, 5, 2, 2);
+  run(s, 5);
+  assert.equal(back.hp, back.maxHp);
+  assert.ok(front.hp < front.maxHp);
+  for (let i = 0; i < 2; i++) {
+    again(s);
+    play(s, 0, 1, 2);
+  }
+  const grown = guardAt(s, 1, 2);
+  assert.deepEqual(grown?.picks, [1]);
+  assert.equal(grown && pendingPick(grown), 2);
+});
+
+test("ramalan sebelum naruh cocok sama yang kejadian", () => {
+  const s = rich(["hansip", "emak"]);
+  play(s, 0, 4, 2);
+  const g = guardAt(s, 4, 2);
+  assert.ok(g);
+  const guess = forecast(g, "emak");
+  assert.deepEqual([...guess].sort(), ["pasir", "ronda"]);
+  play(s, 1, 4, 2);
+  assert.deepEqual(s.events.flatMap((e) => (e.type === "mix" ? [e.found] : [])), [guess]);
+  assert.deepEqual(forecast(g, "pocong"), []);
+});
+
+test("buku resep: penemuan baru ngasih poin sekali, tonggaknya juga, dan dua HP digabung", () => {
+  const start = newProfile();
+  const { profile, news } = settleRecipes(start, ["pasir", "ronda"]);
+  assert.deepEqual(news.fresh, ["pasir", "ronda"]);
+  assert.equal(profile.points, 65);
+  assert.equal(settleRecipes(profile, ["pasir"]).profile, profile, "yang udah ketemu nggak dibayar lagi");
+  assert.equal(discover(RECIPE_IDS.slice(0, 4), RECIPE_IDS.slice(4, 5)).milestone?.at, MILESTONES[0]?.at);
+  const old: Record<string, unknown> = { ...profile };
+  delete old["recipes"];
+  assert.deepEqual(parseProfile(old)?.recipes, []);
+  assert.deepEqual(parseProfile({ ...profile, recipes: ["pasir", "pasir", "ngaco", 3] })?.recipes, ["pasir"]);
+  assert.ok(!isRecipe("ngaco"));
+  const other = { ...start, recipes: ["uap"] };
+  const { next } = reconcile({ profile, updated: 5, base: 1 }, { profile: other, updated: 6, base: 0 }, 10);
+  assert.deepEqual([...next.profile.recipes].sort(), ["pasir", "ronda", "uap"]);
+});
+
+test("kode racikan: bolak-balik utuh, urutan nggak ngaruh, yang ngaco ditolak", () => {
+  const made: Tile = { kind: "bocah", recipe: ["emak", "pisang", "jamu", "sate"], mount: "maung", herd: ["naga"], picks: [1, 0] };
+  const code = encodeBrew(made);
+  assert.ok(code.length <= 16 && /^[A-Za-z0-9.-]+$/.test(code), "pendek dan aman buat link");
+  const back = decodeBrew(` ${code} `);
+  assert.ok(back);
+  assert.equal(encodeBrew(back), code);
+  assert.deepEqual([...partsOf(back)].sort(), [...partsOf(made)].sort());
+  assert.deepEqual(back.picks, [1, 0]);
+  assert.equal(encodeBrew({ ...made, recipe: [...made.recipe].reverse() }), code);
+  assert.ok(rebuild(back));
+  for (const bad of ["", "DC", "halo", `${code}x`, code.slice(0, -2), `DC${"A".repeat(40)}`, encodeBrew({ ...made, recipe: ["pocong"] }), encodeBrew({ ...made, recipe: [], picks: [1, 1, 1] })]) {
+    assert.equal(decodeBrew(bad), null, bad);
+  }
+});
+
+test("racikan yang makin tebel dan campur nilainya makin gede; buku nyimpen yang paling kuat", () => {
+  const at = (n: number): Tile => tile("bocah", new Array<GuardKind>(n).fill("emak"));
+  for (let n = 1; n < MAX_FUSION; n++) assert.ok(rate(at(n + 1)).total > rate(at(n)).total);
+  const codes = Array.from({ length: MAX_FUSION }, (_, i) => encodeBrew(at(i + 1)));
+  const mates: GuardKind[] = ["sate", "bakso", "silat", "pakrt", "ustaz"];
+  for (const a of mates) for (const b of mates) codes.push(encodeBrew(tile("hansip", [a, b])));
+  const book = addBrews([], [...codes, "ngaco"]);
+  assert.equal(book.length, BREW_SLOTS);
+  assert.equal(book[0], encodeBrew(at(MAX_FUSION)));
+  assert.deepEqual(addBrews(book, codes), book, "yang sama nggak dobel");
+});
+
+test("fusion sampai evolusi terakhir kekejar dalam satu level biasa, dengan tempo orang beneran", () => {
+  for (const side of SIDES) {
+    const index = 8;
+    const owned: GuardKind[] = [...STARTERS[side], ...EXTRA_KINDS.filter((k) => EXTRAS[k].side === side && EXTRAS[k].after < index)];
+    const deepest = [1, 2, 3, 4, 5, 6, 7].map((seed) => {
+      let top = 0;
+      const s = autoplay(levelAt(side, index), owned, seed * 17, {}, { think: 2, catch: 0.75, brew: true });
+      for (const g of s.guards) top = Math.max(top, g.recipe.length);
+      return top;
+    });
+    assert.ok(deepest.filter((n) => n >= 6).length >= 4, `${side}: ${deepest.join(" ")}`);
+  }
+});
+
+test("jurus besar: tiap jenis kena sesuai jangkauannya, dan racikan beda jurusnya beda", () => {
+  const kinds = new Set(REACTIONS.map((r) => r.blast));
+  assert.ok(kinds.size >= 8);
+  const cast = (kind: GuardKind, mates: readonly GuardKind[], seconds: number): { kinds: Set<string>; hurt: boolean[] } => {
+    const s = rich([kind, ...mates], sideOf(kind));
+    quiet(s);
+    again(s);
+    play(s, 0, 1, 2);
+    mates.forEach((_, i) => {
+      again(s);
+      assert.ok(play(s, i + 1, 1, 2));
+    });
+    // nggak nembak: yang diliat cuma jurus besarnya
+    for (const g of s.guards) g.nextAttack = Infinity;
+    const foes = [dummy(s, 4, 2, 1), dummy(s, 8, 2, 2), dummy(s, 5, 0, 3), dummy(s, 6, 4, 4)];
+    const used = new Set<string>();
+    s.events = [];
+    run(s, seconds);
+    for (const e of s.events) if (e.type === "blast") used.add(e.kind);
+    return { kinds: used, hurt: foes.map((f) => f.hp < f.maxHp) };
+  };
+  const row = cast("ustaz", [], 6);
+  assert.deepEqual([...row.kinds], ["laser"]);
+  assert.deepEqual(row.hurt, [true, true, false, false], "laser cuma barisnya, tapi sampai ujung");
+  assert.deepEqual(cast("gende", [], 6).hurt, [true, true, true, true], "gempa kena semua baris");
+  const deep: GuardKind[] = ["naga", "mercon", "sate", "sate", "bocah", "bocah", "bocah"];
+  const doom = cast("sate", deep, 7);
+  assert.deepEqual([...doom.kinds], ["nuklir"]);
+  assert.deepEqual(doom.hurt, [true, true, true, true]);
+  assert.ok(!cast("sate", ["naga", "mercon"], 7).kinds.has("nuklir"), "nuklir cuma buat yang udah evolusi terakhir");
+});
+
+test("penguat: peluru yang lewat jadi lebih sakit, dobel, atau mantul; yang di belakangnya nggak ngaruh", () => {
+  const total = (side: Side, shooter: GuardKind, boost: GuardKind | null, col = 4): { main: number; side: number; burning: boolean; weak: boolean } => {
+    const s = rich([shooter, ...(boost ? [boost] : [])], side);
+    quiet(s);
+    again(s);
+    play(s, 0, 2, 2);
+    if (boost) play(s, 1, col, 2);
+    const main = dummy(s, 7, 2, 1);
+    const beside = dummy(s, 7, 1, 2);
+    run(s, 10);
+    return { main: main.maxHp - main.hp, side: beside.maxHp - beside.hp, burning: main.burnUntil > 0, weak: main.weakUntil > 0 };
+  };
+  const plain = total("penjaga", "sumpit", null);
+  const fire = total("penjaga", "sumpit", "obor");
+  assert.ok(fire.main > plain.main * 1.5 && fire.burning);
+  assert.ok(total("penjaga", "sumpit", "gong").main > plain.main * 1.6);
+  assert.equal(total("penjaga", "sumpit", "obor", 1).main, plain.main, "penguat di belakang penembak nggak dilewatin");
+  const bone = total("hantu", "jerangkong", null);
+  const cursed = total("hantu", "jerangkong", "menyan");
+  assert.ok(cursed.main > bone.main * 1.4 && cursed.weak);
+  assert.equal(bone.side, 0);
+  assert.ok(total("hantu", "jerangkong", "cermin").side > 0, "cermin mantulin ke baris sebelah");
+});
+
+test("Ki Dalang dan Kuyang nyerang tiga baris, walau baris sendiri kosong", () => {
+  for (const kind of ["dalang", "kuyang"] satisfies GuardKind[]) {
+    const s = rich([kind], EXTRAS[kind].side);
+    quiet(s);
+    play(s, 0, 1, 2);
+    const foes = [dummy(s, 5, 1, 1), dummy(s, 6, 3, 2)];
+    const far = dummy(s, 5, 0, 3);
+    run(s, 8);
+    assert.ok(foes.every((f) => f.hp < f.maxHp), kind);
+    assert.equal(far.hp, far.maxHp);
+  }
 });
 
 test("karakter khusus kebuka satu-satu dari menang level", () => {
@@ -343,12 +676,13 @@ test("strategi yang bener menang, naruh asal kalah", () => {
       const world = Math.floor(index / 10);
       const units = ROSTER[side].filter((k) => UNITS[k].starter || (world > 0 && UNITS[k].origin === "nusantara") || (world > 1 && UNITS[k].origin === "jepang"));
       const owned: GuardKind[] = [...units, ...EXTRA_KINDS.filter((k) => EXTRAS[k].side === side && EXTRAS[k].after < index)];
-      const ranks = Object.fromEntries(units.map((k) => [k, 1 + world]));
+      // sama kayak anggapan di tools/balance-adventure.ts: semua di-upgrade seperlunya, termasuk penghasil powernya
+      const ranks = Object.fromEntries([...units, PRODUCER_OF[side]].map((k) => [k, 1 + world]));
       const wins = (careless: boolean): number =>
-        [1, 2, 3, 4, 5].filter((seed) => autoplay(levelAt(side, index), owned, seed * 31, ranks, { think: 0.9, catch: 0.88, careless }).result === "menang").length;
+        [1, 2, 3, 4, 5, 6, 7, 8].filter((seed) => autoplay(levelAt(side, index), owned, seed * 31, ranks, careless ? { think: 2, catch: 0.75, careless } : { think: 0.9, catch: 0.88 }).result === "menang").length;
       const [smart, random] = [wins(false), wins(true)];
-      assert.ok(smart >= 3, `${side} level ${index + 1}: yang mikir menang ${smart} dari 5`);
-      assert.ok(random <= 1, `${side} level ${index + 1}: yang asal menang ${random} dari 5`);
+      assert.ok(smart >= 5, `${side} level ${index + 1}: yang mikir menang ${smart} dari 8`);
+      assert.ok(random <= 2, `${side} level ${index + 1}: yang asal menang ${random} dari 8`);
     }
     const first = autoplay(levelAt(side, 0), STARTERS[side], 2);
     assert.equal(first.result, "menang");

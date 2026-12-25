@@ -1,4 +1,7 @@
 import type { Origin, Side, SkillKind, UnitKind } from "./types.ts";
+import { isProducer, isShopKind, type Ranks, type ShopKind } from "./adventure/guards.ts";
+import { addBrews, parseBrews } from "./adventure/brews.ts";
+import { discover, type Discovery, isRecipe, type RecipeId } from "./adventure/recipes.ts";
 import { finish, landsBeaten, newSaga, parseSaga, type Prize, type Saga, type Stars } from "./adventure/saga.ts";
 import { isUnitKind, PRICE, ROSTER, SKILL_KINDS, STARTERS, UNITS } from "./units.ts";
 
@@ -32,14 +35,20 @@ export interface Profile {
   /** karakter yang udah dibeli, dua kubu jadi satu */
   owned: readonly UnitKind[];
   /** level upgrade tiap karakter; yang nggak ada = level 1 */
-  ranks: Partial<Record<UnitKind, number>>;
+  ranks: Ranks;
   skills: readonly SkillKind[];
   /** bintang mode adventure */
   saga: Saga;
+  /** resep fusion yang udah pernah ketemu */
+  recipes: readonly RecipeId[];
+  /** racikan terkuat bikinan sendiri, bentuknya kode */
+  brews: readonly string[];
+  /** racikan temen yang disimpen buat dicoba */
+  saved: readonly string[];
 }
 
 export function newProfile(): Profile {
-  return { level: 1, stars: 0, best: 1, points: 0, owned: [], ranks: {}, skills: ["beku", "tameng", "meteor"], saga: newSaga() };
+  return { level: 1, stars: 0, best: 1, points: 0, owned: [], ranks: {}, skills: ["beku", "tameng", "meteor"], saga: newSaga(), recipes: [], brews: [], saved: [] };
 }
 
 export interface Report {
@@ -95,6 +104,20 @@ export function settleSaga(profile: Profile, side: Side, index: number, stars: S
   };
 }
 
+/** Resep yang baru ketemu dicatet saat itu juga, walau levelnya nanti kalah. */
+export function settleRecipes(profile: Profile, found: readonly RecipeId[]): { profile: Profile; news: Discovery } {
+  const news = discover(profile.recipes, found);
+  return { profile: news.fresh.length === 0 ? profile : { ...profile, recipes: news.recipes, points: profile.points + news.points }, news };
+}
+
+/** Racikan dari lapangan masuk buku; yang disimpen cuma yang paling kuat. */
+export function noteBrews(profile: Profile, codes: readonly string[]): Profile {
+  const brews = addBrews(profile.brews, codes);
+  return brews.length === profile.brews.length && brews.every((c, i) => c === profile.brews[i]) ? profile : { ...profile, brews };
+}
+export const saveBrew = (profile: Profile, code: string): Profile => ({ ...profile, saved: addBrews(profile.saved, [code]) });
+export const dropBrew = (profile: Profile, code: string): Profile => ({ ...profile, saved: profile.saved.filter((c) => c !== code) });
+
 /** Keluar di tengah pertandingan: bintang ilang kayak kalah, tanpa poin (biar nggak bisa ditambang). */
 export function forfeit(profile: Profile): Profile {
   return { ...settle(profile, false, false).profile, points: profile.points };
@@ -104,19 +127,20 @@ export const MAX_RANK = 5;
 /** harga naik ke level berikutnya = level sekarang kali segini */
 const UPGRADE_STEP = 150;
 
-export const rankOf = (profile: Profile, kind: UnitKind): number => profile.ranks[kind] ?? 1;
+export const rankOf = (profile: Profile, kind: ShopKind): number => profile.ranks[kind] ?? 1;
 export const upgradeCost = (rank: number): number => rank * UPGRADE_STEP;
 
 export type UpgradeState = "belum-punya" | "mentok" | "kurang" | "bisa";
 
-export function upgradeState(profile: Profile, kind: UnitKind): UpgradeState {
-  if (!UNITS[kind].starter && !profile.owned.includes(kind)) return "belum-punya";
+export function upgradeState(profile: Profile, kind: ShopKind): UpgradeState {
+  // penghasil power udah punya dari awal
+  if (!isProducer(kind) && !UNITS[kind].starter && !profile.owned.includes(kind)) return "belum-punya";
   const rank = rankOf(profile, kind);
   if (rank >= MAX_RANK) return "mentok";
   return profile.points >= upgradeCost(rank) ? "bisa" : "kurang";
 }
 
-export function upgrade(profile: Profile, kind: UnitKind): Profile | null {
+export function upgrade(profile: Profile, kind: ShopKind): Profile | null {
   if (upgradeState(profile, kind) !== "bisa") return null;
   const rank = rankOf(profile, kind);
   return { ...profile, points: profile.points - upgradeCost(rank), ranks: { ...profile.ranks, [kind]: rank + 1 } };
@@ -179,7 +203,7 @@ export function parseRanks(value: unknown): Profile["ranks"] {
   if (typeof value !== "object" || value === null) return {};
   const ranks: Profile["ranks"] = {};
   for (const [kind, rank] of Object.entries(value)) {
-    if (isUnitKind(kind) && whole(rank, 2)) ranks[kind] = Math.min(MAX_RANK, rank);
+    if (isShopKind(kind) && whole(rank, 2)) ranks[kind] = Math.min(MAX_RANK, rank);
   }
   return ranks;
 }
@@ -196,6 +220,9 @@ export function parseProfile(value: unknown): Profile | null {
   return {
     level, stars, best, points, ranks,
     saga: "saga" in value ? parseSaga(value.saga) : newSaga(),
+    recipes: "recipes" in value && Array.isArray(value.recipes) ? [...new Set(value.recipes.filter(isRecipe))] : [],
+    brews: "brews" in value ? parseBrews(value.brews) : [],
+    saved: "saved" in value ? parseBrews(value.saved) : [],
     owned: [...new Set(owned)],
     skills: picked.length === SKILL_SLOTS ? picked : newProfile().skills,
   };
