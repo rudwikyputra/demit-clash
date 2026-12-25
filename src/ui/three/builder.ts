@@ -138,6 +138,8 @@ export interface Materials {
   unit: Record<Side, MeshStandardMaterial>;
   /** bidak model tanah liat */
   clay: Record<Side, MeshStandardMaterial>;
+  /** sama kayak `clay`, tepinya nyala: buat yang udah level mentok atau evolusi tinggi */
+  radiant: Record<Side, MeshStandardMaterial>;
   /** garis tepi bidak */
   outline: Record<Side, MeshBasicMaterial>;
 }
@@ -164,6 +166,7 @@ export function createMaterials(): Materials {
     prop: new MeshStandardMaterial({ map, vertexColors: true, roughness: 0.86, metalness: 0 }),
     unit: { hantu: unit("#8f6bff"), penjaga: unit("#ff9d3d") },
     clay: { hantu: clayMaterial("#a586ff", 0.95), penjaga: clayMaterial("#ffc46e", 0.85) },
+    radiant: { hantu: clayMaterial("#c79bff", 2.6), penjaga: clayMaterial("#ffd75a", 2.3) },
     outline: { hantu: outlineMaterial("#160830", 0.009), penjaga: outlineMaterial("#2a1204", 0.009) },
   };
 }

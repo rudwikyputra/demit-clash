@@ -11,6 +11,7 @@
     "balance": "node tools/balance.ts",
     "bake:adventure": "node tools/bake-adventure.ts",
     "balance:adventure": "node tools/balance-adventure.ts",
+    "tune:adventure": "node tools/balance-adventure.ts --tune",
     "check": "npm run typecheck && npm run lint && npm test && npm run build",
     "bake": "node tools/bake.ts"
   },

@@ -1,51 +1,67 @@
-/** Pemain otomatis sederhana, buat nyetel susahnya level (`npm run balance:adventure`) dan test. */
+/**
+ * Dua pemain otomatis buat nyetel susahnya level dan test: yang mikir (`choose`) dan yang naruh asal (`scatter`).
+ * Targetnya: yang mikir menang, yang asal kalah.
+ */
 import type { UnitKind } from "../types.ts";
-import { UNITS } from "../units.ts";
-import { type GuardKind, guardSpec, isProducer, PRODUCER_OF } from "./guards.ts";
+import { type GuardKind, guardSpec, isMeld, isMount, isProducer, isTrap, MAX_FUSION, PRODUCER_OF, sideOf } from "./guards.ts";
 import type { Level } from "./levels.ts";
-import { type Card, collect, createSiege, type Guard, guardAt, LANES, play, refusal, type Siege, step, suggestDeck, TILES } from "./siege.ts";
+import { canMerge, type Card, collect, createSiege, type Guard, guardAt, LANES, play, refusal, type Siege, step, suggestDeck, TILES } from "./siege.ts";
 
 export interface Skill {
   /** detik antar keputusan */
   think: number;
   /** peluang tiap power yang jatuh keambil */
   catch: number;
+  /** naruh asal, nggak pake mikir */
+  careless?: boolean;
 }
 
-const dps = (g: Guard): number => (g.spec.dmg / g.spec.cooldown) * (g.spec.reach > 3 ? 1 : 0.5);
+const dps = (g: Guard): number => (g.spec.dmg / g.spec.cooldown) * (g.spec.reach > 3 ? 1 + 0.35 * g.spec.tier : 0.5) + (g.mount ? (g.mount.spec.dmg / g.mount.spec.cooldown) * 0.8 : 0);
 
 function choose(s: Siege): void {
   const cards = s.cards.map((card, index) => ({ card, index, spec: guardSpec(card.kind) }));
   const can = (card: Card): boolean => s.time >= card.readyAt && s.power >= card.cost;
   const free = (cols: readonly number[], row: number): number | undefined => cols.find((c) => !guardAt(s, c, row));
-  const producers = s.guards.filter((g) => isProducer(g.kind)).length;
+  const makers = s.guards.filter((g) => isProducer(g.kind));
+  const producers = makers.reduce((n, g) => n + 1 + g.recipe.length, 0);
   const maker = cards.find((c) => isProducer(c.card.kind));
-  const shooters = cards.filter((c) => c.spec.reach > 3).sort((a, b) => b.spec.dmg / b.spec.cooldown - a.spec.dmg / a.spec.cooldown);
-  const walls = cards.filter((c) => !isProducer(c.card.kind) && c.spec.hp > 550);
-  const melee = cards.filter((c) => !isProducer(c.card.kind) && c.spec.reach <= 3 && c.spec.hp <= 550);
+  const fighters = cards.filter((c) => isMeld(c.card.kind));
+  const shooters = fighters.filter((c) => c.spec.reach > 3).sort((a, b) => b.spec.dmg / b.spec.cooldown - a.spec.dmg / a.spec.cooldown);
+  const walls = fighters.filter((c) => c.spec.hp > 550);
+  const melee = fighters.filter((c) => c.spec.reach <= 3 && c.spec.hp <= 550);
+  const traps = cards.filter((c) => isTrap(c.card.kind)).sort((a, b) => b.card.cost - a.card.cost);
+  const mounts = cards.filter((c) => isMount(c.card.kind));
 
   const rows = Array.from({ length: LANES }, (_, row) => {
     const foes = s.raiders.filter((r) => r.row === row);
-    const mine = s.guards.filter((g) => g.row === row && !isProducer(g.kind));
+    const mine = s.guards.filter((g) => g.row === row && !isProducer(g.kind) && !isTrap(g.kind));
     const threat = foes.reduce((n, r) => n + r.hp * (r.x < 5 ? 1.6 : 1), 0);
     return { row, foes, mine, threat, power: mine.reduce((n, g) => n + dps(g), 0), nearest: Math.min(99, ...foes.map((r) => r.x)) };
   });
-  const urgent = rows.filter((r) => r.threat > 0 && r.threat > r.power * Math.max(4, r.nearest * 4.5)).sort((a, b) => a.nearest - b.nearest)[0];
-
   const place = (list: typeof cards, cols: readonly number[], row: number): boolean => {
     const col = free(cols, row);
     if (col === undefined) return false;
     const pick = list.find((c) => can(c.card));
     return pick ? play(s, pick.index, col, row) : false;
   };
+  const stack = (row: number, list: typeof cards): boolean => {
+    const hosts = s.guards.filter((g) => g.row === row && isMeld(g.kind) && g.spec.reach > 3 && g.recipe.length < MAX_FUSION).sort((a, b) => b.recipe.length - a.recipe.length);
+    for (const host of hosts) for (const c of list) if (can(c.card) && canMerge(host, c.card.kind) && refusal(s, c.card, host.col, row) === null) return play(s, c.index, host.col, row);
+    return false;
+  };
+
+  const urgent = rows.filter((r) => r.threat > 0 && r.threat > r.power * Math.max(4, r.nearest * 4.5)).sort((a, b) => a.nearest - b.nearest)[0];
   if (urgent) {
+    const spot = Math.floor(urgent.nearest) - 1;
+    if (urgent.nearest < 7.5 && spot >= 2 && place(traps, [spot, spot - 1], urgent.row)) return;
     if (place(shooters, [2, 3, 1, 4], urgent.row)) return;
-    const front = Math.max(3, Math.min(TILES - 2, Math.floor(urgent.nearest) - 1));
+    const front = Math.max(3, Math.min(TILES - 2, spot));
     if (urgent.nearest < 6 && place([...walls, ...melee], [front, front - 1], urgent.row)) return;
-    if (place(melee, [front, 4, 5], urgent.row)) return;
+    if (place([...mounts, ...melee], [front, 4, 5], urgent.row)) return;
+    if (stack(urgent.row, shooters)) return;
     if (producers >= 3) return;
   }
-  const want = Math.min(8, 2 + Math.floor(s.time / 14));
+  const want = Math.min(10, 2 + Math.floor(s.time / 11));
   if (maker && producers < want) {
     if (!can(maker.card)) return;
     for (const col of [0, 1]) for (const row of [2, 1, 3, 0, 4]) if (!guardAt(s, col, row) && play(s, maker.index, col, row)) return;
@@ -53,20 +69,36 @@ function choose(s: Siege): void {
   const weakest = [...rows].sort((a, b) => a.power - b.power)[0];
   if (!weakest) return;
   if (weakest.power < 60 && place(shooters, [2, 3], weakest.row)) return;
-  const bare = rows.find((r) => r.power > 0 && !r.mine.some((g) => g.spec.hp > 550));
-  if (bare && place(walls, [5, 4], bare.row)) return;
-  if (s.power < 260) return;
-  if (place(shooters, [2, 3, 4], weakest.row)) return;
-  // udah penuh: gabungin
-  for (const { card, index } of [...shooters, ...melee]) {
-    const host = weakest.mine.find((g) => !g.mate && refusal(s, card, g.col, g.row) === null);
-    if (host && play(s, index, host.col, host.row)) return;
+  const bare = rows.find((r) => r.power > 0 && !r.mine.some((g) => g.maxHp > 550));
+  if (bare && place(walls, [5, 6], bare.row)) return;
+  if (s.power < 200) return;
+  for (const r of rows) {
+    // tunggangan ditaruh di depan, terus dinaikin penusuk
+    if (r.mine.some((g) => isMount(g.kind) || g.mount)) continue;
+    if (place(mounts, [4], r.row)) return;
   }
+  for (const g of s.guards) {
+    if (!isMount(g.kind)) continue;
+    const rider = [...melee, ...shooters].find((c) => can(c.card));
+    if (rider && play(s, rider.index, g.col, g.row)) return;
+  }
+  if (place(shooters, [2, 3], weakest.row)) return;
+  if (stack(weakest.row, shooters)) return;
+  const softest = rows.flatMap((r) => r.mine.filter((g) => g.maxHp > 550 && g.hp < g.maxHp * 0.4))[0];
+  if (softest) for (const c of walls) if (can(c.card) && canMerge(softest, c.card.kind) && play(s, c.index, softest.col, softest.row)) return;
+}
+
+/** Kartu apa aja yang siap, ditaruh di petak mana aja. */
+function scatter(s: Siege): void {
+  const ready = s.cards.flatMap((card, index) => (s.time >= card.readyAt && s.power >= card.cost ? [index] : []));
+  const index = ready[Math.floor(s.rng() * ready.length)];
+  if (index === undefined) return;
+  play(s, index, Math.floor(s.rng() * TILES), Math.floor(s.rng() * LANES));
 }
 
 /** Mainin satu level sampai kelar (paling lama 10 menit waktu game). */
-export function autoplay(level: Level, owned: readonly UnitKind[], seed: number, ranks: Partial<Record<UnitKind, number>> = {}, skill: Skill = { think: 0.8, catch: 0.9 }): Siege {
-  const deck: GuardKind[] = [PRODUCER_OF[level.side], ...suggestDeck(level, owned.filter((k) => UNITS[k].side === level.side))];
+export function autoplay(level: Level, owned: readonly GuardKind[], seed: number, ranks: Partial<Record<UnitKind, number>> = {}, skill: Skill = { think: 0.8, catch: 0.9 }): Siege {
+  const deck: GuardKind[] = [PRODUCER_OF[level.side], ...suggestDeck(level, owned.filter((k) => sideOf(k) === level.side))];
   const s = createSiege(level, deck, seed, ranks);
   const skipped = new Set<number>();
   let next = 0;
@@ -79,7 +111,8 @@ export function autoplay(level: Level, owned: readonly UnitKind[], seed: number,
       if (s.rng() < skill.catch) collect(s, d.id);
       else skipped.add(d.id);
     }
-    choose(s);
+    if (skill.careless) scatter(s);
+    else choose(s);
   }
   return s;
 }

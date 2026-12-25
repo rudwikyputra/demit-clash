@@ -20,7 +20,7 @@ interface Library {
 const FILES: Record<Detail, Uint8Array> = { penuh: cast, ringan: castLight };
 const libraries: Partial<Record<Detail, Library>> = {};
 const cache = new Map<string, BufferGeometry>();
-const CACHE_MAX = 48;
+const CACHE_MAX = 96;
 
 function load(detail: Detail): Library {
   return (libraries[detail] ??= open(FILES[detail], (data) => unzlibSync(data)));
@@ -56,9 +56,14 @@ function vivid(color: Float32Array, from: number, count: number): void {
   }
 }
 
-/** Badan `kind`, ditambah bawaan `mate` kalau fusion (kembar dapet mahkota). */
-function geometry(kind: string, mate: string | null, detail: Detail): BufferGeometry {
-  const key = `${detail}:${kind}+${mate ?? ""}`;
+/** Atribut naik level dibikin buat badan standar: badan yang lebar dapet atribut yang ikut lebar. */
+function spread(host: Meta): number {
+  return Math.max(1, Math.min(1.6, host.shoulder[0] / 0.125));
+}
+
+/** Badan `kind`, ditambah barang bawaan: ciri khas bahan fusion dan atribut naik level. */
+function geometry(kind: string, gear: readonly string[], detail: Detail): BufferGeometry {
+  const key = `${detail}:${kind}+${gear.join("+")}`;
   const made = cache.get(key);
   if (made) return made;
   if (cache.size >= CACHE_MAX) {
@@ -68,10 +73,8 @@ function geometry(kind: string, mate: string | null, detail: Detail): BufferGeom
   }
   const host = meta(kind, detail);
   const parts: { geo: Geo; from: Meta }[] = [{ geo: piece(kind, detail), from: host }];
-  if (mate) {
-    const name = mate === kind ? "crown" : mate;
-    parts.push({ geo: piece(`${name}+`, detail), from: meta(name, detail) });
-  }
+  for (const name of gear) parts.push({ geo: piece(`${name}+`, detail), from: meta(name, detail) });
+  const wide = spread(host);
   const count = parts.reduce((n, p) => n + p.geo.mats.length, 0);
   const position = new Float32Array(count * 3);
   const normal = new Float32Array(count * 3);
@@ -83,8 +86,9 @@ function geometry(kind: string, mate: string | null, detail: Detail): BufferGeom
   const target = pivots(host);
   let base = 0;
   let at = 0;
-  for (const { geo, from } of parts) {
+  parts.forEach(({ geo, from }, part) => {
     const source = pivots(from);
+    const trim = part > 0 && (gear[part - 1] ?? "").startsWith("~");
     position.set(geo.positions, base * 3);
     normal.set(geo.normals, base * 3);
     color.set(geo.colors, base * 3);
@@ -93,14 +97,15 @@ function geometry(kind: string, mate: string | null, detail: Detail): BufferGeom
       const bone = geo.bones[i] ?? 0;
       const name = BONES[bone] ?? "body";
       // barang bawaan digeser ngikutin poros badan yang ditumpangin
-      for (let c = 0; c < 3; c++) position[(base + i) * 3 + c] = (position[(base + i) * 3 + c] ?? 0) + (target[name][c] ?? 0) - (source[name][c] ?? 0);
+      const grow = trim && name === "body" ? wide : 1;
+      for (let c = 0; c < 3; c++) position[(base + i) * 3 + c] = (position[(base + i) * 3 + c] ?? 0) * (c === 1 ? 1 : grow) + (target[name][c] ?? 0) - (source[name][c] ?? 0);
       surface.set(SURFACES[MATERIALS[mat] ?? "matte"], (base + i) * 4);
       skinIndex[(base + i) * 4] = bone;
       skinWeight[(base + i) * 4] = 255;
     });
     for (const v of geo.indices) index[at++] = v + base;
     base += geo.mats.length;
-  }
+  });
   const built = new BufferGeometry();
   built.setAttribute("position", new BufferAttribute(position, 3));
   built.setAttribute("normal", new BufferAttribute(normal, 3));
@@ -119,7 +124,8 @@ export interface ClayParts {
   meta: Meta;
 }
 
-export function buildClay(kind: string, mate: string | null, material: MeshStandardMaterial, outline: Material | null = null, detail: Detail = "penuh"): ClayParts {
+/** `gear` = nama model yang barang bawaannya ditempelin ke badan ini. */
+export function buildClay(kind: string, gear: readonly string[], material: MeshStandardMaterial, outline: Material | null = null, detail: Detail = "penuh"): ClayParts {
   const m = meta(kind, detail);
   const at = pivots(m);
   const root = new Group();
@@ -141,7 +147,7 @@ export function buildClay(kind: string, mate: string | null, material: MeshStand
     legL: make("legL", root, [0, 0, 0]),
     legR: make("legR", root, [0, 0, 0]),
   };
-  const mesh = new SkinnedMesh(geometry(kind, mate, detail), material);
+  const mesh = new SkinnedMesh(geometry(kind, gear, detail), material);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   // batas kasarnya nggak ikut gerak tulang, jadi jangan dibuang dari layar

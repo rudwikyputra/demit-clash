@@ -4,6 +4,7 @@ import { deflateSync } from "node:zlib";
 import { MeshoptSimplifier } from "meshoptimizer";
 import { bake } from "../src/ui/three/clay/bake.ts";
 import { CAST, CROWN } from "../src/ui/three/clay/cast.ts";
+import { REGALIA } from "../src/ui/three/clay/regalia.ts";
 import { assemble, encode, reorder, type Geo, type Header } from "../src/ui/three/clay/format.ts";
 import { sourceHash } from "../src/ui/three/clay/hash.ts";
 
@@ -18,7 +19,7 @@ function add(name: string, geo: Geo): void {
 }
 
 const only = process.argv.slice(2);
-for (const [name, figure] of [...Object.entries(CAST), ["crown", CROWN] as const]) {
+for (const [name, figure] of [...Object.entries(CAST), ["crown", CROWN] as const, ...Object.entries(REGALIA)]) {
   if (only.length > 0 && !only.includes(name)) continue;
   const start = Date.now();
   const body = bake(figure.layers, figure.eyes, MeshoptSimplifier, { budget: 6500 });

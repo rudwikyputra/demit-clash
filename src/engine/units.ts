@@ -1,6 +1,6 @@
 import type { Line, Origin, Side, SkillKind, UnitKind } from "./types.ts";
 
-export type AttackStyle = "pukul" | "batu" | "orb" | "teriak" | "sapu" | "doa" | "bakso" | "api" | "panah" | "es";
+export type AttackStyle = "pukul" | "batu" | "orb" | "teriak" | "sapu" | "doa" | "bakso" | "api" | "panah" | "es" | "tusuk";
 
 export type Ability =
   | "tebal" | "jitu" | "dorong" | "sembuh" | "kuah" | "kelit"

@@ -104,7 +104,13 @@ const CROWD: Record<Side, readonly [number, number, number]> = { penjaga: [1.08,
 /** makin ke belakang makin dikurangin segini per level */
 const EASE: Record<Side, readonly [number, number, number]> = { penjaga: [0, 0.008, 0.016], hantu: [0.012, 0.026, 0.036] };
 
-export function levelAt(side: Side, index: number): Level {
+/**
+ * Pengali kerumunan tiap level, hasil `npm run tune:adventure`: strategi yang bener menang,
+ * naruh asal kalah, dan makin ke belakang makin mepet.
+ */
+const TUNED: Record<Side, readonly number[]> = { penjaga: [], hantu: [] };
+
+export function levelAt(side: Side, index: number, tuned?: number): Level {
   const at = Math.max(0, Math.min(LEVEL_COUNT - 1, Math.floor(index)));
   const world = Math.floor(at / LEVELS_PER_LAND);
   const number = (at % LEVELS_PER_LAND) + 1;
@@ -118,6 +124,7 @@ export function levelAt(side: Side, index: number): Level {
   // level bos: kerumunannya kayak level 7, sisanya urusan bosnya
   const heat = boss ? 7 : number;
   const crowd = (CROWD[side][world] ?? 1) * (1 - (EASE[side][world] ?? 0) * (heat - 1));
+  const scale = tuned ?? TUNED[side][at] ?? 1;
   const waves = boss ? 6 : 4 + Math.floor(number / 2);
   return {
     index: at, number, side, land,
@@ -129,10 +136,10 @@ export function levelAt(side: Side, index: number): Level {
     boss,
     waves,
     big: waves >= 7 ? [Math.floor(waves / 2), waves - 1] : [waves - 1],
-    budget: (wave) => crowd * (0.8 + world * 0.9 + heat * 0.16) * (1 + wave * (0.3 + heat * 0.016)),
+    budget: (wave) => scale * crowd * (0.8 + world * 0.9 + heat * 0.16) * (1 + wave * (0.3 + heat * 0.016)),
     might: (LAND_MIGHT[world] ?? 1) + (LAND_STEP[world] ?? 0.03) * (heat - 1),
     power: 150 + world * 25,
-    deck: Math.min(6, world > 0 ? 6 : 2 + number),
+    deck: Math.min(7, world > 0 ? 7 : 2 + number),
   };
 }
 
