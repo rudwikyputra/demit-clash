@@ -1,9 +1,9 @@
-Hantu vs Penjaga Kampung
+Demit Clash
 Copyright (c) 2026 rudwikyputra. All rights reserved.
 
 This repository may be publicly visible, but it is not open source. No permission
 is granted to use, copy, modify, publish, distribute, sublicense or sell any part
-of it (code, art, characters or the name "Hantu vs Penjaga Kampung") without prior
+of it (code, art, characters or the name "Demit Clash") without prior
 written permission from the copyright holder. You may play the game as the
 copyright holder publishes it. What GitHub's Terms of Service allow for public
 repositories (viewing and forking on GitHub) still applies.
@@ -17,5 +17,11 @@ THIRD-PARTY WORK (not covered by the notice above, keeps its own licence)
 - three.js (MIT), https://github.com/mrdoob/three.js
 - PeerJS (MIT), https://github.com/peers/peerjs
 - qrcode-generator (MIT), https://github.com/kazuhikoarase/qrcode-generator
+- fflate (MIT), https://github.com/101arrowz/fflate
+- Fredoka font (SIL Open Font License 1.1), Copyright 2016 The Fredoka Project
+  Authors, loaded from Google Fonts
+- Lilita One font (SIL Open Font License 1.1), Copyright 2011 Juan Montoreano,
+  Reserved Font Name "Lilita One", loaded from Google Fonts
 
-Full licence texts are in each package under node_modules/ after `npm ci`.
+Full licence texts for the libraries are in each package under node_modules/
+after `npm ci`. The font licence is at https://openfontlicense.org
