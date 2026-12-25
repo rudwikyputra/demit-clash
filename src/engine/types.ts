@@ -1,12 +1,22 @@
 export type Side = "hantu" | "penjaga";
 
 export type UnitKind =
+  // bawaan
   | "hansip" | "bocah" | "emak" | "ustaz" | "bakso" | "silat"
-  | "pocong" | "tuyul" | "kunti" | "gende" | "banas" | "sundel";
+  | "pocong" | "tuyul" | "kunti" | "gende" | "banas" | "sundel"
+  // dibeli: Nusantara
+  | "pakrt" | "sate" | "wewe" | "babi"
+  // dibeli: Jepang
+  | "samurai" | "ninja" | "miko" | "sumo" | "oni" | "kitsune" | "yuki" | "kappa"
+  // dibeli: Eropa
+  | "ksatria" | "pemanah" | "alkemis" | "pemburu" | "vampir" | "serigala" | "penyihir" | "tengkorak";
+
+/** Asal karakter, sekaligus nama dunianya. */
+export type Origin = "nusantara" | "jepang" | "eropa";
 
 export type Line = "depan" | "tengah" | "belakang";
 
-export type SkillKind = "beku" | "tameng" | "meteor";
+export type SkillKind = "beku" | "tameng" | "meteor" | "petir" | "obat" | "ngebut" | "api" | "angin";
 
 /** row 0..2 milik hantu (belakang ke depan), 3..5 milik penjaga (depan ke belakang). */
 export interface Cell {

@@ -174,3 +174,112 @@ test("pendekar silat ngeles tiap serangan ke-3", () => {
 test("fusion bawa kemampuan dua bahan", () => {
   assert.deepEqual([...specOf("hansip", "ustaz").abilities].sort(), ["sembuh", "tebal"]);
 });
+
+test("lawan level tinggi darahnya lebih tebel", () => {
+  const plain = createBattle([u("pocong", 0, 2)], [u("hansip", 0, 3)]);
+  const boosted = createBattle([u("pocong", 0, 2)], [u("hansip", 0, 3)], { hantu: 1.2 });
+  assert.equal(boosted.fighters.find((f) => f.side === "hantu")?.maxHp, Math.round(specOf("pocong").hp * 1.2));
+  assert.equal(boosted.fighters.find((f) => f.side === "penjaga")?.maxHp, plain.fighters.find((f) => f.side === "penjaga")?.maxHp);
+});
+
+test("petir nyamber satu musuh aja", () => {
+  const battle = createBattle([u("gende", 0, 2), u("gende", 1, 2)], [u("hansip", 0, 3)]);
+  battle.energy.penjaga = 10;
+  assert.equal(cast(battle, "penjaga", "petir", { col: 0, row: 3 }), false, "temen sendiri nggak bisa disamber");
+  assert.equal(cast(battle, "penjaga", "petir", { col: 0, row: 2 }), true);
+  const [a, b] = [0, 1].map((col) => fighterAt(battle, { col, row: 2 }));
+  assert.ok(a && b && a.hp < a.maxHp && b.hp === b.maxHp);
+});
+
+test("obat nyembuhin temen di sekitarnya", () => {
+  const battle = createBattle([u("pocong", 0, 2)], [u("hansip", 0, 3), u("hansip", 1, 3)]);
+  for (const f of battle.fighters) f.hp = 20;
+  battle.energy.penjaga = 10;
+  cast(battle, "penjaga", "obat", { col: 0, row: 3 });
+  assert.equal(fighterAt(battle, { col: 1, row: 3 })?.hp, 80);
+  assert.equal(fighterAt(battle, { col: 0, row: 2 })?.hp, 20, "lawan nggak ikut sembuh");
+});
+
+test("api bakar satu lajur, angin dorong satu baris", () => {
+  const battle = createBattle([u("pocong", 2, 1), u("kunti", 2, 0), u("gende", 4, 2)], [u("hansip", 0, 3)]);
+  battle.energy.penjaga = 10;
+  cast(battle, "penjaga", "api", { col: 2, row: 1 });
+  const burning = alive(battle, "hantu").filter((f) => f.burnUntil > 0).map((f) => f.kind).sort();
+  assert.deepEqual(burning, ["kunti", "pocong"]);
+  battle.energy.penjaga = 10;
+  cast(battle, "penjaga", "angin", { col: 4, row: 2 });
+  assert.ok(fighterAt(battle, { col: 4, row: 1 }), "genderuwo kedorong mundur");
+});
+
+test("ngebut bikin semua temen nyerang lebih cepet", () => {
+  const count = (haste: boolean): number => {
+    const battle = createBattle([u("gende", 0, 2)], [u("hansip", 0, 3)]);
+    battle.energy.penjaga = 10;
+    if (haste) assert.equal(cast(battle, "penjaga", "ngebut", { col: 0, row: 0 }), true);
+    let hits = 0;
+    for (let i = 0; i < 90; i++) {
+      step(battle);
+      hits += battle.events.splice(0).filter((e) => e.type === "attack" && e.from.row === 3).length;
+    }
+    return hits;
+  };
+  assert.ok(count(true) > count(false));
+});
+
+test("samurai nebas lajur sebelah", () => {
+  const battle = createBattle([u("gende", 1, 2), u("gende", 2, 2)], [u("samurai", 1, 3)]);
+  run(battle, 1.5);
+  const beside = battle.fighters.find((f) => f.side === "hantu" && f.hp < f.maxHp && f.col === 2);
+  assert.ok(beside, "yang di sebelah kena tebasan");
+});
+
+test("yuki-onna ngebekuin di serangan ke-3", () => {
+  const battle = createBattle([u("yuki", 0, 0)], [u("hansip", 0, 3)]);
+  let froze = false;
+  for (let i = 0; i < 300 && !battle.winner; i++) {
+    step(battle);
+    froze ||= alive(battle, "penjaga").some((f) => f.frozenUntil > battle.time);
+  }
+  assert.ok(froze);
+});
+
+test("damage lawan level tinggi ikut naik", () => {
+  const first = (might: number): number => {
+    const battle = createBattle([u("pocong", 0, 2)], [u("hansip", 0, 3)], { hantu: might });
+    for (let i = 0; i < 100; i++) {
+      step(battle);
+      for (const e of battle.events.splice(0)) {
+        if (e.type === "damage" && e.at.row === 3) return e.amount;
+      }
+    }
+    return 0;
+  };
+  assert.ok(first(1.5) > first(1));
+});
+
+test("pak rt bikin temen sebelahnya nyerang lebih cepet", () => {
+  const next = (withChief: boolean): number => {
+    const army = [u("hansip", 0, 3), ...(withChief ? [u("pakrt", 0, 4)] : [])];
+    const battle = createBattle([u("gende", 0, 2)], army);
+    for (let i = 0; i < 100; i++) {
+      step(battle);
+      const hansip = battle.fighters.find((f) => f.kind === "hansip");
+      if (hansip && hansip.hits === 1) return hansip.nextAttack - battle.time;
+    }
+    return 0;
+  };
+  assert.ok(next(true) < next(false));
+});
+
+test("vampir dapet darah lagi tiap kena", () => {
+  const battle = createBattle([u("vampir", 0, 2)], [u("hansip", 0, 3)]);
+  const vampire = battle.fighters.find((f) => f.kind === "vampir");
+  assert.ok(vampire);
+  vampire.hp = 50;
+  let healed = false;
+  for (let i = 0; i < 100 && !healed; i++) {
+    step(battle);
+    healed = battle.events.splice(0).some((e) => e.type === "heal" && e.id === vampire.id);
+  }
+  assert.ok(healed);
+});

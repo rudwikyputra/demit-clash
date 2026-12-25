@@ -6,6 +6,11 @@ const svg = (color: string, body: string): string =>
 export const SKILL_ICONS: Record<SkillKind, string> = {
   beku: svg("#2a78ab", '<path d="M24 9v30M11 16.5l26 15M37 16.5l-26 15" stroke="#eafcff" stroke-width="3.5" stroke-linecap="round"/><circle cx="24" cy="24" r="4" fill="#eafcff"/>'),
   tameng: svg("#9a6f1e", '<path d="M24 9l13 5v9q-1 12-13 17-12-5-13-17v-9z" fill="#ffc93c" stroke="#190d2b" stroke-width="3" stroke-linejoin="round"/><path d="M24 17v15M17 24h14" stroke="#190d2b" stroke-width="3.5" stroke-linecap="round"/>'),
+  petir: svg("#5a4ab8", '<path d="M29 5L12 27h10l-5 16 19-24H25z" fill="#ffe45c" stroke="#190d2b" stroke-width="3" stroke-linejoin="round"/>'),
+  obat: svg("#1f8a5c", '<path d="M19 9h10v10h10v10H29v10H19V29H9V19h10z" fill="#d9ffe9" stroke="#190d2b" stroke-width="3" stroke-linejoin="round"/>'),
+  ngebut: svg("#b98a14", '<path d="M11 12l13 12-13 12M24 12l13 12-13 12" fill="none" stroke="#fff6c8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'),
+  api: svg("#7a1f2a", '<path d="M25 6q2 9 9 15t3 15q-4 8-13 8t-13-8q-3-9 6-18 0 6 4 8 5-8 4-20z" fill="#ff8a2a" stroke="#190d2b" stroke-width="3" stroke-linejoin="round"/><path d="M24 26q7 6 5 11t-5 5q-6-1-6-7t6-9z" fill="#ffe45c"/>'),
+  angin: svg("#2f7f8f", '<path d="M8 19h22q6 0 6-5t-6-4M8 27h30q5 0 4 6t-8 3M8 35h14" fill="none" stroke="#eafcff" stroke-width="4" stroke-linecap="round"/>'),
   meteor: svg("#a5344a", '<path d="M37 8L14 25M41 17L27 30M28 7L13 19" stroke="#ffb347" stroke-width="4" stroke-linecap="round"/><circle cx="19" cy="31" r="10" fill="#ff7b39" stroke="#190d2b" stroke-width="3"/><circle cx="17" cy="29" r="3.5" fill="#ffd166"/>'),
 };
 

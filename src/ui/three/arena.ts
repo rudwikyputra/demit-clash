@@ -3,6 +3,7 @@ import {
   MeshToonMaterial, PlaneGeometry, PointLight, Quaternion, SRGBColorSpace, Vector3, Euler,
 } from "three";
 import { makeRng } from "../../engine/rng.ts";
+import type { Origin } from "../../engine/types.ts";
 import { Bag, box, capsule, cone, dome, lathe, type Materials, meshOf, ring, sphere, tube } from "./builder.ts";
 import { cellX, cellZ } from "./layout.ts";
 
@@ -19,7 +20,7 @@ export interface Arena {
   lights: PointLight[];
 }
 
-function groundTexture(): CanvasTexture {
+function groundTexture(theme: Theme): CanvasTexture {
   const w = 768;
   const h = 920;
   const canvas = document.createElement("canvas");
@@ -29,13 +30,7 @@ function groundTexture(): CanvasTexture {
   if (!c) throw new Error("kanvas nggak didukung");
   const rnd = makeRng(23);
   const g = c.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, "#2a2140");
-  g.addColorStop(0.3, "#4b3d6a");
-  g.addColorStop(0.45, "#66556a");
-  g.addColorStop(0.5, "#9a7b55");
-  g.addColorStop(0.58, "#8d8148");
-  g.addColorStop(0.75, "#647f3b");
-  g.addColorStop(1, "#33502a");
+  [0, 0.3, 0.45, 0.5, 0.58, 0.75, 1].forEach((at, i) => g.addColorStop(at, theme.ground[i] ?? "#555"));
   c.fillStyle = g;
   c.fillRect(0, 0, w, h);
   const px = (x: number): number => ((x + GROUND_W / 2) / GROUND_W) * w;
@@ -53,9 +48,7 @@ function groundTexture(): CanvasTexture {
     const x = rnd() * w;
     const y = rnd() * h;
     const village = y > h / 2;
-    const color = village
-      ? ["#9bb356", "#c9a36a", "#4d6d2e", "#b0894f", "#789444"][i % 5]
-      : ["#7a679c", "#241b3c", "#5b6b62", "#8a7480", "#332a55"][i % 5];
+    const color = (village ? theme.nearBlobs : theme.farBlobs)[i % 5];
     blob(x, y, 4 + rnd() * 20, 3 + rnd() * 10, color ?? "#777", 0.07 + rnd() * 0.16);
   }
   // helai rumput
@@ -63,7 +56,7 @@ function groundTexture(): CanvasTexture {
   for (let i = 0; i < 2600; i++) {
     const x = rnd() * w;
     const y = rnd() * h;
-    c.strokeStyle = y > h * 0.52 ? (i % 3 ? "#8fb04a" : "#4a6c2c") : i % 3 ? "#6c6090" : "#3b3460";
+    c.strokeStyle = (y > h * 0.52 ? theme.nearGrass : theme.farGrass)[i % 3 ? 0 : 1];
     c.globalAlpha = y > h * 0.42 && y < h * 0.56 ? 0.15 : 0.55;
     c.lineWidth = 1.6;
     c.beginPath();
@@ -74,7 +67,7 @@ function groundTexture(): CanvasTexture {
   c.globalAlpha = 1;
   // jalan setapak di tengah
   for (let i = 0; i < 260; i++) {
-    blob(px((rnd() - 0.5) * 12), pz((rnd() - 0.5) * 0.9), 5 + rnd() * 14, 3 + rnd() * 6, i % 2 ? "#c29c68" : "#72573f", 0.2);
+    blob(px((rnd() - 0.5) * 12), pz((rnd() - 0.5) * 0.9), 5 + rnd() * 14, 3 + rnd() * 6, theme.path[i % 2 ? 0 : 1], 0.2);
   }
   // kerikil dan retakan
   for (let i = 0; i < 420; i++) blob(rnd() * w, rnd() * h, 1.5 + rnd() * 3.5, 1 + rnd() * 2.5, ["#1f1832", "#cdb8ae", "#43342b"][i % 3] ?? "#000", 0.55);
@@ -95,6 +88,21 @@ function groundTexture(): CanvasTexture {
   return texture;
 }
 
+/** Buang geometri dan bahan punya arena ini; bahan bersama dibiarin. */
+export function disposeArena(arena: Arena, mats: Materials): void {
+  arena.root.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    o.geometry.dispose();
+    const material = o.material;
+    if (material === mats.toon || material === mats.outline) return;
+    if (material instanceof MeshToonMaterial) {
+      material.map?.dispose();
+      material.dispose();
+    } else if (material instanceof MeshBasicMaterial) material.dispose();
+    if (o instanceof InstancedMesh) o.dispose();
+  });
+}
+
 /** Tinggi tanah: rata di lapangan, berbukit di luarnya. */
 export function groundHeight(x: number, z: number): number {
   const out = Math.max(0, Math.abs(x) - 4.9) + Math.max(0, Math.abs(z) - 6.2);
@@ -102,13 +110,13 @@ export function groundHeight(x: number, z: number): number {
   return Math.min(2.4, out * out * 0.11) * (1 + 0.35 * Math.sin(x * 1.3) * Math.cos(z * 0.9));
 }
 
-function ground(ramp: MeshToonMaterial["gradientMap"]): Mesh {
+function ground(ramp: MeshToonMaterial["gradientMap"], theme: Theme): Mesh {
   const geo = new PlaneGeometry(GROUND_W, GROUND_D, 60, 72);
   geo.rotateX(-PI / 2);
   const pos = geo.getAttribute("position");
   for (let i = 0; i < pos.count; i++) pos.setY(i, groundHeight(pos.getX(i), pos.getZ(i)));
   geo.computeVertexNormals();
-  const mesh = new Mesh(geo, new MeshToonMaterial({ map: groundTexture(), gradientMap: ramp }));
+  const mesh = new Mesh(geo, new MeshToonMaterial({ map: groundTexture(theme), gradientMap: ramp }));
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -188,42 +196,303 @@ function fence(b: Bag, x0: number, z: number, n: number): void {
   b.add(box(n * 0.22, 0.06, 0.05), { c: "#7a4a22", at: [x0 + (n - 1) * 0.11, groundHeight(x0, z) + 0.36, z + 0.07] });
 }
 
-export function buildArena(mats: Materials): Arena {
+/* ------------------------------------------------------------------ Negeri Yokai */
+
+function stoneLantern(b: Bag, x: number, z: number, s: number): void {
+  const y = groundHeight(x, z);
+  b.add(box(0.5, 0.14, 0.5), { tex: "batu", at: [x, y + 0.07 * s, z], size: [s, s, s] });
+  b.add(tube(0.09, 0.12, 0.55, 8), { tex: "batu", at: [x, y + 0.4 * s, z], size: [s, s, s] });
+  b.add(box(0.42, 0.3, 0.42), { tex: "batu", at: [x, y + 0.82 * s, z], size: [s, s, s] });
+  b.add(box(0.2, 0.16, 0.44), { c: "#ffcf66", at: [x, y + 0.82 * s, z], size: [s, s, s] });
+  b.add(cone(0.44, 0.28, 4), { c: "#6a6488", tex: "batu", at: [x, y + 1.11 * s, z], rot: [0, PI / 4, 0], size: [s, s, s] });
+}
+
+function bamboo(b: Bag, x: number, z: number): void {
+  const y = groundHeight(x, z);
+  for (const [dx, dz, h] of [[0, 0, 2.4], [0.28, 0.12, 1.9], [-0.25, -0.1, 2.1]] as const) {
+    for (let i = 0; i < 4; i++) {
+      b.add(tube(0.06, 0.065, h / 4 - 0.03, 7), { c: "#8fbf5a", at: [x + dx, y + (h / 4) * (i + 0.5), z + dz] });
+      b.add(ring(0.068, 0.018), { c: "#5d8437", at: [x + dx, y + (h / 4) * (i + 1), z + dz], rot: [PI / 2, 0, 0] });
+    }
+    for (const a of [0.5, 2.6, 4.4]) b.add(sphere(0.3, 8, 6), { tex: "daun", at: [x + dx + Math.cos(a) * 0.25, y + h, z + dz + Math.sin(a) * 0.25], rot: [0, -a, -0.35], size: [1.2, 0.08, 0.3] });
+  }
+}
+
+function sakura(b: Bag, x: number, z: number, s: number): void {
+  const y = groundHeight(x, z);
+  b.add(tube(0.13 * s, 0.24 * s, 1.5 * s, 9), { c: "#6a4450", tex: "kayu", at: [x, y + 0.7 * s, z], rot: [0, 0, 0.08] });
+  for (const [dx, dy, dz, r] of [[0, 1.85, 0, 0.8], [-0.7, 1.55, 0.1, 0.55], [0.7, 1.65, -0.1, 0.6], [0.2, 2.4, 0, 0.48], [-0.35, 2.2, -0.2, 0.45]] as const) {
+    b.add(sphere(r * s, 11, 8), { c: dx < 0 ? "#ffb7d5" : "#ff9ec6", at: [x + dx * s, y + dy * s, z + dz * s], size: [1, 0.76, 1] });
+  }
+}
+
+function torii(b: Bag, x: number, z: number, s: number): void {
+  const y = groundHeight(x, z);
+  for (const side of [-1, 1]) {
+    b.add(tube(0.13 * s, 0.16 * s, 2.5 * s, 10), { c: "#d83a34", at: [x + side * 1.3 * s, y + 1.2 * s, z] });
+    b.add(tube(0.2 * s, 0.2 * s, 0.2 * s, 10), { c: "#2c2641", at: [x + side * 1.3 * s, y + 0.1 * s, z] });
+  }
+  b.add(box(3.7 * s, 0.22 * s, 0.34 * s), { c: "#2c2641", at: [x, y + 2.6 * s, z] });
+  b.add(box(3.4 * s, 0.18 * s, 0.26 * s), { c: "#d83a34", at: [x, y + 2.41 * s, z] });
+  b.add(box(3 * s, 0.14 * s, 0.2 * s), { c: "#d83a34", at: [x, y + 1.93 * s, z] });
+  b.add(box(0.22 * s, 0.34 * s, 0.16 * s), { c: "#ffc93c", at: [x, y + 2.17 * s, z] });
+}
+
+function pagoda(b: Bag, x: number, z: number): void {
+  const y = groundHeight(x, z) - 0.1;
+  for (let i = 0; i < 3; i++) {
+    const w = 1.5 - i * 0.3;
+    b.add(box(w * 0.66, 0.66, w * 0.66), { c: "#c65a48", tex: "kayu", at: [x, y + 0.33 + i * 0.9, z] });
+    b.add(cone(w, 0.36, 4), { c: "#3d3a66", tex: "genteng", at: [x, y + 0.84 + i * 0.9, z], rot: [0, PI / 4, 0] });
+  }
+  b.add(tube(0.02, 0.04, 0.6, 6), { c: "#ffc93c", at: [x, y + 3.1, z] });
+}
+
+function paperHouse(b: Bag, windows: Bag, x: number, z: number, w: number, turn: number): void {
+  const y = groundHeight(x, z) - 0.15;
+  const at = (dx: number, dy: number, dz: number): [number, number, number] => [
+    x + dx * Math.cos(turn) + dz * Math.sin(turn), y + dy, z - dx * Math.sin(turn) + dz * Math.cos(turn),
+  ];
+  b.add(box(w, 1.15, 1.3), { c: "#f4ecd8", at: at(0, 0.58, 0), rot: [0, turn, 0] });
+  for (const s of [-1, 1]) b.add(box(w + 0.6, 0.1, 1.05), { c: "#4a4a78", tex: "genteng", at: at(0, 1.45, s * 0.42), rot: [s * 0.52, turn, 0] });
+  b.add(box(w + 0.6, 0.13, 0.16), { c: "#2c2641", at: at(0, 1.72, 0), rot: [0, turn, 0] });
+  for (const s of [-1, 1]) {
+    for (const face of [-0.66, 0.66]) windows.add(box(0.46, 0.56, 0.05), { at: at(s * w * 0.26, 0.55, face), rot: [0, turn, 0] });
+  }
+  for (const s of [-1, 0, 1]) b.add(box(0.07, 1.15, 1.34), { c: "#7a4a22", tex: "kayu", at: at(s * w * 0.49, 0.58, 0), rot: [0, turn, 0] });
+}
+
+/* ------------------------------------------------------------------ Kastil Eropa */
+
+function cross(b: Bag, x: number, z: number, tilt: number, s: number): void {
+  const y = groundHeight(x, z);
+  b.add(box(0.16, 0.9, 0.14), { tex: "batu", at: [x, y + 0.4 * s, z], rot: [0, 0, tilt], size: [s, s, s] });
+  b.add(box(0.55, 0.15, 0.14), { tex: "batu", at: [x - tilt * 0.6 * s, y + 0.62 * s, z], rot: [0, 0, tilt], size: [s, s, s] });
+  b.add(sphere(0.4), { c: "#2f3a4a", at: [x, y, z + 0.35], size: [0.9 * s, 0.14, 0.8 * s] });
+}
+
+function ironFence(b: Bag, x0: number, z: number, n: number): void {
+  for (let i = 0; i < n; i++) {
+    const x = x0 + i * 0.22;
+    b.add(tube(0.025, 0.025, 0.7, 6), { c: "#2a2d44", at: [x, groundHeight(x, z) + 0.34, z] });
+    b.add(cone(0.055, 0.14, 4), { c: "#8a93ad", at: [x, groundHeight(x, z) + 0.75, z] });
+  }
+  b.add(box(n * 0.22, 0.04, 0.04), { c: "#2a2d44", at: [x0 + (n - 1) * 0.11, groundHeight(x0, z) + 0.55, z] });
+}
+
+function pumpkin(b: Bag, x: number, z: number, r: number): void {
+  const y = groundHeight(x, z);
+  b.add(sphere(r, 12, 9), { c: "#e8782a", at: [x, y + r * 0.7, z], size: [1.15, 0.85, 1] });
+  b.add(tube(0.03, 0.045, 0.14, 6), { c: "#5d8437", at: [x, y + r * 1.55, z] });
+  for (const s of [-1, 1]) b.add(cone(r * 0.2, r * 0.3, 3), { c: "#ffe066", at: [x + s * r * 0.4, y + r * 0.85, z + r * 0.92] });
+  b.add(box(r * 0.9, r * 0.16, 0.05), { c: "#ffe066", at: [x, y + r * 0.45, z + r * 0.96] });
+}
+
+function tower(b: Bag, windows: Bag, x: number, z: number, r: number, h: number): void {
+  const y = groundHeight(x, z) - 0.2;
+  b.add(tube(r, r * 1.1, h, 10), { c: "#9aa0c4", tex: "batu", at: [x, y + h / 2, z] });
+  b.add(tube(r * 1.2, r * 1.2, 0.18, 10), { c: "#6a7098", tex: "batu", at: [x, y + h, z] });
+  b.add(cone(r * 1.3, r * 2.4, 10), { c: "#4a3a7a", tex: "genteng", at: [x, y + h + r * 1.25, z] });
+  for (const dy of [0.45, 0.75]) windows.add(box(0.14, 0.26, 0.05), { at: [x, y + h * dy, z + r * 1.04] });
+}
+
+function castle(b: Bag, windows: Bag, x: number, z: number): void {
+  const y = groundHeight(x, z) - 0.2;
+  b.add(box(2.6, 1.5, 0.9), { c: "#8a90b8", tex: "batu", at: [x, y + 0.75, z] });
+  for (let i = 0; i < 7; i++) b.add(box(0.24, 0.24, 0.9), { c: "#8a90b8", tex: "batu", at: [x - 1.1 + i * 0.37, y + 1.62, z] });
+  b.add(box(0.6, 0.85, 0.06), { c: "#2a2036", at: [x, y + 0.42, z + 0.47] });
+  for (const s of [-1, 1]) windows.add(box(0.18, 0.3, 0.05), { at: [x + s * 0.75, y + 0.95, z + 0.47] });
+  tower(b, windows, x - 1.6, z, 0.45, 2.4);
+  tower(b, windows, x + 1.6, z, 0.45, 2.4);
+  tower(b, windows, x, z - 0.6, 0.55, 3.2);
+}
+
+function pine(b: Bag, x: number, z: number, s: number): void {
+  const y = groundHeight(x, z);
+  b.add(tube(0.1 * s, 0.14 * s, 0.7 * s, 7), { c: "#6a4a3a", tex: "kayu", at: [x, y + 0.3 * s, z] });
+  for (const [dy, r, h] of [[0.95, 0.85, 1.05], [1.55, 0.66, 0.9], [2.1, 0.45, 0.75]] as const) {
+    b.add(cone(r * s, h * s, 9), { c: "#4a7a6a", tex: "daun", at: [x, y + dy * s, z] });
+  }
+}
+
+/* ------------------------------------------------------------------ tema tiap dunia */
+
+interface Props {
+  /** hiasan pendek yang selalu kelihatan */
+  low: Bag;
+  /** ujung sisi hantu */
+  far: Bag;
+  /** ujung sisi penjaga */
+  near: Bag;
+  /** jendela nyala, ikut disembunyiin bareng ujungnya */
+  farWindows: Bag;
+  nearWindows: Bag;
+}
+
+interface Theme {
+  /** tujuh warna tanah dari ujung hantu ke ujung penjaga */
+  ground: readonly string[];
+  farBlobs: readonly string[];
+  nearBlobs: readonly string[];
+  farGrass: readonly [string, string];
+  nearGrass: readonly [string, string];
+  path: readonly [string, string];
+  stones: readonly [string, string];
+  flame: string;
+  core: string;
+  light: string;
+  build: (props: Props) => void;
+}
+
+const THEMES: Record<Origin, Theme> = {
+  nusantara: {
+    ground: ["#2a2140", "#4b3d6a", "#66556a", "#9a7b55", "#8d8148", "#647f3b", "#33502a"],
+    farBlobs: ["#7a679c", "#241b3c", "#5b6b62", "#8a7480", "#332a55"],
+    nearBlobs: ["#9bb356", "#c9a36a", "#4d6d2e", "#b0894f", "#789444"],
+    farGrass: ["#6c6090", "#3b3460"],
+    nearGrass: ["#8fb04a", "#4a6c2c"],
+    path: ["#c29c68", "#72573f"],
+    stones: ["#b5aede", "#e3cfa8"],
+    flame: "#ff9a2a",
+    core: "#ffe98a",
+    light: "#ffa23a",
+    build: ({ low, far, near, nearWindows: windows }) => {
+      // nisan pendek di sisi hantu, pagar bambu di sisi kampung
+      for (const [x, z, t, s] of [[-5.2, -5.2, 0.12, 0.9], [5.25, -4.2, -0.14, 1], [-5.35, -2.6, -0.08, 1.05], [5.4, -1.7, 0.1, 0.8], [-3.2, -6.5, 0.06, 0.8], [-1.5, -6.75, -0.1, 0.7], [1.8, -6.6, 0.12, 0.75], [3.5, -6.45, -0.06, 0.85]] as const) {
+        grave(low, x, z, t, s);
+      }
+      low.add(sphere(0.17), { c: "#f1e3bd", at: [-5.1, 0.14, -1] });
+      for (const s of [-1, 1]) low.add(sphere(0.045), { c: "#190d2b", at: [-5.1 + s * 0.06, 0.17, -0.85] });
+      fence(low, -5.9, 5.9, 8);
+      fence(low, 4.3, 5.9, 8);
+      for (const [x, z] of [[-5.5, 4.6], [5.55, 3.1], [-5.8, 1.6], [5.9, 6.5]] as const) banana(low, x, z);
+
+      beringin(far, -4.4, -8.3);
+      deadTree(far, 4.2, -7.7, 1.2);
+      deadTree(far, 0.4, -9.2, 1.5);
+      deadTree(far, -7, -4.6, 1.1);
+      for (const [x, z, s] of [[-0.9, -7.8, 1], [2.6, -8.6, 1.25], [5.9, -7.2, 1.1]] as const) grave(far, x, z, 0.05, s);
+      // pendopo kuburan
+      for (const x of [1.3, 2.9]) far.add(tube(0.09, 0.09, 1.5, 8), { c: "#8a7bb0", tex: "kayu", at: [x, groundHeight(x, -9.4) + 0.7, -9.4] });
+      far.add(cone(1.35, 0.85, 4), { c: "#6a5a9c", tex: "genteng", at: [2.1, groundHeight(2.1, -9.4) + 1.85, -9.4], rot: [0, PI / 4, 0] });
+
+      house(near, windows, -3.9, 8.1, 1.9, 0.22);
+      house(near, windows, -0.6, 8.9, 2.2, -0.05);
+      house(near, windows, 3.1, 8.3, 1.8, -0.25);
+      palm(near, -6.6, 7.4, 3.1, -0.5);
+      palm(near, 5.6, 7.6, 3.4, 0.6);
+      palm(near, 1.6, 10.2, 3.8, 0.4);
+      // pos ronda sama kentongan
+      const gy = groundHeight(6.6, 4.6);
+      for (const dx of [-0.55, 0.55]) near.add(tube(0.07, 0.07, 1.4, 8), { tex: "kayu", at: [6.6 + dx, gy + 0.65, 4.6] });
+      near.add(cone(1.05, 0.7, 4), { tex: "genteng", at: [6.6, gy + 1.65, 4.6], rot: [0, PI / 4, 0] });
+      near.add(box(1.2, 0.12, 0.8), { tex: "anyam", at: [6.6, gy + 0.42, 4.6] });
+      near.add(capsule(0.14, 0.4), { tex: "kayu", at: [6.6, gy + 1.0, 4.6] });
+    },
+  },
+  jepang: {
+    ground: ["#2b2350", "#4a3a6e", "#7a5a80", "#b9a58c", "#a89a80", "#6f8a58", "#3c5a3e"],
+    farBlobs: ["#ff9ec6", "#2a2148", "#6a5a8c", "#d88ab0", "#3a2f60"],
+    nearBlobs: ["#d9cbb0", "#8aa060", "#ffb7d5", "#b4a488", "#6a844a"],
+    farGrass: ["#8a6a9c", "#4a3a68"],
+    nearGrass: ["#9ab870", "#54743c"],
+    path: ["#e6dcc4", "#8a7a66"],
+    stones: ["#c4b0d8", "#e8e0d0"],
+    flame: "#ff5a6a",
+    core: "#ffd0d8",
+    light: "#ff8aa0",
+    build: ({ low, far, near, nearWindows: windows }) => {
+      for (const [x, z, s] of [[-5.25, -4.8, 1], [5.25, -4.8, 1], [-5.35, -1.8, 0.85], [5.35, -1.8, 0.85], [-5.25, 4.2, 0.95], [5.25, 4.2, 0.95], [-2.6, -6.5, 0.8], [2.6, -6.5, 0.8]] as const) {
+        stoneLantern(low, x, z, s);
+      }
+      fence(low, -5.9, 5.9, 8);
+      fence(low, 4.3, 5.9, 8);
+      for (const [x, z] of [[-5.8, 1.7], [6, 1.2], [-6.1, 6.4], [6.1, 6.6]] as const) bamboo(low, x, z);
+
+      torii(far, 0, -7.9, 1.05);
+      sakura(far, -4.3, -8, 1.15);
+      sakura(far, 4.5, -7.6, 1);
+      sakura(far, -6.8, -4.4, 0.9);
+      pagoda(far, 2.6, -10.4);
+      bamboo(far, -2.4, -9.6);
+
+      paperHouse(near, windows, -3.9, 8.1, 1.9, 0.22);
+      paperHouse(near, windows, -0.6, 8.9, 2.2, -0.05);
+      paperHouse(near, windows, 3.1, 8.3, 1.8, -0.25);
+      sakura(near, -6.6, 6.8, 1.05);
+      sakura(near, 5.8, 7.2, 1.1);
+      torii(near, 0, 11, 0.8);
+      sakura(near, 6.6, 3.8, 0.75);
+    },
+  },
+  eropa: {
+    ground: ["#1c2038", "#333a5c", "#4a5070", "#7a7680", "#6a6e70", "#4a6258", "#2a4038"],
+    farBlobs: ["#5a628c", "#161a30", "#44506a", "#6a6480", "#242a48"],
+    nearBlobs: ["#8a8a90", "#5d7a6a", "#3a544a", "#9a948a", "#4f6a58"],
+    farGrass: ["#5a6a8c", "#2f3a58"],
+    nearGrass: ["#6f9a7a", "#3a5a48"],
+    path: ["#a8a4ac", "#55525e"],
+    stones: ["#98a0c8", "#c8c4cc"],
+    flame: "#5ab8ff",
+    core: "#d8f4ff",
+    light: "#6ac4ff",
+    build: ({ low, far, near, farWindows, nearWindows: windows }) => {
+      for (const [x, z, t, s] of [[-5.2, -5.2, 0.14, 1], [5.25, -4.2, -0.16, 1.1], [-5.35, -2.6, -0.1, 1.15], [5.4, -1.7, 0.12, 0.9], [-3.2, -6.5, 0.08, 0.9], [-1.5, -6.75, -0.12, 0.8], [1.8, -6.6, 0.14, 0.85], [3.5, -6.45, -0.08, 0.95]] as const) {
+        cross(low, x, z, t, s);
+      }
+      ironFence(low, -5.9, 5.9, 8);
+      ironFence(low, 4.3, 5.9, 8);
+      for (const [x, z, r] of [[-5.3, 3.8, 0.28], [-5.7, 4.3, 0.18], [5.45, 2.4, 0.24], [-5.5, -0.9, 0.2], [5.5, 6.4, 0.3]] as const) pumpkin(low, x, z, r);
+
+      castle(far, farWindows, 0, -9.4);
+      deadTree(far, -4.4, -7.8, 1.5);
+      deadTree(far, 4.3, -7.6, 1.3);
+      deadTree(far, -7, -4.6, 1.1);
+      pine(far, -6.2, -8.6, 1.2);
+      pine(far, 6.3, -8.4, 1.3);
+
+      house(near, windows, -3.9, 8.1, 1.9, 0.22);
+      house(near, windows, 3.1, 8.3, 1.8, -0.25);
+      tower(near, windows, -0.4, 9.4, 0.55, 2.6);
+      cross(near, -0.4, 8.5, 0, 0.8);
+      pine(near, -6.4, 7, 1.15);
+      pine(near, 5.9, 7.4, 1.25);
+      pine(near, 6.7, 4.2, 0.9);
+      pine(near, 1.5, 10.6, 1.3);
+    },
+  },
+};
+
+export function buildArena(mats: Materials, world: Origin): Arena {
+  const theme = THEMES[world];
   const root = new Group();
   const tallHantu = new Group();
   const tallVillage = new Group();
-  root.add(ground(mats.toon.gradientMap), tallHantu, tallVillage);
+  root.add(ground(mats.toon.gradientMap, theme), tallHantu, tallVillage);
   const rnd = makeRng(41);
   const low = new Bag();
   const hantu = new Bag();
   const village = new Bag();
-  const windows = new Bag();
+  const farWindows = new Bag();
+  const nearWindows = new Bag();
 
   // batu pembatas keliling lapangan
   for (let z = -5.6; z <= 5.6; z += 0.5) {
     for (const s of [-1, 1]) {
-      low.add(new DodecahedronGeometry(0.2 + rnd() * 0.1), { c: z < 0 ? "#b5aede" : "#e3cfa8", tex: "batu", at: [s * (4.5 + rnd() * 0.15), 0.04, z + rnd() * 0.15], rot: [rnd(), rnd() * 3, rnd()], size: [1, 0.7, 1] });
+      low.add(new DodecahedronGeometry(0.2 + rnd() * 0.1), { c: theme.stones[z < 0 ? 0 : 1], tex: "batu", at: [s * (4.5 + rnd() * 0.15), 0.04, z + rnd() * 0.15], rot: [rnd(), rnd() * 3, rnd()], size: [1, 0.7, 1] });
     }
   }
   for (let x = -4.3; x <= 4.3; x += 0.55) {
     for (const s of [-1, 1]) {
-      low.add(new DodecahedronGeometry(0.16 + rnd() * 0.09), { c: s < 0 ? "#b5aede" : "#e3cfa8", tex: "batu", at: [x + rnd() * 0.1, 0.03, s * (5.75 + rnd() * 0.15)], rot: [rnd(), rnd() * 3, rnd()], size: [1, 0.6, 1] });
+      low.add(new DodecahedronGeometry(0.16 + rnd() * 0.09), { c: theme.stones[s < 0 ? 0 : 1], tex: "batu", at: [x + rnd() * 0.1, 0.03, s * (5.75 + rnd() * 0.15)], rot: [rnd(), rnd() * 3, rnd()], size: [1, 0.6, 1] });
     }
   }
-  // nisan pendek di sisi hantu, pagar bambu di sisi kampung
-  for (const [x, z, t, s] of [[-5.2, -5.2, 0.12, 0.9], [5.25, -4.2, -0.14, 1], [-5.35, -2.6, -0.08, 1.05], [5.4, -1.7, 0.1, 0.8], [-3.2, -6.5, 0.06, 0.8], [-1.5, -6.75, -0.1, 0.7], [1.8, -6.6, 0.12, 0.75], [3.5, -6.45, -0.06, 0.85]] as const) {
-    grave(low, x, z, t, s);
-  }
-  low.add(sphere(0.17), { c: "#f1e3bd", at: [-5.1, 0.14, -1] });
-  for (const s of [-1, 1]) low.add(sphere(0.045), { c: "#190d2b", at: [-5.1 + s * 0.06, 0.17, -0.85] });
-  fence(low, -5.9, 5.9, 8);
-  fence(low, 4.3, 5.9, 8);
-  for (const [x, z] of [[-5.5, 4.6], [5.55, 3.1], [-5.8, 1.6], [5.9, 6.5]] as const) banana(low, x, z);
+  theme.build({ low, far: hantu, near: village, farWindows, nearWindows });
   // obor di kanan kiri jalan
   const flames: Mesh[] = [];
   const lights: PointLight[] = [];
-  const flameMat = new MeshBasicMaterial({ color: "#ff9a2a", transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false });
-  const coreMat = new MeshBasicMaterial({ color: "#ffe98a" });
+  const flameMat = new MeshBasicMaterial({ color: theme.flame, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false });
+  const coreMat = new MeshBasicMaterial({ color: theme.core });
   for (const x of [-4.95, 4.95]) {
     low.add(tube(0.07, 0.09, 1.15, 8), { tex: "kayu", at: [x, 0.55, 0] });
     low.add(tube(0.17, 0.1, 0.16, 10), { c: "#7a4a22", at: [x, 1.16, 0] });
@@ -233,33 +502,11 @@ export function buildArena(mats: Materials): Arena {
       root.add(f);
       flames.push(f);
     }
-    const light = new PointLight("#ffa23a", 7, 7, 1.8);
+    const light = new PointLight(theme.light, 7, 7, 1.8);
     light.position.set(x * 0.92, 1.8, 0);
     root.add(light);
     lights.push(light);
   }
-
-  beringin(hantu, -4.4, -8.3);
-  deadTree(hantu, 4.2, -7.7, 1.2);
-  deadTree(hantu, 0.4, -9.2, 1.5);
-  deadTree(hantu, -7, -4.6, 1.1);
-  for (const [x, z, s] of [[-0.9, -7.8, 1], [2.6, -8.6, 1.25], [5.9, -7.2, 1.1]] as const) grave(hantu, x, z, 0.05, s);
-  // pendopo kuburan
-  for (const x of [1.3, 2.9]) hantu.add(tube(0.09, 0.09, 1.5, 8), { c: "#8a7bb0", tex: "kayu", at: [x, groundHeight(x, -9.4) + 0.7, -9.4] });
-  hantu.add(cone(1.35, 0.85, 4), { c: "#6a5a9c", tex: "genteng", at: [2.1, groundHeight(2.1, -9.4) + 1.85, -9.4], rot: [0, PI / 4, 0] });
-
-  house(village, windows, -3.9, 8.1, 1.9, 0.22);
-  house(village, windows, -0.6, 8.9, 2.2, -0.05);
-  house(village, windows, 3.1, 8.3, 1.8, -0.25);
-  palm(village, -6.6, 7.4, 3.1, -0.5);
-  palm(village, 5.6, 7.6, 3.4, 0.6);
-  palm(village, 1.6, 10.2, 3.8, 0.4);
-  // pos ronda sama kentongan
-  const gy = groundHeight(6.6, 4.6);
-  for (const dx of [-0.55, 0.55]) village.add(tube(0.07, 0.07, 1.4, 8), { tex: "kayu", at: [6.6 + dx, gy + 0.65, 4.6] });
-  village.add(cone(1.05, 0.7, 4), { tex: "genteng", at: [6.6, gy + 1.65, 4.6], rot: [0, PI / 4, 0] });
-  village.add(box(1.2, 0.12, 0.8), { tex: "anyam", at: [6.6, gy + 0.42, 4.6] });
-  village.add(capsule(0.14, 0.4), { tex: "kayu", at: [6.6, gy + 1.0, 4.6] });
 
   // tanaman kecil dan batu acak di luar lapangan
   for (let i = 0; i < 70; i++) {
@@ -275,7 +522,9 @@ export function buildArena(mats: Materials): Arena {
   root.add(meshOf(low, mats, false));
   tallHantu.add(meshOf(hantu, mats, false));
   tallVillage.add(meshOf(village, mats, false));
-  tallVillage.add(new Mesh(windows.geometry(), new MeshBasicMaterial({ color: new Color("#ffcf66") })));
+  for (const [bag, parent] of [[farWindows, tallHantu], [nearWindows, tallVillage]] as const) {
+    if (!bag.empty) parent.add(new Mesh(bag.geometry(), new MeshBasicMaterial({ color: new Color("#ffcf66") })));
+  }
 
   // rumput kecil di pinggir, satu kali gambar buat semuanya
   const blade = new InstancedMesh(cone(0.05, 0.3, 4), new MeshToonMaterial({ color: "#ffffff", gradientMap: mats.toon.gradientMap }), 260);
@@ -285,7 +534,7 @@ export function buildArena(mats: Materials): Arena {
     const z = -8 + rnd() * 16;
     m.compose(new Vector3(x, groundHeight(x, z) + 0.12, z), new Quaternion().setFromEuler(new Euler((rnd() - 0.5) * 0.6, 0, (rnd() - 0.5) * 0.6)), new Vector3(1, 0.6 + rnd(), 1));
     blade.setMatrixAt(i, m);
-    blade.setColorAt(i, new Color(z < 0 ? (i % 2 ? "#6c6090" : "#4c5a78") : i % 2 ? "#8fb04a" : "#5d8437"));
+    blade.setColorAt(i, new Color((z < 0 ? theme.farGrass : theme.nearGrass)[i % 2]));
   }
   root.add(blade);
   // nggak usah diitung ulang tiap frame
