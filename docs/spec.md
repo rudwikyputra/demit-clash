@@ -142,3 +142,10 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 - Kesulitan disetel dari dua pemain otomatis (`npm run tune:adventure`): yang mikir ditarget menang 97% di awal sampai 77% di akhir. Level 1 dan 2 sengaja longgar buat belajar. Belum dari pemain beneran.
 - Musik dikarang program (ADR 0008), jadi lagu Tanner Helland dicopot. Belum didenger telinga manusia sebelum pratinjau ini.
 - Kalau HP keteteran, ketajaman gambar diturunin sendiri setahap-setahap.
+
+## Satu menu mode di lobi (permintaan Wik, 25 Des)
+- "Di lobby bikin mode itu jadi 1 menu, kalau di klik baru user pilih mau mode normal atau battle, mode normal itu yang sekarang adventure, defaultnya ini."
+
+### Keputusan yang diambil agent (belum dikonfirmasi Wik)
+- Tombol "Main" di lobi buka pilihan "Normal" (berlabel Utama) dan "Battle". "Default" dibaca sebagai pilihan yang ditonjolin, bukan langsung jalan.
+- "Main bareng" tetap tombol sendiri. Duel yang belum kelar dilanjutin lewat kartu Battle.

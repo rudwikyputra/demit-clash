@@ -12,9 +12,8 @@ export interface HomeOptions {
   logo: string;
   /** ada pertandingan lawan bot yang belum kelar: keterangan buat tombol lanjutinnya */
   unfinished: string | null;
-  adventure(): void;
-  duel(): void;
-  resume(): void;
+  /** buka pilihan mode: Normal atau Battle */
+  play(): void;
   together(): void;
   shop(): void;
   skills(): void;
@@ -44,13 +43,10 @@ export function homeScreen({ node, button }: HomeUi, options: HomeOptions): Node
     art("act", UI_ICONS.buku, ["Cara main"], options.help),
   );
 
-  const adventure = art("act mode adventure", UI_ICONS.peta, ["Petualangan", "jaga markas"], options.adventure);
   const together = art("act gold mode together", UI_ICONS.bareng, ["Main bareng", "lawan temen"], options.together);
-  const duel = options.unfinished
-    ? art("act go mode duel", UI_ICONS.lanjut, ["Lanjutin duel", options.unfinished], options.resume)
-    : art("act go mode duel", UI_ICONS.perang, ["Duel", "lawan bot"], options.duel);
+  const play = art("act go mode play", UI_ICONS.perang, ["Main", options.unfinished ? "duel belum kelar" : "pilih mode"], options.play);
   const modes = node("nav", "home-modes");
-  modes.append(adventure, together, duel);
+  modes.append(together, play);
 
   return [player, logo, side, modes];
 }

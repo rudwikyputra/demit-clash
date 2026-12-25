@@ -972,11 +972,7 @@ function showPick(): void {
         progress: progressCard(),
         logo: logoSource(),
         unfinished: saved ? `babak ${saved.match.round} · ${SIDE_NAME[saved.match.player]}` : null,
-        adventure: () => adventure.open(),
-        duel: showDuelPick,
-        resume: () => {
-          if (!resume(loadMatch())) showPick();
-        },
+        play: showModes,
         together: () => lobby.open(),
         shop: () => showShop("penjaga", showPick),
         skills: () => showSkills(showPick),
@@ -1021,6 +1017,28 @@ function setHome(children: Node[] | null): void {
   home.replaceChildren(...(children ?? []));
 }
 
+/** Pilihan mode: Normal (petualangan jaga markas) yang utama, Battle itu duel susun pasukan. */
+function showModes(): void {
+  const saved = unfinished();
+  const choice = (kind: "normal" | "battle", picture: string, name: string, line: string, onClick: () => void): HTMLButtonElement => {
+    const b = button(`pick ${kind}`, "", onClick);
+    const art = node("span", "art");
+    art.innerHTML = picture;
+    b.append(art, node("b", "", name), node("span", "", line));
+    return b;
+  };
+  const normal = choice("normal", UI_ICONS.peta, "Normal", "Petualangan: jaga markas, level demi level", () => adventure.open());
+  normal.append(node("small", "tag", "Utama"));
+  const battle = saved
+    ? choice("battle", UI_ICONS.lanjut, "Battle", `Lanjutin duel babak ${saved.match.round} · ${SIDE_NAME[saved.match.player]}`, () => {
+        if (!resume(loadMatch())) showPick();
+      })
+    : choice("battle", UI_ICONS.perang, "Battle", "Adu susun pasukan lawan bot", showDuelPick);
+  const picks = node("div", "picks");
+  picks.append(normal, battle);
+  overlay([node("h2", "", "Pilih mode"), picks, button("act", "Balik", () => overlay(null))]);
+}
+
 function showDuelPick(): void {
   const { id } = worldOf(state.profile.level);
   const face = (side: Side, fallback: UnitKind): UnitKind => ROSTER[side].find((k) => UNITS[k].origin === id && !UNITS[k].starter) ?? fallback;
@@ -1034,7 +1052,7 @@ function showDuelPick(): void {
     choice("penjaga", id === "nusantara" ? "emak" : face("penjaga", "emak"), "Jagain kampung"),
     choice("hantu", id === "nusantara" ? "gende" : face("hantu", "gende"), "Gentayangin kampung"),
   );
-  overlay([node("h2", "", "Pilih kubu lu"), picks, button("act", "Balik", () => overlay(null))]);
+  overlay([node("h2", "", "Pilih kubu lu"), picks, button("act", "Balik", showModes)]);
 }
 
 /** Satu baris karakter di toko: beli dulu, abis itu bisa di-upgrade. */
