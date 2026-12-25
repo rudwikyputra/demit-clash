@@ -1,4 +1,4 @@
-import type { Element } from "../../engine/adventure/recipes.ts";
+import type { SkillType } from "../../engine/adventure/recipes.ts";
 import type { Side } from "../../engine/types.ts";
 
 const svg = (box: number, body: string): string => `<svg viewBox="0 0 ${box} ${box}" aria-hidden="true">${body}</svg>`;
@@ -20,12 +20,12 @@ export const LIFT = line('<path d="M12 13V3M8 7l4-4 4 4M5 14v3q0 4 7 4t7-4v-3"/>
 export const POT = line('<path d="M4 11h16l-1.500 7q-.5 2-3 2h-7q-2.500 0-3-2zM3 11h18M9 7q-1.500-1.500 0-3M14 7q-1.500-1.500 0-3"/>');
 
 const mark = (body: string): string => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
-/** lambang elemen: bentuknya beda semua, jadi nggak ngandelin warna doang */
-export const ELEMENT_ICON: Record<Element, string> = {
-  api: mark('<path d="M13 2q6 6 5.500 12T12 22q-6.500-.5-6.500-7 0-4 3-6 0 2.500 1.500 3 2-4 3-10z" fill="#ff7a2f"/><path d="M12.500 13q3 3 2.200 5.300T12 20.500q-2.700-.5-2.700-3t3.200-4.500z" fill="#ffe27a"/>'),
-  air: mark('<path d="M12 2.500q7 8 7 12.500a7 7 0 0 1-14 0q0-4.500 7-12.500z" fill="#3fb4ff"/><path d="M8.500 15q.3 3 3 3.500" fill="none" stroke="#e8f8ff" stroke-width="2" stroke-linecap="round"/>'),
-  es: mark('<path d="M12 2v20M3.500 7l17 10M20.500 7l-17 10M12 6l-2.500-2.500M12 6l2.500-2.500M12 18l-2.500 2.500M12 18l2.500 2.500" fill="none" stroke="#a8f0ff" stroke-width="2.400" stroke-linecap="round"/>'),
-  angin: mark('<path d="M3 9h11q3.500 0 3.500-3T14.500 3.500M3 14h15q3 0 3 2.800T18 19.500M3 19h7" fill="none" stroke="#8dff9a" stroke-width="2.600" stroke-linecap="round"/>'),
-  tanah: mark('<path d="M2 20L9 6l4 6 2.500-4L22 20z" fill="#d9a35a"/><path d="M9 6l4 6-2 2-2-2-2.500 1.500z" fill="#fff0cf"/>'),
-  roh: mark('<path d="M12 2.500q7 0 7 8V21l-3.500-2.500L12 21l-3.500-2.500L5 21V10.500q0-8 7-8z" fill="#d08bff"/><circle cx="9.500" cy="10.500" r="1.700" fill="#2a1450"/><circle cx="14.500" cy="10.500" r="1.700" fill="#2a1450"/>'),
+/** lambang jenis skill: bentuknya beda semua, jadi nggak ngandelin warna doang */
+export const TYPE_ICON: Record<SkillType, string> = {
+  bakar: mark('<path d="M13 2q6 6 5.500 12T12 22q-6.500-.5-6.500-7 0-4 3-6 0 2.500 1.500 3 2-4 3-10z" fill="#ff7a2f"/><path d="M12.500 13q3 3 2.200 5.300T12 20.500q-2.700-.5-2.700-3t3.200-4.500z" fill="#ffe27a"/>'),
+  sebar: mark('<path d="M4 12h5M9 12l10-7M9 12h11M9 12l10 7" fill="none" stroke="#3fb4ff" stroke-width="2.600" stroke-linecap="round"/><circle cx="20" cy="5" r="2.200" fill="#bfe8ff"/><circle cx="21" cy="12" r="2.200" fill="#bfe8ff"/><circle cx="20" cy="19" r="2.200" fill="#bfe8ff"/>'),
+  beku: mark('<path d="M12 2v20M3.500 7l17 10M20.500 7l-17 10M12 6l-2.500-2.500M12 6l2.500-2.500M12 18l-2.500 2.500M12 18l2.500 2.500" fill="none" stroke="#a8f0ff" stroke-width="2.400" stroke-linecap="round"/>'),
+  gerak: mark('<path d="M4 5l7 7-7 7M12 5l7 7-7 7" fill="none" stroke="#8dff9a" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round"/>'),
+  kuat: mark('<path d="M12 2l8.500 3.200q.5 11.300-8.500 16.800Q3 16.500 3.500 5.200z" fill="#d9a35a"/><path d="M12 5.500l5 2q0 6.500-5 10.500z" fill="#fff0cf"/>'),
+  gaib: mark('<path d="M12 2.500q7 0 7 8V21l-3.500-2.500L12 21l-3.500-2.500L5 21V10.500q0-8 7-8z" fill="#d08bff"/><circle cx="9.500" cy="10.500" r="1.700" fill="#2a1450"/><circle cx="14.500" cy="10.500" r="1.700" fill="#2a1450"/>'),
 };

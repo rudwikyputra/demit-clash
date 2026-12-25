@@ -11,7 +11,7 @@ import {
   type Tile, tile, TRAP, type TrapKind,
 } from "./guards.ts";
 import { type BlastKind, BLASTS, type Cast, castOf } from "./blasts.ts";
-import { ELEMENT_OF, type Pick, type ReactionId, type RecipeId, recipesIn, SKILLS } from "./recipes.ts";
+import { typeOf, type Pick, type ReactionId, type RecipeId, recipesIn, SKILLS } from "./recipes.ts";
 import type { Level } from "./levels.ts";
 
 export type { SkillKind };
@@ -686,7 +686,7 @@ function guardTurn(s: Siege, g: Guard): void {
 }
 
 /** Jurus besar badan ini, udah ngitung pilihan evolusinya. */
-export const castFor = (g: Guard): Cast | null => castOf([g.kind, ...g.recipe], g.spec.tier, ELEMENT_OF[g.kind], g.spec.mix, picked(g, 3, 0));
+export const castFor = (g: Guard): Cast | null => castOf([g.kind, ...g.recipe], g.spec.tier, typeOf(g.kind), g.spec.mix, picked(g, 3, 0));
 
 const inReach = (s: Siege, g: Guard, kind: BlastKind): Raider[] => {
   const { reach } = BLASTS[kind];
@@ -842,7 +842,7 @@ function carryTurn(s: Siege, g: Guard): void {
   }
 }
 
-/* ------------------------------------------------------------------ reaksi elemen */
+/* ------------------------------------------------------------------ skill gabungan */
 
 const slowDown = (s: Siege, r: Raider, seconds: number): void => void (r.slowUntil = Math.max(r.slowUntil, s.time + seconds * sturdy(r)));
 
@@ -855,7 +855,7 @@ function puddle(s: Siege, kind: Zone["kind"], at: Spot, seconds: number, dps: nu
   } else s.zones.push({ id: s.ids++, kind, x: at.x, row: at.row, until: s.time + seconds, nextTick: s.time, dps });
 }
 
-/** Efek dua elemen yang paling banyak di badan ini, dipicu serangan yang kena. */
+/** Efek dua jenis skill yang paling banyak di badan ini, dipicu serangan yang kena. */
 function react(s: Siege, by: Guard, main: Raider, damage: number, hit: number, spec: GuardSpec): void {
   const { reaction, force } = spec.mix;
   if (!reaction) return;

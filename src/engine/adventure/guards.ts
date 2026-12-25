@@ -114,7 +114,7 @@ export interface GuardSpec {
   abilities: readonly Ability[];
   /** kemampuan yang sama numpuk = makin kuat; 1 = biasa */
   boost: Partial<Record<Ability, number>>;
-  /** reaksi elemen dan resep rahasia yang lagi nyala di badan ini */
+  /** skill gabungan dan resep rahasia yang lagi nyala di badan ini */
   mix: Mix;
   /** nyerang tiga baris dari sananya */
   triple: boolean;

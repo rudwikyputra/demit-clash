@@ -38,10 +38,10 @@
 | Bahan fusion | `recipe` | Semua karakter yang udah dilebur ke satu badan di petualangan, maksimal 10 |
 | Evolusi | `tier` | Tingkat hasil fusion: Jagoan (2), Sakti (4), Legenda (6) |
 | Jurus evolusi | `SKILLS`, `picks` | Satu dari dua yang dipilih pemain tiap evolusi |
-| Elemen | `ELEMENT_OF` | Satu dari enam: api, air, es, angin, tanah, roh |
-| Reaksi | `REACTIONS` | Efek dari dua elemen terbanyak di satu badan |
+| Jenis skill | `SkillType`, `typeOf` | Pengelompokan skill bawaan karakter: bakar, sebar, beku, gerak, kuat, gaib. Diturunin dari `Ability`, bukan sistem sendiri |
+| Skill gabungan | `REACTIONS` | Efek dari dua jenis skill terbanyak di satu badan |
 | Resep rahasia | `SECRETS` | Pasangan atau trio tertentu yang punya nama dan bonus |
-| Buku resep | `Profile.recipes`, `createBook` | Reaksi dan resep rahasia yang udah pernah ketemu |
+| Buku resep | `Profile.recipes`, `createBook` | Skill gabungan dan resep rahasia yang udah pernah ketemu |
 | Racikan | `encodeBrew`, `Profile.brews` | Badan hasil fusion yang dicatet, dinilai, dan bisa dibagiin jadi kode |
 | Jurus besar | `BLASTS`, `castOf` | Serangan sebaris, tiga baris, atau selapangan |
 | Penguat | `BoostKind`, `BOOST` | Nggak nyerang; peluru temen yang lewat jadi lebih kuat |
