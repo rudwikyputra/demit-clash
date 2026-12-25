@@ -2,10 +2,15 @@ import { allowedCell, fuse, move, parseArmy, place, remove, sideOfRow, slotsUsed
 import { type Battle, type BattleEvent, canTarget, cast, createBattle, step, TICK } from "../engine/battle.ts";
 import { type Bot, botArmy, botThink, createBot } from "../engine/bot.ts";
 import { champion, createMatch, finishRound, LIVES, type Match, parseMatch } from "../engine/match.ts";
+import {
+  benchOf, buy, difficulty, enemyPool, enemySkills, forfeit, newProfile, priceOf, type Profile, type Report, settle, shopState,
+  SKILL_SLOTS, STARS_PER_LEVEL, toggleSkill, unlockLevel, WORLDS, worldOf,
+} from "../engine/progress.ts";
 import { type Army, type Cell, COLS, other, ROWS, type Side, type SkillKind, SLOTS, type UnitKind } from "../engine/types.ts";
-import { ABILITY_TEXT, ENERGY_MAX, ROSTER, SKILLS, specOf, UNITS } from "../engine/units.ts";
+import { ABILITY_TEXT, ENERGY_MAX, ROSTER, SKILL_KINDS, SKILLS, specOf, SPECIALS, UNITS } from "../engine/units.ts";
 import { type Sfx, Sound } from "./audio.ts";
 import { SKILL_ICONS, SOUND_OFF, SOUND_ON } from "./icons.ts";
+import { loadProfile, saveProfile, syncProfile } from "./store.ts";
 import { type PadMark, type PickMode, type Quality, Stage } from "./three/stage.ts";
 
 function el(id: string): HTMLElement {
@@ -38,11 +43,7 @@ function button(className: string, text: string, onClick: () => void): HTMLButto
 }
 
 const SIDE_NAME: Record<Side, string> = { hantu: "Hantu", penjaga: "Penjaga" };
-const SKILL_KINDS: readonly SkillKind[] = ["beku", "tameng", "meteor"];
 const LINE_NAMES = ["depan", "tengah", "belakang"] as const;
-const SPECIAL_PAIRS: readonly (readonly [UnitKind, UnitKind])[] = [
-  ["emak", "hansip"], ["silat", "ustaz"], ["pocong", "tuyul"], ["kunti", "sundel"], ["gende", "banas"],
-];
 
 type Phase = "pick" | "setup" | "battle" | "result";
 
@@ -59,6 +60,9 @@ interface State {
   battle: Battle | null;
   bot: Bot | null;
   aiming: SkillKind | null;
+  profile: Profile;
+  /** hadiah pertandingan yang barusan kelar */
+  report: Report | null;
 }
 
 const state: State = {
@@ -71,6 +75,8 @@ const state: State = {
   battle: null,
   bot: null,
   aiming: null,
+  profile: newProfile(),
+  report: null,
 };
 
 const sound = new Sound();
@@ -78,6 +84,9 @@ let stage: Stage | null = null;
 let quality: Quality = "tinggi";
 let qualityChosen = false;
 const portraits = new Map<UnitKind, string>();
+
+/** lebih dari ini bangkunya digeser */
+const BENCH_FIT = 6;
 
 const newSeed = (): number => Math.floor(Math.random() * 2 ** 31);
 
@@ -127,7 +136,8 @@ function hud(): void {
     hearts.setAttribute("aria-label", `sisa ${left} dari ${LIVES} nyawa`);
     el(`who-${slot}`).dataset.side = side;
   }
-  el("round").textContent = `Babak ${state.match.round}`;
+  el("round").textContent = `Lv ${state.profile.level} · B${state.match.round}`;
+  el("round").setAttribute("aria-label", `Level ${state.profile.level}, babak ${state.match.round}`);
 }
 
 function say(message: string): void {
@@ -306,6 +316,8 @@ function moveDrag(event: PointerEvent): void {
   const ghost = el("ghost");
   if (!drag.moving) {
     if (Math.hypot(drag.x - drag.x0, drag.y - drag.y0) < 9) return;
+    // bangku yang bisa digeser: gerakan ke samping itu lagi ngegeser, bukan narik
+    if ("kind" in drag.source && el("controls").querySelector(".bench.scroll") && Math.abs(drag.x - drag.x0) > Math.abs(drag.y - drag.y0)) return;
     drag.moving = true;
     const held = dragged(drag.source);
     if (ghost instanceof HTMLImageElement && held) ghost.src = portraits.get(held.kind) ?? "";
@@ -437,6 +449,11 @@ function setupPanel(panel: HTMLElement): void {
         say(IDLE_HINT);
       }),
     );
+  } else if (state.match.round === 1 && !picked) {
+    const b = button("act skills-open", "", () => showSkills(() => overlay(null)));
+    b.setAttribute("aria-label", "Ganti jurus yang dibawa");
+    b.append(node("span", "", "Jurus"), ...state.profile.skills.map((kind) => icon(kind, "mini")));
+    actions.append(b);
   } else if (state.selected && picked) {
     const cell = state.selected;
     if (!picked.mate) {
@@ -451,8 +468,12 @@ function setupPanel(panel: HTMLElement): void {
     actions.append(button("act", "Buang", () => removeUnit(cell)));
   }
 
-  const bench = node("div", state.fusing ? "bench fusing" : "bench");
-  bench.append(...ROSTER[side].map(chip));
+  const owned = benchOf(state.profile, side);
+  const scrolls = owned.length > BENCH_FIT;
+  const bench = node("div", `bench${state.fusing ? " fusing" : ""}${scrolls ? " scroll" : ""}`);
+  bench.append(...owned.map(chip));
+  // roda mouse ikut geser bangku ke samping
+  if (scrolls) bench.addEventListener("wheel", (event) => (bench.scrollLeft += event.deltaY), { passive: true });
 
   const row = node("div", "row");
   row.append(
@@ -463,7 +484,7 @@ function setupPanel(panel: HTMLElement): void {
       say("Lapangan lu udah kosong.");
     }),
     button("act", "Susunin dong", () => {
-      state.army = botArmy(side, newSeed());
+      state.army = botArmy(side, newSeed(), 0.45, benchOf(state.profile, side));
       deselect();
       sound.sfx("taruh");
       renderPanel();
@@ -481,9 +502,13 @@ function setupPanel(panel: HTMLElement): void {
 function startBattle(): void {
   if (state.army.length === 0) return;
   const player = state.match.player;
-  const enemy = botArmy(other(player), newSeed());
-  state.battle = player === "hantu" ? createBattle(state.army, enemy) : createBattle(enemy, state.army);
-  state.bot = createBot(other(player), newSeed());
+  const foe = other(player);
+  const { level } = state.profile;
+  const { might, fusionChance, think } = difficulty(level);
+  const enemy = botArmy(foe, newSeed(), fusionChance, enemyPool(foe, level));
+  const boost = { [foe]: might };
+  state.battle = player === "hantu" ? createBattle(state.army, enemy, boost) : createBattle(enemy, state.army, boost);
+  state.bot = createBot(foe, newSeed(), enemySkills(level, Math.random), think);
   state.phase = "battle";
   deselect();
   drag = null;
@@ -511,12 +536,10 @@ function battlePanel(panel: HTMLElement): void {
 
   const skills = node("div", "skills");
   skillButtons.clear();
-  for (const kind of SKILL_KINDS) {
+  for (const kind of state.profile.skills) {
     const spec = SKILLS[kind];
     const b = button("skill", "", () => aim(kind));
-    const icon = node("span", "ico");
-    icon.innerHTML = SKILL_ICONS[kind];
-    b.append(node("span", "cost", `${spec.cost}`), icon, node("span", "", spec.name));
+    b.append(node("span", "cost", `${spec.cost}`), icon(kind, "ico"), node("span", "", spec.name));
     skillButtons.set(kind, b);
     skills.append(b);
   }
@@ -549,6 +572,9 @@ function aim(kind: SkillKind): void {
   } else if (battle.energy[state.match.player] < spec.cost) {
     say(`${spec.name} butuh energi ${spec.cost}.`);
     return;
+  } else if (spec.target === "langsung") {
+    state.aiming = null;
+    if (cast(battle, state.match.player, kind, { col: 0, row: 0 })) say(`${spec.name} dilempar!`);
   } else {
     state.aiming = kind;
     sound.sfx("klik");
@@ -581,13 +607,20 @@ function battleMarks(): PadMark[] {
     for (let col = 0; col < COLS; col++) {
       const cell = { col, row };
       if (!canTarget(battle, state.match.player, aiming, cell)) continue;
-      // meteor bisa ke mana aja, yang dinyalain cukup petak yang ada lawannya
-      if (aiming !== "tameng" && !battle.fighters.some((f) => f.hp > 0 && f.side !== state.match.player && f.col === col && f.row === row)) continue;
-      marks.push({ cell, tone: aiming === "tameng" ? "gold" : "target" });
+      // yang dinyalain cukup petak yang ada isinya: temen buat jurus bantuan, lawan buat sisanya
+      const helps = HELPS.has(aiming);
+      if (!battle.fighters.some((f) => f.hp > 0 && (f.side === state.match.player) === helps && f.col === col && f.row === row)) continue;
+      marks.push({ cell, tone: helps ? "gold" : "target" });
     }
   }
   return marks;
 }
+
+const HELPS: ReadonlySet<SkillKind> = new Set(["tameng", "obat"]);
+
+const SKILL_SFX: Record<SkillKind, Sfx> = {
+  beku: "beku", tameng: "tameng", meteor: "meteor", petir: "petir", obat: "obat", ngebut: "ngebut", api: "kobaran", angin: "angin",
+};
 
 const EVENT_SFX: Partial<Record<BattleEvent["type"], Sfx>> = {
   heal: "heal", die: "mati", jump: "loncat", teleport: "gaib", scream: "teriak", kentongan: "kentongan",
@@ -596,7 +629,7 @@ const EVENT_SFX: Partial<Record<BattleEvent["type"], Sfx>> = {
 function hear(events: readonly BattleEvent[]): void {
   for (const e of events) {
     if (e.type === "attack") sound.sfx(e.style);
-    else if (e.type === "skill") sound.sfx(e.skill);
+    else if (e.type === "skill") sound.sfx(SKILL_SFX[e.skill]);
     else {
       const name = EVENT_SFX[e.type];
       if (name) sound.sfx(name);
@@ -614,13 +647,33 @@ function overlay(children: Node[] | null): void {
   card.scrollTop = 0;
 }
 
+function icon(kind: SkillKind, className: string): HTMLElement {
+  const span = node("span", className);
+  span.innerHTML = SKILL_ICONS[kind];
+  return span;
+}
+
+/** Lapangan, musik, dan warna ngikutin dunia level sekarang. */
+function dressWorld(): void {
+  const { id } = worldOf(state.profile.level);
+  stage?.setWorld(id);
+  sound.setWorld(id);
+}
+
+function keep(profile: Profile): void {
+  state.profile = profile;
+  saveProfile(profile);
+}
+
 function startMatch(player: Side): void {
   state.match = createMatch(player);
   state.army = [];
   state.battle = null;
+  state.report = null;
   deselect();
   state.phase = "setup";
   stage?.reset();
+  dressWorld();
   stage?.setView(player);
   sound.setMood("santai");
   overlay(null);
@@ -629,26 +682,132 @@ function startMatch(player: Side): void {
   say(IDLE_HINT);
 }
 
+const starRow = (count: number): string => "★".repeat(count) + "☆".repeat(STARS_PER_LEVEL - count);
+
+/** Ringkasan kemajuan: dunia, level, bintang, poin. */
+function progressCard(): HTMLElement {
+  const { level, stars, points } = state.profile;
+  const box = node("div", "progress");
+  const row = node("div", "progress-row");
+  const marks = node("span", "stars", starRow(stars));
+  marks.setAttribute("aria-label", `${stars} dari ${STARS_PER_LEVEL} bintang`);
+  row.append(node("b", "", `Level ${level}`), marks, node("span", "coins", `${points} poin`));
+  const next = WORLDS.find((w) => w.from > level);
+  box.append(row, node("small", "", next ? `${worldOf(level).name} · ${next.name} kebuka di level ${next.from}` : `${worldOf(level).name} · dunia terakhir`));
+  return box;
+}
+
 function showPick(): void {
   state.phase = "pick";
   endingAt = 0;
   cancelDrag();
   state.battle = null;
   state.army = [];
+  state.report = null;
   deselect();
   stage?.reset();
+  dressWorld();
   sound.setMood("santai");
+  hud();
   const title = node("h1");
   title.append(node("span", "h", "Hantu"), " vs ", node("span", "p", "Penjaga Kampung"));
-  const choice = (side: Side, face: UnitKind, line: string): HTMLButtonElement => {
+  const { id } = worldOf(state.profile.level);
+  const face = (side: Side, fallback: UnitKind): UnitKind => ROSTER[side].find((k) => UNITS[k].origin === id && !UNITS[k].starter) ?? fallback;
+  const choice = (side: Side, kind: UnitKind, line: string): HTMLButtonElement => {
     const b = button(`pick ${side}`, "", () => startMatch(side));
-    b.append(portrait(face), node("b", "", SIDE_NAME[side]), node("span", "", line));
+    b.append(portrait(kind), node("b", "", SIDE_NAME[side]), node("span", "", line));
     return b;
   };
   const picks = node("div", "picks");
-  picks.append(choice("penjaga", "emak", "Jagain kampung"), choice("hantu", "gende", "Gentayangin kampung"));
+  picks.append(
+    choice("penjaga", id === "nusantara" ? "emak" : face("penjaga", "emak"), "Jagain kampung"),
+    choice("hantu", id === "nusantara" ? "gende" : face("hantu", "gende"), "Gentayangin kampung"),
+  );
+  const menu = node("div", "row");
+  menu.append(
+    button("act gold wide", "Toko karakter", () => showShop("penjaga", showPick)),
+    button("act wide", "Jurus", () => showSkills(showPick)),
+  );
   renderPanel();
-  overlay([title, node("p", "", "Pilih kubu lu. Lawannya bot."), picks, button("act", "Cara main & setelan", showHelp)]);
+  overlay([title, progressCard(), node("p", "", "Pilih kubu lu. Lawannya bot."), picks, menu, button("act", "Cara main & setelan", showHelp)]);
+}
+
+function showShop(side: Side, back: () => void): void {
+  cancelDrag();
+  const tabs = node("div", "row");
+  for (const s of ["penjaga", "hantu"] as const) {
+    const tab = button("act wide", SIDE_NAME[s], () => showShop(s, back));
+    tab.setAttribute("aria-pressed", String(s === side));
+    tabs.append(tab);
+  }
+  const parts: Node[] = [node("h2", "", "Toko karakter"), node("p", "coins", `Poin lu: ${state.profile.points}`), tabs];
+  for (const world of WORLDS) {
+    const list = node("ul", "units shop");
+    for (const kind of ROSTER[side]) {
+      const spec = UNITS[kind];
+      if (spec.starter || spec.origin !== world.id) continue;
+      const li = node("li", side);
+      const text = node("div");
+      text.append(node("b", "", spec.name), node("span", "", spec.desc), node("small", "", `Barisan ${lineList(kind)}`));
+      const status = shopState(state.profile, kind);
+      const label = status === "punya" ? "Punya" : status === "terkunci" ? `Lv ${unlockLevel(kind)}` : `${priceOf(kind)}`;
+      const act = button(status === "bisa" ? "act go buy" : "act buy", label, () => {
+        const next = buy(state.profile, kind);
+        if (!next) return;
+        keep(next);
+        sound.sfx("beli");
+        const top = el("card").scrollTop;
+        showShop(side, back);
+        el("card").scrollTop = top;
+      });
+      act.disabled = status !== "bisa";
+      act.setAttribute(
+        "aria-label",
+        status === "punya" ? `${spec.name} udah punya` : status === "terkunci" ? `${spec.name} kebuka di level ${unlockLevel(kind)}` : `Beli ${spec.name}, ${priceOf(kind)} poin`,
+      );
+      li.append(portrait(kind), text, act);
+      list.append(li);
+    }
+    parts.push(node("h3", "", world.name), list);
+  }
+  parts.push(button("act go", "Balik", back));
+  overlay(parts);
+}
+
+function showSkills(back: () => void): void {
+  cancelDrag();
+  const picked = state.profile.skills;
+  const grid = node("div", "skill-grid");
+  for (const kind of SKILL_KINDS) {
+    const spec = SKILLS[kind];
+    const b = button("skill-card", "", () => {
+      const next = toggleSkill(state.profile, kind);
+      if (next === state.profile) return;
+      keep(next);
+      sound.sfx("klik");
+      const top = el("card").scrollTop;
+      showSkills(back);
+      el("card").scrollTop = top;
+    });
+    const on = picked.includes(kind);
+    b.setAttribute("aria-pressed", String(on));
+    b.disabled = !on && picked.length >= SKILL_SLOTS;
+    const text = node("div");
+    text.append(node("b", "", `${spec.name} · ${spec.cost}`), node("span", "", spec.desc));
+    b.append(icon(kind, "ico"), text);
+    grid.append(b);
+  }
+  const done = button("act go", picked.length === SKILL_SLOTS ? "Pake ini" : `Pilih ${SKILL_SLOTS - picked.length} lagi`, () => {
+    back();
+    if (state.phase === "setup") renderPanel();
+  });
+  done.disabled = picked.length !== SKILL_SLOTS;
+  overlay([
+    node("h2", "", `Jurus ${picked.length}/${SKILL_SLOTS}`),
+    node("p", "", "Bawa 3 jurus tiap pertandingan. Mau ganti, copot dulu satu. Angkanya harga energi."),
+    grid,
+    done,
+  ]);
 }
 
 function settingsRow(): HTMLElement {
@@ -680,6 +839,17 @@ function settingsRow(): HTMLElement {
   return row;
 }
 
+/** Pertandingan udah jalan tapi belum ada juaranya: keluar sekarang dihitung kalah. */
+function playing(): boolean {
+  if (state.phase === "pick" || champion(state.match)) return false;
+  return state.phase === "battle" || state.match.round > 1;
+}
+
+function leave(): void {
+  if (playing()) keep(forfeit(state.profile));
+  showPick();
+}
+
 function showHelp(): void {
   cancelDrag();
   const rules = node("ul", "rules");
@@ -687,8 +857,11 @@ function showHelp(): void {
     "Susun pasukan: jatahnya 5 slot, satu petak satu karakter, tiap karakter punya barisan sendiri. Bisa ditarik atau dipencet.",
     "Fusion: dua karakter sekubu apa aja bisa digabung (tarik ke atas temennya). Makan 2 slot, kemampuannya dapet dua-duanya, badan dan barisan ikut yang di bawah.",
     "Pas perang mereka jalan sendiri. Kalau kolomnya kosong, dia geser ke kolom sebelah.",
-    "Lu cuma ngelempar jurus: pencet jurusnya, terus pencet sasarannya.",
-    "Pasukan abis = kalah babak. Kalah 3 kali = gugur. Lewat 30 detik damage makin sakit, lewat 45 detik darah semua terkuras.",
+    "Lu cuma ngelempar jurus (bawa 3): pencet jurusnya, terus pencet sasarannya.",
+    "Pasukan abis = kalah babak. Kalah 3 babak = kalah pertandingan. Lewat 30 detik damage makin sakit, lewat 45 detik darah semua terkuras.",
+    `Menang pertandingan dapet 1 bintang (2 kalau nyawa lu utuh), kalah atau nyerah ilang 1. Tiap ${STARS_PER_LEVEL} bintang naik level; kalah waktu bintang kosong turun level.`,
+    "Makin tinggi level, lawan makin tebel, makin sering fusion dan lempar jurus. Dunia ganti tiap 3 level.",
+    "Poin: menang dapet 100 (nambah 20 tiap level), kalah 30, nyerah nggak dapet. Dipake beli karakter baru di toko.",
   ]) {
     rules.append(node("li", "", text));
   }
@@ -703,8 +876,8 @@ function showHelp(): void {
     }
   }
   const specials = node("ul", "rules");
-  for (const [a, b] of SPECIAL_PAIRS) {
-    specials.append(node("li", "", `${UNITS[a].name} + ${UNITS[b].name} = ${specOf(a, b).name}`));
+  for (const { pair: [a, b], name } of SPECIALS) {
+    specials.append(node("li", "", `${UNITS[a].name} + ${UNITS[b].name} = ${name}`));
   }
   const back = (): void => {
     if (state.phase === "pick") showPick();
@@ -712,8 +885,29 @@ function showHelp(): void {
     else overlay(null);
   };
   const parts: Node[] = [node("h2", "", "Cara main"), settingsRow(), rules, node("h3", "", "Fusion khusus"), specials, node("h3", "", "Karakter"), units, button("act go", "Balik", back)];
-  if (state.phase !== "pick") parts.push(button("act", "Ulang dari awal / ganti kubu", showPick));
+  if (state.phase !== "pick") parts.push(button("act", playing() ? "Nyerah dan keluar (ilang 1 bintang)" : "Balik ke menu", leave));
   overlay(parts);
+}
+
+/** Kartu akhir pertandingan: bintang, level, poin, dan dunia baru. */
+function matchEnd(report: Report, winner: Side): Node[] {
+  const player = state.match.player;
+  const won = winner === player;
+  const parts: Node[] = [
+    node("h2", "", won ? "Lu menang!" : "Lu kalah"),
+    node("p", "", `${SIDE_NAME[winner]} menang setelah ${state.match.round - 1} babak.`),
+    node("p", "reward", `${report.stars > 0 ? "+" : ""}${report.stars} bintang · +${report.points} poin`),
+  ];
+  if (report.level > 0) parts.push(node("p", "level-up", `Naik ke level ${state.profile.level}!`));
+  if (report.level < 0) parts.push(node("p", "level-down", `Turun ke level ${state.profile.level}.`));
+  parts.push(progressCard());
+  if (report.unlocked) {
+    parts.push(node("p", "level-up", `Dunia baru kebuka: ${report.unlocked.name}! Lawannya ganti, karakter barunya bisa dibeli di toko.`));
+  }
+  const menu = node("div", "row");
+  menu.append(button("act gold wide", "Toko karakter", () => showShop(player, showResult)), button("act wide", "Ganti kubu", showPick));
+  parts.push(button("act go", "Main lagi", () => startMatch(player)), menu);
+  return parts;
 }
 
 function showResult(): void {
@@ -721,32 +915,22 @@ function showResult(): void {
   if (!battle?.winner) return;
   const player = state.match.player;
   const winner = champion(state.match);
-  const parts: Node[] = [];
-  if (winner) {
-    parts.push(
-      node("h2", "", winner === player ? "Lu juara!" : "Lu gugur"),
-      node("p", "", `${SIDE_NAME[winner]} menang setelah ${state.match.round - 1} babak.`),
-      button("act go", "Main lagi", () => startMatch(player)),
-      button("act", "Ganti kubu", showPick),
-    );
-  } else {
-    const title = battle.winner === "seri" ? "Seri" : battle.winner === player ? "Babak ini punya lu!" : "Babak ini kalah";
-    parts.push(
-      node("h2", "", title),
-      node("p", "", `Nyawa: lu ${state.match.lives[player]}, lawan ${state.match.lives[other(player)]}. Susunan lu disimpen, boleh diubah.`),
-      button("act go", "Lanjut babak berikutnya", () => {
-        state.phase = "setup";
-        state.battle = null;
-        stage?.reset();
-        sound.setMood("santai");
-        overlay(null);
-        hud();
-        renderPanel();
-        say("Ubah susunan kalau mau, terus gas.");
-      }),
-    );
-  }
-  overlay(parts);
+  if (winner && state.report) return overlay(matchEnd(state.report, winner));
+  const title = battle.winner === "seri" ? "Seri" : battle.winner === player ? "Babak ini punya lu!" : "Babak ini kalah";
+  overlay([
+    node("h2", "", title),
+    node("p", "", `Nyawa: lu ${state.match.lives[player]}, lawan ${state.match.lives[other(player)]}. Susunan lu disimpen, boleh diubah.`),
+    button("act go", "Lanjut babak berikutnya", () => {
+      state.phase = "setup";
+      state.battle = null;
+      stage?.reset();
+      sound.setMood("santai");
+      overlay(null);
+      hud();
+      renderPanel();
+      say("Ubah susunan kalau mau, terus gas.");
+    }),
+  ]);
 }
 
 function endRound(): void {
@@ -757,15 +941,24 @@ function endRound(): void {
   state.aiming = null;
   sound.setMood("diam");
   if (battle.winner !== "seri") sound.sfx(battle.winner === state.match.player ? "menang" : "kalah");
+  const winner = champion(state.match);
+  if (winner) {
+    const { player, lives } = state.match;
+    state.report = settle(state.profile, winner === player, lives[player] === LIVES);
+    keep(state.report.profile);
+  }
   hud();
   showResult();
 }
 
 function renderPanel(): void {
   const panel = el("controls");
+  const scrolled = panel.querySelector(".bench")?.scrollLeft ?? 0;
   panel.replaceChildren();
   if (state.phase === "setup") setupPanel(panel);
   else if (state.phase === "battle" || state.phase === "result") battlePanel(panel);
+  const bench = panel.querySelector(".bench");
+  if (bench) bench.scrollLeft = scrolled;
 }
 
 /* ------------------------------------------------------------------ jalan */
@@ -834,18 +1027,6 @@ function frame(ms: number): void {
   }
 }
 
-interface Hot {
-  data?: unknown;
-  snapshot?: (get: () => { match: Match; army: Army } | null) => void;
-  ready?: (start: (data: unknown) => void) => void;
-}
-
-declare global {
-  interface Window {
-    claude?: { hot?: Hot };
-  }
-}
-
 function main(): void {
   loadSettings();
   soundButton();
@@ -868,12 +1049,13 @@ function main(): void {
     // jari kedua waktu lagi narik dicuekin
     if (!event.isPrimary || event.button !== 0 || drag?.moving) return;
     const battling = state.phase === "battle";
-    // Tameng cuma bisa ke bidak sendiri, jadi lawan nggak ikut diitung
-    const shielding = battling && state.aiming === "tameng";
+    // jurus yang nunjuk satu bidak cuma ngitung kubu yang bisa kena
+    const target = battling && state.aiming ? SKILLS[state.aiming].target : null;
+    const one = target === "bidak sendiri" || target === "bidak musuh";
     const units = battling
-      ? (state.battle?.fighters.filter((f) => f.hp > 0 && (!shielding || f.side === state.match.player)) ?? [])
+      ? (state.battle?.fighters.filter((f) => f.hp > 0 && (!one || (f.side === state.match.player) === (target === "bidak sendiri"))) ?? [])
       : state.army;
-    let mode: PickMode = shielding ? "campur" : battling || state.tool ? "petak" : "badan";
+    let mode: PickMode = one ? "campur" : battling || state.tool ? "petak" : "badan";
     const { selected } = state;
     if (!battling && !state.tool && selected && !state.fusing) {
       // pencet badan bidak yang kepilih selalu kena dia; selain itu petak kosong masih bisa dituju
@@ -909,6 +1091,14 @@ function main(): void {
   });
   window.addEventListener("pointerdown", () => sound.unlock(), { once: true });
 
+  state.profile = loadProfile();
+  void syncProfile((profile) => {
+    state.profile = profile;
+    hud();
+    if (state.phase === "pick") showPick();
+    else if (state.phase === "setup") renderPanel();
+  });
+
   const hot = window.claude?.hot;
   hot?.snapshot?.(() => (state.phase === "pick" ? null : { match: state.match, army: state.army }));
   const start = (data: unknown): void => {
@@ -918,7 +1108,8 @@ function main(): void {
     if (!saved || !match) return showPick();
     startMatch(match.player);
     state.match = match;
-    state.army = parseArmy(saved.army, match.player);
+    const mine = benchOf(state.profile, match.player);
+    state.army = parseArmy(saved.army, match.player).filter((p) => mine.includes(p.kind) && (!p.mate || mine.includes(p.mate)));
     hud();
     renderPanel();
   };

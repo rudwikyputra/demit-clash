@@ -2,16 +2,24 @@
  * Musik, suara latar, dan efek suara. Semuanya dibikin langsung pake WebAudio,
  * jadi nggak ada file yang perlu diunduh.
  */
+import type { Origin } from "../engine/types.ts";
+
 export type Mood = "santai" | "perang" | "diam";
 
 export type Sfx =
   | "taruh" | "buang" | "fusion" | "pukul" | "sapu" | "batu" | "orb" | "teriak" | "doa" | "bakso" | "api"
-  | "heal" | "mati" | "beku" | "tameng" | "meteor" | "ledakan" | "kentongan" | "loncat" | "gaib" | "menang" | "kalah" | "klik";
+  | "heal" | "mati" | "beku" | "tameng" | "meteor" | "ledakan" | "kentongan" | "loncat" | "gaib" | "menang" | "kalah" | "klik"
+  | "panah" | "es" | "petir" | "obat" | "ngebut" | "kobaran" | "angin" | "beli";
 
-/** nada slendro, mirip gamelan */
-const SCALE = [220, 251.6, 292, 335, 384.4];
+/** tangga nada tiap dunia: slendro, pentatonik Jepang, minor */
+const SCALES: Record<Origin, readonly number[]> = {
+  nusantara: [220, 251.6, 292, 335, 384.4],
+  jepang: [220, 233.1, 293.7, 329.6, 349.2],
+  eropa: [220, 261.6, 293.7, 329.6, 415.3],
+};
+let scale = SCALES.nusantara;
 
-const note = (step: number): number => (SCALE[((step % 5) + 5) % 5] ?? 220) * 2 ** Math.floor(step / 5);
+const note = (step: number): number => (scale[((step % 5) + 5) % 5] ?? 220) * 2 ** Math.floor(step / 5);
 
 interface Tone {
   freq: number;
@@ -23,6 +31,10 @@ interface Tone {
 }
 
 export class Sound {
+  setWorld(world: Origin): void {
+    scale = SCALES[world];
+  }
+
   private ctx: AudioContext | null = null;
   private music: GainNode | null = null;
   private effects: GainNode | null = null;
@@ -227,6 +239,29 @@ export class Sound {
         this.hiss(out, 0.1, 0.2, 2500, 900, now + 0.18);
       },
       api: () => this.hiss(out, 0.2, 0.3, 400, 1600),
+      panah: () => {
+        this.hiss(out, 0.14, 0.12, 2600, 5200);
+        this.tone(out, { freq: 330, to: 180, type: "triangle", gain: 0.1, length: 0.07 });
+      },
+      es: () => chime([8, 9], 0.035, 4, 0.05),
+      petir: () => {
+        this.hiss(out, 0.6, 0.12, 8000, 1200);
+        this.tone(out, { freq: 1500, to: 60, type: "sawtooth", gain: 0.18, length: 0.35 });
+        this.hiss(out, 0.35, 0.8, 900, 70, now + 0.1);
+      },
+      obat: () => chime([2, 4, 5, 7, 9, 10], 0.07, 2, 0.11),
+      ngebut: () => {
+        for (let i = 0; i < 5; i++) this.tone(out, { freq: 300 + i * 160, to: 600 + i * 220, type: "triangle", gain: 0.1, length: 0.09, at: now + i * 0.06 });
+      },
+      kobaran: () => {
+        this.hiss(out, 0.5, 0.9, 200, 2200);
+        this.tone(out, { freq: 70, to: 140, type: "sawtooth", gain: 0.2, length: 0.8 });
+      },
+      angin: () => {
+        this.hiss(out, 0.55, 0.7, 300, 2800);
+        this.hiss(out, 0.25, 0.5, 2000, 500, now + 0.25);
+      },
+      beli: () => chime([5, 7, 9, 10], 0.07, 3, 0.13),
       teriak: () => {
         for (let i = 0; i < 4; i++) this.tone(out, { freq: 1050 - i * 110, to: 800 - i * 100, type: "sawtooth", gain: 0.05, length: 0.11, at: now + i * 0.12 });
       },

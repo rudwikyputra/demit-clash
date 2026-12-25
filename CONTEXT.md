@@ -11,6 +11,11 @@
 | Fusion | `fuse`, `mate`, `specOf` | Gabung dua karakter sekubu jadi satu yang makan 2 slot. `kind` badannya, `mate` bahan keduanya |
 | Kemampuan | `Ability` | Jurus bawaan karakter, kebawa waktu fusion |
 | Geser | `shiftColumn` | Pindah kolom kalau kolomnya nggak ada lawan |
-| Jurus | `SkillKind` | Skill pemain: beku, tameng, meteor |
+| Jurus | `SkillKind` | Skill pemain, 8 macam, dibawa 3 |
 | Babak | `round` | Satu kali perang sampai salah satu kubu abis |
 | Nyawa | `lives` | 3 per kubu |
+| Pertandingan | `Match` | Babak-babak sampai salah satu kubu nyawanya abis |
+| Profil | `Profile` | Kemajuan pemain: level, bintang, poin, karakter dibeli, jurus |
+| Bintang | `stars` | 3 bintang naik satu level |
+| Dunia | `World`, `Origin` | Peta + penghuni: Nusantara, Jepang, Eropa |
+| Karakter bawaan | `STARTERS` | 6 per kubu yang udah dipunya; sisanya dibeli |

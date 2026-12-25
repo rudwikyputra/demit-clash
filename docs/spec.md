@@ -20,7 +20,7 @@
 - Biar babak pasti kelar: damage naik setelah 30 detik, darah terkuras setelah 45 detik.
 
 ## Di luar scope
-Online multiplayer, akun, level/progres.
+Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 
 ## Versi 2 (permintaan Wik, 25 Des)
 - Musik dan suara latar; efek jurus lebih heboh.
@@ -36,3 +36,22 @@ Online multiplayer, akun, level/progres.
 - Musik dan efek dibikin di WebAudio (tanpa file).
 - Grafis "hemat" (tanpa bayangan dan garis tepi) nyala sendiri kalau HP keteteran.
 - Lawan bot nggak diubah gayanya.
+
+## Versi 3 (permintaan Wik, 25 Des)
+- Bidak sendiri ngadep musuh, ukurannya dikecilin.
+- Menang dapet bintang, kalah ilang bintang; cukup bintang naik level, bisa turun juga.
+- Kesulitan naik seiring level. Poin buat beli karakter baru.
+- Di level tertentu ganti map dan ganti musuh (hantu Indonesia, lalu Jepang, Eropa, dst).
+- Karakter diperbanyak buat dua tim. Jurus banyak, tapi cuma 3 yang dibawa per pertandingan.
+
+### Angka dan keputusan yang diambil agent (belum dikonfirmasi Wik)
+- Satu "pertandingan" = sampai salah satu kubu kalah 3 babak. Bintang dihitung per pertandingan, bukan per babak.
+- Menang +1 bintang (+2 kalau nyawa utuh), kalah -1. 3 bintang naik level. Kalah waktu 0 bintang turun level (jadi 2 bintang); level 1 nggak bisa turun.
+- Nyerah di tengah pertandingan ilang 1 bintang, tanpa poin.
+- Poin: menang 100 + 20 per level di atas 1, kalah 30.
+- Harga: karakter Nusantara 200, Jepang 400, Eropa 600. Per kubu: 6 bawaan + 2 Nusantara + 4 Jepang + 4 Eropa. Karakter berbayar disetel sedikit lebih kuat.
+- Dunia: level 1-3 Kampung Nusantara, 4-6 Negeri Yokai, 7 ke atas Kastil Eropa. Lawan cuma pake penghuni dunia itu. Karakter suatu dunia bisa dibeli setelah pernah nyampe levelnya.
+- Kesulitan (`difficulty` di `progress.ts`): darah dan damage bot 0,83x di level 1, naik 0,025 per level sampai 1,3x; bot makin sering fusion dan lempar jurus. Di dunia Yokai dan Eropa bot bawa 3 jurus acak.
+- 8 jurus: Beku 4, Tameng 3, Meteor 6, Petir 4, Obat 4, Ngebut 4, Api 5, Angin 3. Semua kebuka dari awal; dipilih sebelum babak pertama.
+- Karakter yang dibeli berlaku buat dua kubu dalam satu profil.
+- Kemajuan disimpen di HP (localStorage) dan di data pribadi akun Claude kalau tersedia.

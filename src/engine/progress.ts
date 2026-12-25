@@ -1,0 +1,153 @@
+import type { Origin, Side, SkillKind, UnitKind } from "./types.ts";
+import { isUnitKind, PRICE, ROSTER, SKILL_KINDS, STARTERS, UNITS } from "./units.ts";
+
+export const STARS_PER_LEVEL = 3;
+export const LEVELS_PER_WORLD = 3;
+export const SKILL_SLOTS = 3;
+
+export interface World {
+  id: Origin;
+  name: string;
+  /** mulai kebuka di level ini */
+  from: number;
+}
+
+export const WORLDS: readonly [World, ...World[]] = [
+  { id: "nusantara", name: "Kampung Nusantara", from: 1 },
+  { id: "jepang", name: "Negeri Yokai", from: 1 + LEVELS_PER_WORLD },
+  { id: "eropa", name: "Kastil Eropa", from: 1 + LEVELS_PER_WORLD * 2 },
+];
+
+export function worldOf(level: number): World {
+  return [...WORLDS].reverse().find((w) => level >= w.from) ?? WORLDS[0];
+}
+
+export interface Profile {
+  level: number;
+  stars: number;
+  /** level tertinggi yang pernah dicapai; nentuin karakter mana yang boleh dibeli */
+  best: number;
+  points: number;
+  /** karakter yang udah dibeli, dua kubu jadi satu */
+  owned: readonly UnitKind[];
+  skills: readonly SkillKind[];
+}
+
+export function newProfile(): Profile {
+  return { level: 1, stars: 0, best: 1, points: 0, owned: [], skills: ["beku", "tameng", "meteor"] };
+}
+
+export interface Report {
+  profile: Profile;
+  stars: number;
+  points: number;
+  /** 1 naik level, -1 turun level */
+  level: number;
+  /** dunia yang baru pertama kali kebuka */
+  unlocked: World | null;
+}
+
+/** Hitung hadiah dan hukuman satu pertandingan. `perfect` = menang tanpa kehilangan nyawa. */
+export function settle(profile: Profile, won: boolean, perfect: boolean): Report {
+  let { level, stars } = profile;
+  const gain = won ? (perfect ? 2 : 1) : -1;
+  const points = won ? 100 + 20 * (level - 1) : 30;
+  stars += gain;
+  if (stars >= STARS_PER_LEVEL) {
+    level += 1;
+    stars -= STARS_PER_LEVEL;
+  } else if (stars < 0) {
+    if (level > 1) {
+      level -= 1;
+      stars = STARS_PER_LEVEL - 1;
+    } else stars = 0;
+  }
+  const best = Math.max(profile.best, level);
+  const unlocked = worldOf(best) === worldOf(profile.best) ? null : worldOf(best);
+  return {
+    profile: { ...profile, level, stars, best, points: profile.points + points },
+    stars: gain,
+    points,
+    level: level - profile.level,
+    unlocked,
+  };
+}
+
+/** Keluar di tengah pertandingan: bintang ilang kayak kalah, tanpa poin (biar nggak bisa ditambang). */
+export function forfeit(profile: Profile): Profile {
+  return { ...settle(profile, false, false).profile, points: profile.points };
+}
+
+/** Seberapa galak lawan di level ini. */
+export function difficulty(level: number): { might: number; fusionChance: number; think: number } {
+  return {
+    might: Math.min(1.3, 0.83 + 0.025 * (level - 1)),
+    fusionChance: Math.min(0.75, 0.1 + 0.06 * (level - 1)),
+    think: Math.max(1.2, 3.2 - 0.18 * (level - 1)),
+  };
+}
+
+/** Karakter yang dipake bot: penghuni dunia tempat pemain lagi main. */
+export function enemyPool(side: Side, level: number): readonly UnitKind[] {
+  const { id } = worldOf(level);
+  return ROSTER[side].filter((k) => UNITS[k].origin === id);
+}
+
+/** Karakter yang bisa dipasang pemain. */
+export function benchOf(profile: Profile, side: Side): readonly UnitKind[] {
+  return ROSTER[side].filter((k) => UNITS[k].starter || profile.owned.includes(k));
+}
+
+export type ShopState = "punya" | "terkunci" | "kurang" | "bisa";
+
+export function priceOf(kind: UnitKind): number {
+  return UNITS[kind].starter ? 0 : PRICE[UNITS[kind].origin];
+}
+
+export function unlockLevel(kind: UnitKind): number {
+  return WORLDS.find((w) => w.id === UNITS[kind].origin)?.from ?? 1;
+}
+
+export function shopState(profile: Profile, kind: UnitKind): ShopState {
+  if (UNITS[kind].starter || profile.owned.includes(kind)) return "punya";
+  if (profile.best < unlockLevel(kind)) return "terkunci";
+  return profile.points >= priceOf(kind) ? "bisa" : "kurang";
+}
+
+export function buy(profile: Profile, kind: UnitKind): Profile | null {
+  if (shopState(profile, kind) !== "bisa") return null;
+  return { ...profile, points: profile.points - priceOf(kind), owned: [...profile.owned, kind] };
+}
+
+/** Pasang atau copot satu jurus; paling banyak `SKILL_SLOTS`. */
+export function toggleSkill(profile: Profile, kind: SkillKind): Profile {
+  if (profile.skills.includes(kind)) return { ...profile, skills: profile.skills.filter((s) => s !== kind) };
+  if (profile.skills.length >= SKILL_SLOTS) return profile;
+  return { ...profile, skills: [...profile.skills, kind] };
+}
+
+const isSkill = (value: unknown): value is SkillKind => SKILL_KINDS.some((s) => s === value);
+
+const whole = (value: unknown, min: number): value is number => typeof value === "number" && Number.isInteger(value) && value >= min;
+
+/** Cek data profil yang disimpen sebelum dipake lagi. */
+export function parseProfile(value: unknown): Profile | null {
+  if (typeof value !== "object" || value === null) return null;
+  if (!("level" in value) || !("stars" in value) || !("best" in value) || !("points" in value)) return null;
+  const { level, stars, best, points } = value;
+  if (!whole(level, 1) || !whole(stars, 0) || stars >= STARS_PER_LEVEL || !whole(best, level) || !whole(points, 0)) return null;
+  const owned = "owned" in value && Array.isArray(value.owned) ? value.owned.filter(isUnitKind).filter((k) => !STARTERS[UNITS[k].side].includes(k)) : [];
+  const picked = "skills" in value && Array.isArray(value.skills) ? [...new Set(value.skills.filter(isSkill))].slice(0, SKILL_SLOTS) : [];
+  return {
+    level, stars, best, points,
+    owned: [...new Set(owned)],
+    skills: picked.length === SKILL_SLOTS ? picked : newProfile().skills,
+  };
+}
+
+/** Jurus yang dibawa bot: di dunia pertama tiga jurus dasar, sesudahnya acak. */
+export function enemySkills(level: number, random: () => number): readonly SkillKind[] {
+  if (worldOf(level).id === "nusantara") return newProfile().skills;
+  const pool = [...SKILL_KINDS];
+  return Array.from({ length: SKILL_SLOTS }, () => pool.splice(Math.floor(random() * pool.length), 1)[0] ?? "meteor");
+}
