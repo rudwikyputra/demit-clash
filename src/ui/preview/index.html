@@ -29,6 +29,7 @@ button:focus-visible{outline:3px solid var(--go);outline-offset:2px}
 <div class="row" id="modes">
 <button type="button" data-mode="perang" aria-pressed="true">Perang</button>
 <button type="button" data-mode="karakter" aria-pressed="false">Lihat karakter</button>
+<button type="button" data-mode="contoh" aria-pressed="false">Contoh realistis</button>
 </div>
 <div id="stage"><canvas id="field" aria-label="Lapangan 3D"></canvas><canvas id="labels" aria-hidden="true"></canvas><span id="fps"></span><div id="title" hidden><b id="name"></b><span id="desc"></span></div></div>
 <div class="row" id="show-controls" hidden>
@@ -36,6 +37,10 @@ button:focus-visible{outline:3px solid var(--go);outline-offset:2px}
 <button type="button" id="act">Gerak: diam</button>
 <button type="button" id="fusion" aria-pressed="false">Fusion</button>
 <button type="button" id="next">Berikutnya ›</button>
+</div>
+<div class="row" id="sample-controls" hidden>
+<button type="button" id="style" aria-pressed="true">Versi: realistis</button>
+<button type="button" id="zoom" aria-pressed="false">Lihat muka</button>
 </div>
 <div class="row" id="worlds">
 <button type="button" data-world="nusantara" aria-pressed="true">Kampung</button>

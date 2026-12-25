@@ -126,7 +126,9 @@ export class Stage {
   private shadowMap = softDisc();
   private battleSince: number | null = null;
   /** lagi nampilin satu karakter dari deket */
-  private closeUp = false;
+  private closeUp: "badan" | "muka" | null = null;
+  /** pake model pahatan buat karakter yang udah punya */
+  private sculpted = false;
   private sway = 0;
   private overlay: CanvasRenderingContext2D;
   private gl: HTMLCanvasElement;
@@ -347,8 +349,15 @@ export class Stage {
     this.resize();
   }
 
+  /** Ganti antara model boneka dan pahatan (yang belum punya pahatan tetep boneka). */
+  setSculpted(on: boolean): void {
+    if (on === this.sculpted) return;
+    this.sculpted = on;
+    this.reset();
+  }
+
   private createView(kind: UnitKind, mate: UnitKind | null, x: number, z: number, born: number): View {
-    const rig = buildModel(kind, mate, this.mats);
+    const rig = buildModel(kind, mate, this.mats, this.sculpted);
     rig.root.scale.multiplyScalar(UNIT_SCALE);
     rig.height *= UNIT_SCALE;
     rig.root.userData["scale"] = rig.root.scale.x;
@@ -497,9 +506,9 @@ export class Stage {
 
   /** Layar nyusun: pasukan sendiri keliatan, lawan masih disembunyiin. */
   /** Satu karakter di tengah lapangan, kameranya deket: buat halaman pratinjau. */
-  showcase(kind: UnitKind, mate: UnitKind | null, demo: Demo, yaw: number, dt: number): void {
+  showcase(kind: UnitKind, mate: UnitKind | null, demo: Demo, yaw: number, dt: number, zoom: "badan" | "muka" = "badan"): void {
     this.battleSince = null;
-    this.closeUp = true;
+    this.closeUp = zoom;
     this.banner = null;
     this.statuses = [];
     this.setMarks([]);
@@ -533,7 +542,7 @@ export class Stage {
 
   showSetup(army: Army, marks: readonly PadMark[], dt: number): void {
     this.battleSince = null;
-    this.closeUp = false;
+    this.closeUp = null;
     const wanted = new Map(army.map((p) => [`s:${p.col},${p.row},${p.kind},${p.mate}`, p]));
     for (const key of [...this.views.keys()]) {
       if (!wanted.has(key)) this.drop(key);
@@ -557,7 +566,7 @@ export class Stage {
 
   showBattle(battle: Battle, alpha: number, marks: readonly PadMark[], dt: number): void {
     this.battleSince ??= this.now;
-    this.closeUp = false;
+    this.closeUp = null;
     this.banner = null;
     this.statuses = [];
     const time = battle.time + Math.min(TICK, alpha);
@@ -845,8 +854,13 @@ export class Stage {
     goal.z += rise * 2.5 * this.flip;
     const look = this.cameraLook.clone();
     if (this.closeUp) {
-      goal.set(0, 2.9, 6.6 * this.flip);
-      look.set(0, 0.95, 0);
+      if (this.closeUp === "muka") {
+        goal.set(0, 1.98, 2.35 * this.flip);
+        look.set(0, 1.67, 0);
+      } else {
+        goal.set(0, 2.9, 6.6 * this.flip);
+        look.set(0, 0.95, 0);
+      }
     }
     const follow = dt > 0 ? 1 - Math.exp(-dt * 7) : 0;
     this.cameraNow.lerp(goal, follow);

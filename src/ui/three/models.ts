@@ -3,6 +3,8 @@ import type { UnitKind } from "../../engine/types.ts";
 import { specOf } from "../../engine/units.ts";
 import { Bag, box, capsule, cone, dome, lathe, meshOf, ring, sphere, tube, type Materials, type V3 } from "./builder.ts";
 import { EXTRA } from "./models-extra.ts";
+import { assembleFigure } from "./sculpt/build.ts";
+import { FIGURES } from "./sculpt/characters.ts";
 import { arm, bigEars, blush, bowl, broom, brows, cap, curlers, eyes, flame, FUR, GHOUL, grin, headband, helmet, horns, leg, longHair, PALE, peci, PI, potLid, shroudKnot, SKIN, SKIN_DARK, SKIN_LIGHT, tasbih, torso, towel, type Bags, type Design, type Rig } from "./parts.ts";
 
 export type { Rig } from "./parts.ts";
@@ -355,13 +357,17 @@ function release(): void {
   cache.clear();
 }
 
-/** Model satu bidak. Hasil fusion: badan `kind`, ditempelin ciri khas `mate`. */
-export function buildModel(kind: UnitKind, mate: UnitKind | null, mats: Materials): Rig {
-  const key = `${kind}+${mate ?? ""}`;
+/**
+ * Model satu bidak. Hasil fusion: badan `kind`, ditempelin ciri khas `mate`.
+ * `sculpted` minta versi pahatan yang lebih realistis, kalau udah ada.
+ */
+export function buildModel(kind: UnitKind, mate: UnitKind | null, mats: Materials, sculpted = false): Rig {
+  const figure = sculpted && !mate ? FIGURES[kind] : undefined;
+  const key = `${figure ? "pahat:" : ""}${kind}+${mate ?? ""}`;
   let made = cache.get(key);
   if (!made) {
     if (cache.size >= CACHE_MAX) release();
-    made = assemble(kind, mate, mats);
+    made = figure ? assembleFigure(figure, mats.unit[specOf(kind).side]) : assemble(kind, mate, mats);
     cache.set(key, made);
   }
   const root = made.root.clone(true);

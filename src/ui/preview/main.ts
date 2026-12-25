@@ -35,7 +35,12 @@ let since = 0;
 
 const stage = new Stage(el("stage"), canvas("field"), canvas("labels"));
 
-let showing = false;
+type Mode = "perang" | "karakter" | "contoh";
+let mode: Mode = "perang";
+/** di tab contoh: versi pahatan atau boneka (buat bandingin), dan zoom ke muka */
+let realistic = true;
+let close = false;
+const SAMPLES: readonly UnitKind[] = ["hansip", "kunti"];
 let picked = 0;
 let fused = false;
 let demo: Demo = "diam";
@@ -48,6 +53,7 @@ const NEXT_DEMO: Record<Demo, Demo> = { diam: "jalan", jalan: "serang", serang: 
 
 /** Karakter yang lagi dilihat dan (kalau fusion) pasangannya: tetangga sekubu. */
 function shown(): { kind: UnitKind; mate: UnitKind | null } {
+  if (mode === "contoh") return { kind: SAMPLES[picked % SAMPLES.length] ?? "hansip", mate: null };
   const kind = EVERYONE[picked] ?? "hansip";
   if (!fused) return { kind, mate: null };
   const mates = ROSTER[UNITS[kind].side];
@@ -96,11 +102,11 @@ function frame(ms: number): void {
     frames = since = 0;
   }
   stage.resize();
-  if (showing) {
+  if (mode !== "perang") {
     idle += dt;
     if (held === null && idle > 2.5) yaw += dt * 0.45;
     const { kind, mate } = shown();
-    stage.showcase(kind, mate, demo, yaw, dt);
+    stage.showcase(kind, mate, demo, yaw, dt, mode === "contoh" && close ? "muka" : "badan");
     stage.render(dt, now);
     return;
   }
@@ -147,17 +153,24 @@ el("quality").addEventListener("click", () => {
 
 for (const button of el("modes").querySelectorAll<HTMLButtonElement>("[data-mode]")) {
   button.addEventListener("click", () => {
-    const next = button.dataset["mode"] === "karakter";
-    if (next === showing) return;
-    showing = next;
+    const next = button.dataset["mode"];
+    if ((next !== "perang" && next !== "karakter" && next !== "contoh") || next === mode) return;
+    mode = next;
+    picked = 0;
+    fused = false;
+    el("fusion").setAttribute("aria-pressed", "false");
     for (const b of el("modes").querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", String(b === button));
-    el("show-controls").hidden = el("title").hidden = !showing;
+    el("show-controls").hidden = el("title").hidden = mode === "perang";
+    el("sample-controls").hidden = mode !== "contoh";
+    el("fusion").hidden = mode === "contoh";
+    stage.setSculpted(mode === "contoh" && realistic);
     restart();
-    if (showing) caption();
+    if (mode !== "perang") caption();
   });
 }
 const turn = (by: number): void => {
-  picked = (picked + by + EVERYONE.length) % EVERYONE.length;
+  const count = mode === "contoh" ? SAMPLES.length : EVERYONE.length;
+  picked = (picked + by + count) % count;
   caption();
 };
 el("prev").addEventListener("click", () => turn(-1));
@@ -172,9 +185,20 @@ el("fusion").addEventListener("click", () => {
   caption();
 });
 
+el("style").addEventListener("click", () => {
+  realistic = !realistic;
+  el("style").setAttribute("aria-pressed", String(realistic));
+  el("style").textContent = realistic ? "Versi: realistis" : "Versi: sebelumnya";
+  stage.setSculpted(realistic);
+});
+el("zoom").addEventListener("click", () => {
+  close = !close;
+  el("zoom").setAttribute("aria-pressed", String(close));
+});
+
 const field = canvas("field");
 field.addEventListener("pointerdown", (event) => {
-  if (!showing) return;
+  if (mode === "perang") return;
   held = event.clientX;
   field.setPointerCapture(event.pointerId);
 });
