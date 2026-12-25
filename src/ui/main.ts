@@ -777,29 +777,31 @@ function shopRow(kind: UnitKind, again: () => void): HTMLLIElement {
     node("small", "", `${rangeText(spec.range)} · barisan ${lineList(kind)}`),
   );
 
+  // dihitung ulang waktu dipencet: profil bisa udah diganti isi akun sejak toko dibuka
+  const change = (): Profile | null => (owned ? upgrade(state.profile, kind) : buy(state.profile, kind));
   let label: string;
   let hint: string;
-  let next: Profile | null = null;
   if (owned) {
     const status = upgradeState(state.profile, kind);
     label = status === "mentok" ? "MAX" : `Lv ${rank + 1} · ${upgradeCost(rank)}`;
     hint = status === "mentok" ? `${spec.name} udah level maksimal` : `Upgrade ${spec.name} ke level ${rank + 1}, ${upgradeCost(rank)} poin`;
-    next = upgrade(state.profile, kind);
   } else {
     const status = shopState(state.profile, kind);
     label = status === "terkunci" ? `Buka Lv ${unlockLevel(kind)}` : `Beli ${priceOf(kind)}`;
     hint = status === "terkunci" ? `${spec.name} kebuka di level ${unlockLevel(kind)}` : `Beli ${spec.name}, ${priceOf(kind)} poin`;
-    next = buy(state.profile, kind);
   }
-  const act = button(next ? "act go buy" : "act buy", label, () => {
-    if (!next) return;
-    keep(next);
-    sound.sfx("beli");
+  const open = change() !== null;
+  const act = button(open ? "act go buy" : "act buy", label, () => {
+    const next = change();
+    if (next) {
+      keep(next);
+      sound.sfx("beli");
+    }
     const top = el("card").scrollTop;
     again();
     el("card").scrollTop = top;
   });
-  act.disabled = !next;
+  act.disabled = !open;
   act.setAttribute("aria-label", hint);
   li.append(portrait(kind), text, act);
   return li;

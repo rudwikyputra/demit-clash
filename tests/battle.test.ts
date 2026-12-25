@@ -341,3 +341,26 @@ test("upgrade bikin kemampuan makin kuat", () => {
   assert.equal(healed(1), 26);
   assert.equal(healed(5), 52);
 });
+
+test("lompatan nggak ngurangin tameng yang masih nempel", () => {
+  const battle = createBattle([u("pocong", 2, 2)], [u("hansip", 2, 3)], { hantu: { rank: 2 } });
+  const pocong = battle.fighters.find((f) => f.side === "hantu");
+  assert.ok(pocong);
+  battle.energy.hantu = 10;
+  cast(battle, "hantu", "tameng", { col: 2, row: 2 });
+  step(battle);
+  assert.ok(pocong.jumped);
+  assert.equal(pocong.shield, 100);
+});
+
+test("beku dari serangan ada jedanya, nggak bisa ngunci terus", () => {
+  const battle = createBattle([u("yuki", 0, 0)], [u("sumo", 0, 3)], { hantu: { rank: 5 } });
+  let frozen = 0;
+  let ticks = 0;
+  while (!battle.winner && ticks < 600) {
+    step(battle);
+    ticks++;
+    if (alive(battle, "penjaga").some((f) => f.frozenUntil > battle.time)) frozen++;
+  }
+  assert.ok(frozen / ticks < 0.55, `${frozen}/${ticks}`);
+});

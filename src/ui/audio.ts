@@ -49,6 +49,7 @@ export class Sound {
   private noise: AudioBuffer | null = null;
   private mood: Mood = "diam";
   private buffers = new Map<Track, AudioBuffer>();
+  private loading = new Set<Track>();
   private playing: { track: Track; source: AudioBufferSourceNode; gain: GainNode; startedAt: number; offset: number } | null = null;
   /** posisi terakhir tiap lagu, biar nggak selalu mulai dari awal */
   private resumeAt: Partial<Record<Track, number>> = {};
@@ -80,7 +81,7 @@ export class Sound {
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    for (const track of ["santai", "perang"] as const) void this.load(track);
+    this.follow();
     this.timer = window.setInterval(() => this.crickets(), 200);
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) void ctx.suspend();
@@ -92,6 +93,7 @@ export class Sound {
     if (!this.ctx) return;
     this.music?.gain.setTargetAtTime(this.musicOn ? 0.7 : 0, this.ctx.currentTime, 0.05);
     this.effects?.gain.setTargetAtTime(this.sfxOn ? 0.8 : 0, this.ctx.currentTime, 0.02);
+    if (this.musicOn) this.follow();
   }
 
   setMood(mood: Mood): void {
@@ -100,9 +102,13 @@ export class Sound {
     this.follow();
   }
 
+  /** Lagu dibuka baru pas dibutuhin, biar HP nggak keberatan. */
   private async load(track: Track): Promise<void> {
     const ctx = this.ctx;
-    if (!ctx) return;
+    if (!ctx || this.loading.has(track)) return;
+    this.loading.add(track);
+    // kasih napas dulu biar pencetan pertama nggak kerasa nyendat
+    await new Promise((done) => window.setTimeout(done, 30));
     try {
       const bytes = Uint8Array.from(atob(TRACKS[track]), (c) => c.charCodeAt(0));
       this.buffers.set(track, await ctx.decodeAudioData(bytes.buffer));
@@ -129,7 +135,11 @@ export class Sound {
       this.playing = null;
     }
     const buffer = want ? this.buffers.get(want) : undefined;
-    if (!want || !buffer) return;
+    if (!want) return;
+    if (!buffer) {
+      if (this.musicOn) void this.load(want);
+      return;
+    }
     const source = ctx.createBufferSource();
     const gain = ctx.createGain();
     source.buffer = buffer;

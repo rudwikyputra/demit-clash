@@ -1,5 +1,5 @@
 /** Nyocokin kemajuan di HP sama yang di akun, biar nggak ada yang ketimpa data lama. */
-import { newProfile, type Profile } from "./progress.ts";
+import { newProfile, priceOf, type Profile, upgradeCost } from "./progress.ts";
 import { isUnitKind } from "./units.ts";
 
 export interface Saved {
@@ -20,16 +20,29 @@ function higher(mine: Profile["ranks"], theirs: Profile["ranks"]): Profile["rank
   return out;
 }
 
+/** Total poin yang udah kepake buat karakter dan upgrade. */
+function spent(profile: Pick<Profile, "owned" | "ranks">): number {
+  let total = profile.owned.reduce((sum, kind) => sum + priceOf(kind), 0);
+  for (const rank of Object.values(profile.ranks)) {
+    for (let r = 1; r < rank; r++) total += upgradeCost(r);
+  }
+  return total;
+}
+
 /** Dua-duanya berubah sendiri-sendiri: ambil yang paling maju, barang belian digabung. */
 function merge(mine: Profile, theirs: Profile): Profile {
   const ahead = mine.level > theirs.level || (mine.level === theirs.level && mine.stars >= theirs.stars) ? mine : theirs;
+  const owned = [...new Set([...theirs.owned, ...mine.owned])];
+  const ranks = higher(mine.ranks, theirs.ranks);
+  // poin = pendapatan terbanyak dikurangi semua belanjaan gabungan, biar yang udah dipake nggak balik
+  const earned = Math.max(mine.points + spent(mine), theirs.points + spent(theirs));
   return {
     level: ahead.level,
     stars: ahead.stars,
     best: Math.max(mine.best, theirs.best),
-    points: Math.max(mine.points, theirs.points),
-    owned: [...new Set([...theirs.owned, ...mine.owned])],
-    ranks: higher(mine.ranks, theirs.ranks),
+    points: Math.max(0, earned - spent({ owned, ranks })),
+    owned,
+    ranks,
     skills: mine.skills,
   };
 }

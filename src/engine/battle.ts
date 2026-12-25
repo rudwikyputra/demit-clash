@@ -23,6 +23,9 @@ const LIFESTEAL = 0.4;
 const CLEAVE = 0.6;
 const COMMAND = 0.8;
 const CHILL_SECONDS = 1;
+const CHILL_LIMIT = 1.4;
+/** abis cair, segini lama nggak bisa dibekuin serangan lagi */
+const THAW_GRACE = 1.5;
 export const PETIR_DAMAGE = 90;
 const HEAL_SKILL = 60;
 export const HASTE_SECONDS = 5;
@@ -49,6 +52,7 @@ export interface Fighter extends Cell {
   rank: number;
   burnDps: number;
   hasteUntil: number;
+  thawedUntil: number;
   fromCol: number;
   fromRow: number;
   moveStart: number;
@@ -91,6 +95,8 @@ export type Winner = Side | "seri";
 
 export interface Battle {
   time: number;
+  /** dari susunan pasukan: nentuin urutan giliran, sama kalau pertandingannya diulang */
+  seed: number;
   fighters: Fighter[];
   energy: Record<Side, number>;
   events: BattleEvent[];
@@ -115,7 +121,8 @@ export const abilityPower = (rank: number): number => 1 + 0.25 * (rank - 1);
 export function createBattle(hantu: Army, penjaga: Army, boost: Partial<Record<Side, Boost>> = {}): Battle {
   let id = 0;
   // Selang-seling urutan gilirannya supaya nggak ada kubu yang selalu jalan duluan.
-  const lists = [hantu, penjaga].map((army) => [...army].sort((a, b) => a.col - b.col || a.row - b.row));
+  // tiap kubu diurut dari depan ke belakang, biar cerminannya sama
+  const lists = [hantu, penjaga].map((army, side) => [...army].sort((a, b) => a.col - b.col || (side === 0 ? b.row - a.row : a.row - b.row)));
   const order: Army = Array.from({ length: Math.max(hantu.length, penjaga.length) }, (_, i) =>
     lists.flatMap((list) => list.slice(i, i + 1)),
   ).flat();
@@ -128,14 +135,15 @@ export function createBattle(hantu: Army, penjaga: Army, boost: Partial<Record<S
     const power = (side?.might ?? 1) * (1 + RANK_STATS * (rank - 1));
     const hp = Math.round(spec.hp * power);
     return {
-      id: id++, kind: p.kind, mate: p.mate, spec, side: spec.side, col: p.col, row: p.row, hp, maxHp: hp, might: power, rank, burnDps: BURN_DPS, hasteUntil: 0,
+      id: id++, kind: p.kind, mate: p.mate, spec, side: spec.side, col: p.col, row: p.row, hp, maxHp: hp, might: power, rank, burnDps: BURN_DPS, hasteUntil: 0, thawedUntil: 0,
       fromCol: p.col, fromRow: p.row, moveStart: 0, moveDur: 0, jumping: false, teleporting: false,
       nextAttack: 0.5 + spec.cooldown * 0.3, nextHeal: 3, nextScream: 3, nextDrum: 3,
       struck: 0, burnUntil: 0, nextBurn: 0, stunUntil: 0, frozenUntil: 0,
       shield: 0, shieldUntil: 0, hits: 0, jumped: false,
     };
   });
-  return { time: 0, fighters, energy: { hantu: ENERGY_START, penjaga: ENERGY_START }, events: [], winner: null, meteors: [] };
+  const seed = [...JSON.stringify(order)].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) | 0, 7);
+  return { time: 0, seed, fighters, energy: { hantu: ENERGY_START, penjaga: ENERGY_START }, events: [], winner: null, meteors: [] };
 }
 
 export function alive(battle: Battle, side?: Side): Fighter[] {
@@ -291,6 +299,12 @@ function approach(battle: Battle, f: Fighter, goal: Fighter): Cell | null {
   return neighbours(f, f, goal).find((c) => free(battle, c) && distance(c, goal) < distance(f, goal)) ?? null;
 }
 
+/** Pelindung baru nggak pernah ngurangin pelindung yang masih nempel. */
+function giveShield(battle: Battle, f: Fighter, amount: number): void {
+  f.shield = battle.time < f.shieldUntil ? Math.max(f.shield, amount) : amount;
+  f.shieldUntil = battle.time + SHIELD_SECONDS;
+}
+
 /** Sekali per babak: lompatin musuh yang pas di depannya. */
 function tryJump(battle: Battle, f: Fighter): boolean {
   if (f.jumped || !has(f, "lompat")) return false;
@@ -301,10 +315,7 @@ function tryJump(battle: Battle, f: Fighter): boolean {
   f.jumped = true;
   moveTo(battle, f, landing, 0.55, true);
   // makin tinggi levelnya, mendarat sambil bawa pelindung
-  if (f.rank > 1) {
-    f.shield = 30 * (f.rank - 1);
-    f.shieldUntil = battle.time + SHIELD_SECONDS;
-  }
+  if (f.rank > 1) giveShield(battle, f, 30 * (f.rank - 1));
   battle.events.push({ type: "jump", id: f.id });
   return true;
 }
@@ -372,7 +383,10 @@ function strike(battle: Battle, f: Fighter, target: Fighter, damage: number): vo
   if (has(f, "tembus") || has(f, "isap")) heal(battle, f, (before - target.hp) * LIFESTEAL * boostOf(f));
   if (has(f, "bara")) ignite(battle, target, BURN_SECONDS, BURN_DPS * boostOf(f));
   if (has(f, "dorong") && f.hits % 3 === 0) knockback(battle, f, target);
-  if (has(f, "dingin") && f.hits % 3 === 0 && target.hp > 0) target.frozenUntil = Math.max(target.frozenUntil, battle.time + CHILL_SECONDS * boostOf(f));
+  if (has(f, "dingin") && f.hits % 3 === 0 && target.hp > 0 && battle.time >= target.thawedUntil) {
+    target.frozenUntil = Math.max(target.frozenUntil, battle.time + Math.min(CHILL_LIMIT, CHILL_SECONDS * boostOf(f)));
+    target.thawedUntil = target.frozenUntil + THAW_GRACE;
+  }
 }
 
 /** Musuh yang kena sapuan: segaris sama sasaran (lurus atau samping), sejauh jangkauan. */
@@ -410,7 +424,7 @@ function attack(battle: Battle, f: Fighter, target: Fighter): void {
       ? enemies.filter((o) => (upright ? o.row === target.row && Math.abs(o.col - target.col) === 1 : o.col === target.col && Math.abs(o.row - target.row) === 1))
       : [];
     strike(battle, f, target, damage);
-    for (const e of beside) strike(battle, f, e, damage * CLEAVE * boostOf(f));
+    for (const e of beside) strike(battle, f, e, damage * Math.min(1, CLEAVE * boostOf(f)));
     if (has(f, "kuah")) {
       battle.events.push({ type: "splash", at: cellOf(target) });
       for (const e of around) strike(battle, f, e, damage * Math.min(1, SPLASH * boostOf(f)));
@@ -464,6 +478,13 @@ function land(battle: Battle): void {
   }
 }
 
+/** Angka acak semu dari nomor tick. */
+function scramble(n: number): number {
+  let x = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+  return (x ^ (x >>> 16)) >>> 0;
+}
+
 export function step(battle: Battle): void {
   if (battle.winner) return;
   battle.time += TICK;
@@ -471,7 +492,11 @@ export function step(battle: Battle): void {
     battle.energy[side] = Math.min(ENERGY_MAX, battle.energy[side] + ENERGY_PER_SEC * TICK);
   }
   land(battle);
-  for (const f of battle.fighters) {
+  // urutan giliran diacak tiap tick (tetap sama kalau diulang), biar nggak ada kubu yang selalu duluan
+  const flip = scramble((battle.seed + Math.round(battle.time / TICK)) | 0) & 1;
+  for (let i = 0; i < battle.fighters.length; i++) {
+    const f = battle.fighters[flip ? (i ^ 1) < battle.fighters.length ? i ^ 1 : i : i];
+    if (!f) continue;
     burn(battle, f);
     act(battle, f);
   }
@@ -512,9 +537,7 @@ const EFFECTS: Record<SkillKind, (battle: Battle, side: Side, cell: Cell) => voi
   },
   tameng(battle, _side, cell) {
     const f = fighterAt(battle, cell);
-    if (!f) return;
-    f.shield = SHIELD_HP;
-    f.shieldUntil = battle.time + SHIELD_SECONDS;
+    if (f) giveShield(battle, f, SHIELD_HP);
   },
   meteor(battle, side, cell) {
     battle.meteors.push({ at: cellOf(cell), side, hitsAt: battle.time + METEOR_FALL });
