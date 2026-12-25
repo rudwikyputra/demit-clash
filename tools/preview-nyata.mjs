@@ -3,13 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "esbuild";
 
-// halaman contoh cuma pake model "nyata"; dua file model lama dikosongin biar unduhannya kecil
-const skipOld = {
-  name: "lewati-model-lama",
-  setup: (b) => b.onLoad({ filter: /(clay[\\/]cast|cast-ringan)\.bin$/ }, (a) => (a.path.includes("nyata") ? undefined : { contents: "export default new Uint8Array();", loader: "js" })),
-};
 const result = await build({
-  plugins: [skipOld],
   entryPoints: ["src/ui/preview/nyata.ts"],
   bundle: true,
   format: "iife",

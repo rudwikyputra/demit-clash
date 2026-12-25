@@ -6,7 +6,7 @@ import {
 } from "./kit.ts";
 
 const PI = Math.PI;
-const base = { neck: 1.25, shoulder: SHOULDER, hip: HIP, height: 1.5, scale: 1, gait: "jalan" as const, budget: 13000 };
+const base = { neck: 1.25, shoulder: SHOULDER, hip: HIP, height: 1.5, scale: 1, gait: "jalan" as const, budget: 6500 };
 
 const SAWO = "#b0704a";
 const TERANG = "#c4875c";

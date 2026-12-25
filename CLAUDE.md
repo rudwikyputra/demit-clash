@@ -21,8 +21,7 @@ Game auto battle 3D di browser HP. TypeScript strict, tanpa framework, three.js.
 
 ## Dokumen
 [CONTEXT.md](CONTEXT.md) · [docs/spec.md](docs/spec.md) · [docs/adr](docs/adr) · [docs/coding-standards.md](docs/coding-standards.md)
-- `npm run bake`: panggang ulang model karakter (`src/ui/three/clay/cast.bin`) tiap rancangan di `clay/` diubah.
-- `npm run bake:adventure`: panggang ulang karakter versi ringan (`src/ui/adventure/cast-ringan.bin`), tiap `clay/`, `adventure/cast-power.ts`, atau `adventure/cast-extra.ts` diubah.
+- `npm run bake`: panggang ulang model karakter (`src/ui/three/nyata/cast.bin`) tiap rancangan di `clay/`, `nyata/`, atau `adventure/cast-*.ts` diubah.
 - `npm run balance:adventure`: pemain otomatis nyoba semua level adventure, buat nyetel susahnya.
 - `npm run tune:adventure 24 penjaga`: nyari ulang angka `TUNED` di `levels.ts`; jalanin tiap angka karakter adventure diubah.
 - `PREVIEW=1 npm run build`: `dist/pratinjau.html`, sama kayak game tapi semua level adventure boleh dibuka.

@@ -3,7 +3,7 @@ import type { Side, UnitKind } from "../../engine/types.ts";
 import { specOf } from "../../engine/units.ts";
 import { Bag, box, capsule, cone, dome, lathe, meshOf, ring, sphere, tube, type Materials, type V3 } from "./builder.ts";
 import { EXTRA } from "./models-extra.ts";
-import { buildClay, CLAY_SCALE, type Detail } from "./clay/rig.ts";
+import { buildClay, CLAY_SCALE } from "./clay/rig.ts";
 import { type Dress, duelDress, growth, trimFor } from "./clay/trim.ts";
 import { arm, bigEars, blush, bowl, broom, brows, cap, curlers, eyes, flame, FUR, GHOUL, grin, headband, helmet, horns, leg, longHair, PALE, peci, PI, potLid, shroudKnot, SKIN, SKIN_DARK, SKIN_LIGHT, tasbih, torso, towel, type Bags, type Design, type Rig } from "./parts.ts";
 
@@ -357,24 +357,20 @@ function release(): void {
   cache.clear();
 }
 
-/** Bidak gaya tanah liat (kayak pembalap Gasspol). */
-const CHIBI_HEAD = 1.32;
-const CHIBI_ARM = 1.16;
+/** kepalanya digedein dikit aja, biar muka masih kebaca di layar HP */
+const HEAD_SIZE = 1.18;
 
-/** `kind` boleh karakter tambahan mode adventure, asal ada di file model `detail` itu. */
-export function clayModel(kind: string, dress: Dress, side: Side, mats: Materials, detail: Detail = "penuh"): Rig {
+/** `kind` boleh karakter tambahan mode adventure. */
+export function clayModel(kind: string, dress: Dress, side: Side, mats: Materials): Rig {
   // kembar dapet mahkota, yang lain dapet ciri khas bahannya
   const gear = [...dress.mates.map((mate) => (mate === kind ? "crown" : mate)), ...trimFor(side, dress.rank, dress.tier)];
   const shine = dress.tier >= 2 || Math.round(dress.rank) >= 5;
-  const { root, bones, meta } = buildClay(kind, gear, (shine ? mats.radiant : mats.clay)[side], detail === "penuh" ? mats.outline[side] : null, detail);
+  const { root, bones, meta } = buildClay(kind, gear, (shine ? mats.radiant : mats.clay)[side]);
   const scale = CLAY_SCALE * meta.scale * growth(dress.rank, dress.fusions);
   root.scale.setScalar(scale);
   const { body, head, eyes, armL, armR, legL, legR } = bones;
-  // proporsi "chibi": kepala dan bawaan digedein biar kebaca dari atas papan
-  head.scale.setScalar(CHIBI_HEAD);
-  armL.scale.setScalar(CHIBI_ARM);
-  armR.scale.setScalar(CHIBI_ARM);
-  const tall = meta.neck + (meta.height - meta.neck) * CHIBI_HEAD;
+  head.scale.setScalar(HEAD_SIZE);
+  const tall = meta.neck + (meta.height - meta.neck) * HEAD_SIZE;
   const rig: Rig = { root, body, head, armL, armR, legL, legR, flames: [], eyes, height: (tall + 0.04) * scale, gait: meta.gait };
   for (const f of meta.flames) {
     const parent = f.bone === "head" ? head : body;

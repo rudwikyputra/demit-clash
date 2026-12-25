@@ -3,16 +3,18 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { inflateSync } from "node:zlib";
 import { ShaderLib } from "three";
+import { EXTRA_KINDS } from "../src/engine/adventure/guards.ts";
 import { ROSTER } from "../src/engine/units.ts";
-import { CAST } from "../src/ui/three/clay/cast.ts";
 import { encode, open, reorder, assemble, type Geo, type Header } from "../src/ui/three/clay/format.ts";
-import { sourceHash } from "../src/ui/three/clay/hash.ts";
 import { patchShader } from "../src/ui/three/clay/material.ts";
 import { compile, mesh } from "../src/ui/three/clay/mesher.ts";
 import { ball } from "../src/ui/three/clay/shapes.ts";
 import { BONES, MATERIALS } from "../src/ui/three/clay/spec.ts";
+import { pieceName, PIECES } from "../src/ui/three/clay/trim.ts";
+import { NYATA } from "../src/ui/three/nyata/cast.ts";
+import { castHash } from "../src/ui/three/nyata/hash.ts";
 
-const file = new Uint8Array(readFileSync(new URL("../src/ui/three/clay/cast.bin", import.meta.url)));
+const file = new Uint8Array(readFileSync(new URL("../src/ui/three/nyata/cast.bin", import.meta.url)));
 const { header, geos } = open(file, (data) => new Uint8Array(inflateSync(data)));
 const everyone = [...ROSTER.penjaga, ...ROSTER.hantu];
 
@@ -58,27 +60,29 @@ test("bungkus file model: dibuka lagi hasilnya sama", () => {
 });
 
 test("cast.bin masih cocok sama rancangannya (kalau gagal: npm run bake)", () => {
-  assert.equal(header.hash, sourceHash());
+  assert.equal(header.hash, castHash());
 });
 
 test("semua karakter udah dipanggang, ringan, dan nomornya sah", () => {
-  assert.deepEqual(Object.keys(CAST).sort(), [...everyone].sort());
-  for (const kind of everyone) {
-    assert.ok(header.figures[kind], kind);
+  for (const kind of [...everyone, ...EXTRA_KINDS]) assert.ok(kind in NYATA, kind);
+  const extras = ["crown", ...(["penjaga", "hantu"] as const).flatMap((side) => PIECES.map((p) => pieceName(p, side)))];
+  for (const name of [...Object.keys(NYATA), ...extras]) {
+    assert.ok(header.figures[name], name);
     let triangles = 0;
-    for (const name of [kind, `${kind}+`]) {
-      const geo = geos.get(name);
-      assert.ok(geo, name);
+    for (const part of [name, `${name}+`]) {
+      const geo = geos.get(part);
+      assert.ok(geo, part);
       const count = geo.positions.length / 3;
       assert.equal(geo.mats.length, count);
-      assert.ok(geo.indices.every((i) => i < count), `${name}: nomor titik di luar`);
-      assert.ok(geo.bones.every((b) => b < BONES.length), `${name}: tulang nggak dikenal`);
-      assert.ok(geo.mats.every((m) => m < MATERIALS.length), `${name}: bahan nggak dikenal`);
+      assert.ok(geo.indices.every((i) => i < count), `${part}: nomor titik di luar`);
+      assert.ok(geo.bones.every((b) => b < BONES.length), `${part}: tulang nggak dikenal`);
+      assert.ok(geo.mats.every((m) => m < MATERIALS.length), `${part}: bahan nggak dikenal`);
       triangles += geo.indices.length / 3;
     }
-    assert.ok(triangles > 3000 && triangles < 11000, `${kind}: ${triangles} segitiga`);
+    // gende paling gede; yang lain dijaga biar 40 bidak di layar HP masih kuat
+    if (name in NYATA) assert.ok(triangles > 2000 && triangles < (name === "gende" ? 18_000 : 13_000), `${name}: ${triangles} segitiga`);
+    else assert.ok(triangles > 0, name);
   }
-  assert.ok(geos.get("crown+")?.indices.length);
 });
 
 test("sisipan shader masih nempel di shader bawaan three.js", () => {

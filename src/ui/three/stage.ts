@@ -12,6 +12,7 @@ import { createMaterials, type Materials } from "./builder.ts";
 import { Effects, type Point, type Melee } from "./fx.ts";
 import { type Dress, PLAIN } from "./clay/trim.ts";
 import { BOARD, cellPos, cellX, cellZ } from "./layout.ts";
+import { createTitle, type Title } from "../nyata/title.ts";
 import { buildModel, clayModel, type Rig } from "./models.ts";
 import { ATTACK_SECONDS, damp, drop, smooth, type Spring, spring, springStep } from "./motion.ts";
 import { applyPose } from "./pose.ts";
@@ -891,6 +892,15 @@ export class Stage {
 
   private renderedAt = 0;
 
+  private title: Title | null = null;
+  private titleOn = false;
+
+  /** Layar pembuka dan lobi: diorama kampung lawan kuburan, gantiin lapangan. */
+  showTitle(on: boolean): void {
+    this.titleOn = on;
+    if (on) this.title ??= createTitle();
+  }
+
   /** `dt` 0 berarti lagi jeda. */
   render(dt: number, now: number): void {
     this.now = now;
@@ -907,6 +917,14 @@ export class Stage {
     }
     for (const [key, view] of this.views) {
       if (key.startsWith("s:")) view.rig.root.visible = view.blob.visible = view.extras.visible = now >= view.born;
+    }
+    if (this.titleOn && this.title) {
+      this.title.resize(this.width, this.height);
+      this.title.tick(now);
+      this.renderer.render(this.title.scene, this.title.camera);
+      this.overlay.setTransform(1, 0, 0, 1, 0, 0);
+      this.overlay.clearRect(0, 0, this.labels.width, this.labels.height);
+      return;
     }
     this.arena.tick(now);
     this.fx.update(elapsed);
@@ -1127,7 +1145,7 @@ export class Stage {
   /** Foto kecil karakter buat tombol, dirender pake model yang sama. */
   portrait(kind: GuardKind, rank = 1, full = false, dress: Dress | null = null): string {
     const scene = new Scene();
-    const rig = dress ? clayModel(kind, dress, sideOf(kind), this.mats, "ringan") : isUnitKind(kind) ? buildModel(kind, null, this.mats, this.sculpted, rank) : clayModel(kind, isProducer(kind) ? { ...PLAIN, rank } : PLAIN, sideOf(kind), this.mats, "ringan");
+    const rig = dress ? clayModel(kind, dress, sideOf(kind), this.mats) : isUnitKind(kind) ? buildModel(kind, null, this.mats, this.sculpted, rank) : clayModel(kind, isProducer(kind) ? { ...PLAIN, rank } : PLAIN, sideOf(kind), this.mats);
     // jebakan dan tunggangan bentuknya rebah, jadi difoto utuh
     const whole = !isMeld(kind) && !isProducer(kind);
     rig.root.rotation.y = 0.32;
@@ -1140,7 +1158,7 @@ export class Stage {
     const height = rig.height * 1.04;
     const camera = new PerspectiveCamera(24, 10 / 11, 0.5, 40);
     // model baru kepalanya lebih kecil, jadi fotonya dideketin ke muka dan badan atas
-    const [span, eye, focus] = full ? [0.64, 0.72, 0.5] : this.sculpted ? [0.44, 0.72, 0.64] : [0.62, 0.62, 0.52];
+    const [span, eye, focus] = full ? [0.64, 0.72, 0.5] : this.sculpted ? [0.34, 0.8, 0.77] : [0.62, 0.62, 0.52];
     const distance = (height * span) / Math.tan((camera.fov * Math.PI) / 360);
     camera.position.set(0, height * eye, distance);
     camera.lookAt(0, height * focus, 0);

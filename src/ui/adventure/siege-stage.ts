@@ -24,6 +24,7 @@ import { type Dress, growth, PLAIN } from "../three/clay/trim.ts";
 import { applyPose, poseBeast, sit } from "../three/pose.ts";
 import { RESCUE_AT, TILE, xOf, YARD, zOf } from "./place.ts";
 import { buildPower, buildRescue, POWER_COLOR, type PowerLook } from "./props.ts";
+import { buildKampung } from "../nyata/kampung.ts";
 import { buildYard, moodOf, type Yard } from "./scenery.ts";
 
 /** yang dipinjem dari `Stage` */
@@ -58,7 +59,9 @@ const TIER_COLOR: Record<Side, readonly [string, string, string, string]> = {
 const SADDLE: Record<MountKind, number> = { maung: 0.6, buaya: 0.42, naga: 0.49, siluman: 0.49 };
 const STEED = 1.3;
 /** tinggi pinggul penunggang */
-const HIPS = 0.4;
+const HIPS = 0.77;
+/** tinggi pelana ditulis dalam ukuran pahatan hewan; model panggangnya dibesarin segini */
+const BEAST = 1.07;
 const THRUST: Partial<Record<GuardKind, string>> = { tombak: "#ffe9b0", leak: "#ff4f5a" };
 /** ukuran karakter di lapangan */
 const SIZE = 0.69;
@@ -199,15 +202,19 @@ export class SiegeStage {
     if (!ctx) throw new Error("kanvas nggak didukung");
     this.overlay = ctx;
     const mood = moodOf(level);
-    this.scene.background = new Color(mood.fog);
-    this.scene.fog = new Fog(mood.fog, 24, 48);
+    // dunia Nusantara udah pake latar gaya baru (malam, dicerminin kalau lu di kubu hantu); dua dunia lain masih yang lama
+    const night = level.land === "nusantara";
+    const sky = night ? "#131e38" : mood.fog;
+    this.scene.background = new Color(sky);
+    this.scene.fog = new Fog(sky, 24, 48);
     this.scene.environment = loan.environment;
     this.scene.environmentIntensity = 0.6;
-    this.hemi = new HemisphereLight(mood.above, mood.below, 1.35);
-    this.sun = new DirectionalLight(mood.sun, 2.5);
+    this.hemi = night ? new HemisphereLight("#a4bcff", "#7a5844", 2.6) : new HemisphereLight(mood.above, mood.below, 1.35);
+    this.sun = night ? new DirectionalLight("#ffe6cc", 3.1) : new DirectionalLight(mood.sun, 2.5);
     this.sun.position.set(-7, 9, 6);
     this.fill.position.set(2, 4, 10);
-    this.yard = buildYard(loan.mats, level);
+    this.yard = night ? buildKampung() : buildYard(loan.mats, level);
+    if (night && this.side === "hantu") this.yard.root.scale.x = -1;
     this.scene.add(this.hemi, this.sun, this.fill, this.yard.root, this.fx.root);
 
     const tile = new PlaneGeometry(TILE.x * 0.92, TILE.z * 0.9);
@@ -244,7 +251,7 @@ export class SiegeStage {
    */
   warm(kinds: readonly GuardKind[]): void {
     for (const kind of kinds) {
-      const { root } = clayModel(kind, PLAIN, sideOf(kind), this.loan.mats, "ringan");
+      const { root } = clayModel(kind, PLAIN, sideOf(kind), this.loan.mats);
       root.position.set(0, -60, 0);
       this.warming.push(root);
       this.scene.add(root);
@@ -396,7 +403,7 @@ export class SiegeStage {
   private build(kind: GuardKind, wanted: Dress, side: Side, wide: number): Rig {
     const bare = isTrap(kind) || isMount(kind) || isBoost(kind);
     const size = bare ? wide * growth(1, wanted.fusions) : wide;
-    const rig = clayModel(kind, bare ? PLAIN : wanted, side, this.loan.mats, "ringan");
+    const rig = clayModel(kind, bare ? PLAIN : wanted, side, this.loan.mats);
     rig.root.scale.multiplyScalar(size);
     rig.height *= size;
     rig.root.traverse((o) => {
@@ -416,7 +423,7 @@ export class SiegeStage {
     let mount: View["mount"] = null;
     if (saddle) {
       const beast = this.build(saddle.kind, { ...PLAIN, fusions: herd }, side, SIZE * STEED);
-      const seat = SADDLE[saddle.kind] * CLAY_SCALE * SIZE * STEED * growth(1, herd) - HIPS * rig.root.scale.y;
+      const seat = SADDLE[saddle.kind] * BEAST * CLAY_SCALE * SIZE * STEED * growth(1, herd) - HIPS * rig.root.scale.y;
       mount = { rig: beast, scale: beast.root.scale.x, attackAt: -9, seat };
       this.scene.add(beast.root);
     }

@@ -1016,6 +1016,7 @@ function logoSource(): string {
 function setHome(children: Node[] | null): void {
   const home = el("home");
   home.hidden = !children;
+  stage?.showTitle(Boolean(children));
   document.body.classList.toggle("lobi", Boolean(children));
   home.replaceChildren(...(children ?? []));
 }

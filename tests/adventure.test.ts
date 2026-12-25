@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { inflateSync } from "node:zlib";
 import { autoplay } from "../src/engine/adventure/autoplay.ts";
 import { EXTRA_KINDS, EXTRAS, type GuardKind, guardSpec, makerEvery, makerHp, isMount, MAX_FUSION, merge, partsOf, PRODUCER, PRODUCER_OF, sideOf, type Tile, tile, tierOf, TRAP } from "../src/engine/adventure/guards.ts";
 import { LEVEL_COUNT, levelAt } from "../src/engine/adventure/levels.ts";
@@ -15,8 +13,6 @@ import { newProfile, parseProfile, settleRecipes, settleSaga, shopState } from "
 import { reconcile } from "../src/engine/sync.ts";
 import type { Side } from "../src/engine/types.ts";
 import { ROSTER, STARTERS, UNITS } from "../src/engine/units.ts";
-import { lightHash } from "../src/ui/adventure/hash.ts";
-import { open } from "../src/ui/three/clay/format.ts";
 
 const SIDES = ["penjaga", "hantu"] satisfies Side[];
 const rich = (deck: Parameters<typeof createSiege>[1], side: Side = "penjaga", index = 0): Siege => {
@@ -750,9 +746,3 @@ test("simpanan: data lama tanpa adventure tetep kebaca, data ngaco dibersihin, d
   assert.deepEqual(next.profile.saga, { penjaga: [3], hantu: [2] });
 });
 
-test("cast-ringan.bin masih cocok sama rancangannya (kalau gagal: npm run bake:adventure)", () => {
-  const file = new Uint8Array(readFileSync(new URL("../src/ui/adventure/cast-ringan.bin", import.meta.url)));
-  const { header, geos } = open(file, (data) => new Uint8Array(inflateSync(data)));
-  assert.equal(header.hash, lightHash());
-  for (const kind of [...ROSTER.penjaga, ...ROSTER.hantu, "jamu", "jenglot"]) assert.ok(geos.has(kind), kind);
-});

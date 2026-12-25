@@ -9,12 +9,10 @@
     "build": "node tools/build.mjs",
     "preview": "node tools/preview.mjs",
     "balance": "node tools/balance.ts",
-    "bake:adventure": "node tools/bake-adventure.ts",
     "balance:adventure": "node tools/balance-adventure.ts",
     "tune:adventure": "node tools/balance-adventure.ts --tune",
     "check": "npm run typecheck && npm run lint && npm test && npm run build",
-    "bake": "node tools/bake.ts",
-    "bake:nyata": "node tools/bake-nyata.ts"
+    "bake": "node tools/bake.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

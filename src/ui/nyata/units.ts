@@ -6,7 +6,6 @@ import type { Side } from "../../engine/types.ts";
 import { clayMaterial } from "../three/clay/material.ts";
 import { buildClay } from "../three/clay/rig.ts";
 import type { NyataKind } from "../three/nyata/cast.ts";
-import "../three/nyata/load.ts";
 import { flameTexture, glowTexture, ringTexture } from "./textures.ts";
 
 export interface Unit {
@@ -23,10 +22,6 @@ export interface Unit {
   float: boolean;
   hop: boolean;
 }
-
-const HEIGHT: Record<NyataKind, number> = {
-  hansip: 1.55, bocah: 1.2, jamu: 1.5, emak: 1.52, silat: 1.56, ustaz: 1.57, pocong: 1.68, kunti: 1.6, banas: 1.66, tuyul: 1.08, gende: 2.2,
-};
 
 /** ukuran bidak di lapangan */
 const SIZE = 1.13;
@@ -52,7 +47,7 @@ export function createStock(): Stock {
 
   return {
     unit(kind, side, ring = true) {
-      const built = buildClay(kind, [], kind === "gende" ? furry : skins[side], null, "nyata");
+      const built = buildClay(kind, [], kind === "gende" ? furry : skins[side]);
       const root = new Group();
       const body = new Group();
       built.root.scale.setScalar(built.meta.scale * SIZE);
@@ -91,7 +86,7 @@ export function createStock(): Stock {
         aura.scale.set(1.3, 2, 1);
         body.add(aura);
       }
-      return { kind, root, body, bones: built.bones, side, height: HEIGHT[kind] * SIZE, phase: count++ * 1.9, flames, float: built.meta.gait === "melayang", hop: built.meta.gait === "loncat" };
+      return { kind, root, body, bones: built.bones, side, height: (kind === "gende" ? 2.2 : built.meta.height * 1.04 * built.meta.scale) * SIZE, phase: count++ * 1.9, flames, float: built.meta.gait === "melayang", hop: built.meta.gait === "loncat" };
     },
 
     tick(units, now) {

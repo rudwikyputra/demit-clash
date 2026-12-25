@@ -5,7 +5,7 @@ import {
 } from "./kit.ts";
 
 const PI = Math.PI;
-const base = { neck: 1.25, shoulder: SHOULDER, hip: HIP, height: 1.5, scale: 1, gait: "jalan" as const, budget: 12000 };
+const base = { neck: 1.25, shoulder: SHOULDER, hip: HIP, height: 1.5, scale: 1, gait: "jalan" as const, budget: 6500 };
 const empty = (): Toned[] => [];
 
 /* ------------------------------------------------------------------ pocong */
@@ -127,6 +127,15 @@ const banasR: Limb = { shoulder: [0.19, 1.13, 0], elbow: [0.32, 0.93, 0.05], wri
 const flameTuft = (at: Vec, to: Vec, r: number): Prim => cap(at, to, r * 0.72, 0.003, "#e8660a", 0.018);
 
 const banas: Person = {
+  flames: [
+    { bone: "head", at: [0, 1.47, -0.04], size: 0.085, color: "#ff7b25" },
+    { bone: "head", at: [-0.085, 1.43, -0.05], size: 0.058, color: "#ff5a1f" },
+    { bone: "head", at: [0.085, 1.43, -0.05], size: 0.058, color: "#ff5a1f" },
+    { bone: "head", at: [0, 1.32, -0.13], size: 0.095, color: "#ff6a1f" },
+    { bone: "body", at: [-0.2, 1.17, -0.06], size: 0.06, color: "#ffb020" },
+    { bone: "body", at: [0.2, 1.17, -0.06], size: 0.06, color: "#ffb020" },
+    { bone: "body", at: [0, 0.42, -0.04], size: 0.07, color: "#ff7b25" },
+  ],
   ...base,
   scale: 1.02,
   gait: "melayang",
