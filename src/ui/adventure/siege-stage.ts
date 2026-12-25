@@ -122,7 +122,7 @@ export class SiegeStage {
   private home = new Vector3();
   private look = new Vector3();
   private now = 0;
-  private quality: Quality = "tinggi";
+  quality: Quality = "tinggi";
   private side: Side;
   turned = false;
   /** titik di layar (piksel lapangan) tempat power yang diambil terbang */

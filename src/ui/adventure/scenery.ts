@@ -219,7 +219,7 @@ function landTexture(world: Origin, ghost: boolean): CanvasTexture {
 /** warna tiap lajur (gantian), butiran tanah, garis kapur, dan rumput di galengannya */
 const FIELDS: Record<Origin, { lanes: readonly [string, string]; grain: readonly [string, string]; line: string; grass: readonly [string, string] }> = {
   nusantara: { lanes: ["#b3835a", "#a27350"], grain: ["#e8c08a", "#5a3a28"], line: "#fff6dc", grass: ["#6f9a44", "#4a7238"] },
-  jepang: { lanes: ["#d3c0a2", "#c4ae92"], grain: ["#fff4dc", "#7a6a60"], line: "#a83a4e", grass: ["#8fa65a", "#64804a"] },
+  jepang: { lanes: ["#bca888", "#ad987b"], grain: ["#fff4dc", "#7a6a60"], line: "#a83a4e", grass: ["#8fa65a", "#64804a"] },
   eropa: { lanes: ["#8f909c", "#80828f"], grain: ["#dfe2ea", "#3a3e50"], line: "#f2f4ff", grass: ["#5f8a5c", "#42664a"] },
 };
 

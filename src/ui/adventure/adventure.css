@@ -1,0 +1,86 @@
+/* mode adventure: header pertandingan disembunyiin, diganti papan sendiri */
+.in-siege header .who,.in-siege header #round,.in-siege header #help{display:none}
+/* yang cuma pajangan nggak boleh ngalangin sentuhan ke lapangan */
+#controls>:is(.purse,.hand,.trail,.shout){pointer-events:none}
+.in-siege header{grid-template-columns:1fr;justify-items:end}
+.in-siege #hint{top:50px}
+
+/* kantong power */
+.purse{position:absolute;left:8px;bottom:8px;width:76px;height:70px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;border:2px solid var(--trim);border-radius:18px 18px 14px 14px;background:radial-gradient(circle at 50% 28%,var(--glow),var(--pit) 72%);box-shadow:0 4px 0 var(--ink),inset 0 0 0 2px rgba(28,13,6,.55);pointer-events:none}
+.purse[data-side=penjaga]{--glow:#d98a1e;--pit:#3a1c08}.purse[data-side=hantu]{--glow:#8a4ae0;--pit:#1e0e44}
+.purse svg{position:absolute;top:1px;width:44px;height:44px;filter:drop-shadow(0 0 6px rgba(255,214,120,.7))}
+.purse b{position:relative;width:100%;text-align:center;font:400 20px/1.15 var(--display);font-variant-numeric:tabular-nums;background:var(--wood);border-radius:0 0 11px 11px;text-shadow:0 2px 0 var(--ink)}
+.purse.gain svg{animation:gulp .28s ease}
+.purse.short b{animation:short .4s ease;color:#ffb0a0}
+@keyframes gulp{40%{transform:scale(1.28)}}
+@keyframes short{25%,75%{transform:translateX(-4px)}50%{transform:translateX(4px)}}
+
+/* kartu karakter */
+.hand{position:absolute;left:92px;right:84px;bottom:6px;display:flex;justify-content:center;align-items:flex-end;gap:5px;pointer-events:none}
+.card{--wait:0;pointer-events:auto;position:relative;flex:0 1 66px;min-width:0;height:clamp(60px,20cqh,84px);border:2px solid var(--trim);border-radius:12px;background:radial-gradient(circle at 50% 30%,#6a4fc0,#251650 75%);box-shadow:0 4px 0 var(--ink),inset 0 0 0 2px rgba(28,13,6,.55);overflow:hidden;cursor:grab;touch-action:none;padding:0;font:400 11px/1.2 var(--display);letter-spacing:.2px}
+.card.maker{background:radial-gradient(circle at 50% 30%,#d9962a,#4a2a10 78%)}
+.card .por{position:absolute;left:0;top:0;width:100%;height:calc(100% - 17px);object-fit:contain;object-position:bottom;pointer-events:none}
+.card .price{position:absolute;left:0;right:0;bottom:0;height:18px;display:flex;align-items:center;justify-content:center;gap:2px;background:var(--wood);text-shadow:0 1px 0 var(--ink);font-size:14px}
+.card .price svg{width:14px;height:14px}
+.card::after{content:"";position:absolute;inset:0;background:rgba(12,6,30,.72);transform-origin:top;transform:scaleY(var(--wait));pointer-events:none}
+.card.poor .por{filter:grayscale(.7) brightness(.62)}.card.poor .price{color:#ff9a8a}
+.card[aria-pressed=true]{border-color:var(--go);box-shadow:0 0 14px var(--go),0 4px 0 var(--ink);transform:translateY(-8px)}
+.card .key{position:absolute;left:3px;top:2px;font:600 9px var(--body);opacity:.65}
+@media (pointer:coarse){.card .key{display:none}}
+.dig{position:absolute;right:8px;bottom:8px;width:62px;height:62px;flex-direction:column;gap:0!important;border-radius:50%!important;padding:0!important;font-size:11px!important}
+.dig .art{height:24px}.dig svg{width:24px;height:24px}
+.dig[aria-pressed=true]{transform:scale(1.08)}
+
+/* papan perjalanan gelombang */
+.trail{position:absolute;left:50%;top:7px;transform:translateX(-50%);width:min(330px,40cqw);display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none;font:400 13px var(--display);letter-spacing:.3px;text-shadow:0 2px 0 var(--ink)}
+.trail .road{position:relative;width:100%;height:15px;border:2px solid var(--trim);border-radius:99px;background:#24133f;box-shadow:0 3px 0 var(--ink)}
+.trail .fill{position:absolute;right:0;top:0;bottom:0;width:0;border-radius:99px;background:linear-gradient(#ffb06a,#d8361f 60%,#8a1a10);transition:width .4s linear}
+.trail .flag{position:absolute;top:-9px;width:16px;height:24px;margin-right:-8px}
+.trail .flag svg{width:100%;height:100%}
+.trail .flag.done{opacity:.35}
+.pace{position:absolute;left:8px;top:6px;display:flex;gap:6px}
+.pace .act{min-width:44px;height:40px;padding:4px 10px;border-radius:12px;font-size:15px}
+.pace svg{width:20px;height:20px}
+.shout{position:absolute;left:0;right:0;top:36%;text-align:center;font:400 clamp(26px,10cqh,46px)/1.05 var(--display);letter-spacing:1px;color:#fff1c2;-webkit-text-stroke:7px #3a0d14;paint-order:stroke fill;text-shadow:0 5px 0 #3a0d14;pointer-events:none;animation:shout 2.4s ease forwards}
+@keyframes shout{0%{opacity:0;transform:scale(1.8)}12%{opacity:1;transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:scale(.96)}}
+
+/* peta level */
+#card:has(.atlas){max-width:760px;padding:10px 14px 14px}
+.atlas{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:12px;text-align:left}
+.atlas-top{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.atlas-top h2{flex:1;font-size:23px;text-align:left}
+.tabs{display:flex;gap:6px}.tabs .act{flex:1;min-width:0;font-size:13px;padding:6px 6px;line-height:1.1}
+.path{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px 6px;margin-top:8px;padding:10px 8px;border-radius:16px;border:2px solid var(--line);background:var(--scene)}
+.path[data-land=nusantara]{--scene:linear-gradient(#35573c,#5a4630)}.path[data-land=jepang]{--scene:linear-gradient(#5a3560,#7a4a56)}.path[data-land=eropa]{--scene:linear-gradient(#2c3f66,#3c4a52)}
+.path[data-side=hantu]{--scene:linear-gradient(#2a1a50,#4a2a5e)}
+.stop{position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;min-height:54px;border:0;background:none;padding:0;font:400 11px var(--body)}
+.stop i{width:42px;height:38px;display:grid;place-items:center;font:400 19px var(--display);font-style:normal;border-radius:48% 52% 46% 54%/55% 50% 50% 45%;background:linear-gradient(#d8c7a8,#9a8262);color:#2a1408;box-shadow:0 4px 0 #3a2616,inset 0 2px 0 rgba(255,255,255,.5)}
+.stop:nth-child(odd) i{transform:rotate(-4deg)}.stop:nth-child(even) i{transform:rotate(5deg)}
+.stop.boss i{width:46px;height:42px;background:linear-gradient(#ff9a5a,#c0301c);color:#fff;box-shadow:0 4px 0 #4a0d10,inset 0 2px 0 rgba(255,255,255,.4)}
+.stop.shut i{background:linear-gradient(#6a5f78,#433a56);color:#b9aecb;box-shadow:0 4px 0 #1c1430}
+.stop.here i{animation:pulse-stop 1s ease-in-out infinite alternate}
+@keyframes pulse-stop{to{box-shadow:0 4px 0 #3a2616,0 0 0 4px rgba(125,255,180,.55)}}
+.stop[aria-pressed=true] i{outline:3px solid var(--go);outline-offset:2px}
+.stop span{color:var(--gold);letter-spacing:1px;font:400 12px/1 system-ui;text-shadow:0 1px 0 var(--ink);height:12px}
+.brief{display:flex;flex-direction:column;gap:7px;min-width:0}
+.brief h3{line-height:1.1}.brief small{color:var(--muted);font-size:12.5px}
+.foes{display:flex;flex-wrap:wrap;gap:4px}
+.foes .por{width:38px;height:42px;object-fit:contain;border-radius:9px;background:rgba(255,255,255,.08)}
+.foes .new{outline:2px solid var(--gold)}
+.foes .chief{width:52px;height:56px;outline:2px solid #ff7a5a;background:rgba(216,54,31,.35)}
+.brief .act.go{margin-top:auto}
+@container (max-width:560px){.atlas{grid-template-columns:minmax(0,1fr)}}
+
+/* pilih pasukan */
+#card:has(.squad){max-width:760px}
+.squad{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:6px}
+.squad .card{width:100%;height:84px;cursor:pointer;touch-action:manipulation}
+.squad .card .nm{position:absolute;left:0;right:0;bottom:18px;font-size:10.5px;background:rgba(16,8,34,.72);white-space:nowrap;overflow:hidden}
+.squad .card .por{height:calc(100% - 30px)}
+.squad .card:disabled{opacity:.45}
+.squad-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.squad-top h2{font-size:22px}
+.squad-info{min-height:36px;font-size:13px;color:var(--muted)}
+.won{font:400 40px/1 system-ui;color:var(--gold);letter-spacing:6px;text-shadow:0 3px 0 var(--ink)}
+@container (max-width:700px){.card{flex-basis:56px}.hand{left:88px;right:76px;gap:4px}}
+@media (prefers-reduced-motion:reduce){.stop.here i,.purse.gain svg,.shout{animation:none}}

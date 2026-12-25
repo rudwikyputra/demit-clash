@@ -8,8 +8,10 @@ import {
 } from "../engine/progress.ts";
 import { type Army, type Cell, COLS, other, ROWS, type Side, type SkillKind, SLOTS, type UnitKind } from "../engine/types.ts";
 import { ABILITY_TEXT, ENERGY_MAX, ROSTER, SKILL_KINDS, SKILLS, specOf, SPECIALS, STARTERS, UNITS } from "../engine/units.ts";
+import type { GuardKind } from "../engine/adventure/guards.ts";
 import { type Sfx, Sound } from "./audio.ts";
 import { SKILL_ICONS, SOUND_OFF, SOUND_ON, UI_ICONS } from "./icons.ts";
+import { createAdventure } from "./adventure/screen.ts";
 import { createLobby } from "./lobby.ts";
 import type { Duel, Notice } from "../online/duel.ts";
 import { loadMatch, loadProfile, saveMatch, saveProfile, syncProfile } from "./store.ts";
@@ -91,7 +93,7 @@ const sound = new Sound();
 let stage: Stage | null = null;
 let quality: Quality = "tinggi";
 let qualityChosen = false;
-const portraits = new Map<UnitKind, string>();
+const portraits = new Map<GuardKind, string>();
 
 /** lebih dari ini bangkunya digeser */
 /** karakter per halaman di bangku */
@@ -604,6 +606,32 @@ function enterBattle(): void {
   say("Mereka berantem sendiri. Lempar jurus kalau energinya cukup.");
 }
 
+/* ------------------------------------------------------------------ mode adventure */
+
+const adventure = createAdventure({
+  node,
+  button,
+  overlay: (children) => overlay(children),
+  say,
+  sound,
+  panel: () => el("controls"),
+  profile: () => state.profile,
+  keep: (profile) => keep(profile),
+  loan: (land) => {
+    if (!stage) throw new Error("grafis belum siap");
+    stage.reset();
+    stage.setWorld(land);
+    sound.setWorld(land);
+    return stage.lend();
+  },
+  portrait: (kind) => portraits.get(kind) ?? "",
+  quality: () => quality,
+  turned,
+  shop: (side, back) => showShop(side, back),
+  settings: () => settingsRow(),
+  back: () => showPick(),
+});
+
 /* ------------------------------------------------------------------ main bareng */
 
 const lobby = createLobby({
@@ -932,7 +960,8 @@ function showPick(): void {
   renderPanel();
   const friends = button("act gold wide", "Main bareng temen", () => lobby.open());
   const left = node("div");
-  left.append(title, progressCard(), friends, menu, button("act", "Cara main & setelan", showHelp));
+  const saga = button("act go wide", "Adventure: jaga markas", () => adventure.open());
+  left.append(title, progressCard(), saga, friends, menu, button("act", "Cara main & setelan", showHelp));
   const right = node("div");
   right.append(node("p", "", "Pilih kubu lu. Lawannya bot."), picks);
   const home = node("div", "home-menu");
@@ -1280,6 +1309,7 @@ function frame(ms: number): void {
   const dt = Math.min(0.1, gap);
   last = now;
   watchSpeed(gap);
+  if (adventure.active()) return adventure.frame(dt, now);
   stage.turned = turned();
   stage.resize();
   driveDuel();
@@ -1332,12 +1362,14 @@ function main(): void {
   for (const side of ["penjaga", "hantu"] as const) {
     for (const kind of ROSTER[side]) portraits.set(kind, stage.portrait(kind));
   }
+  for (const kind of ["jamu", "jenglot"] as const) portraits.set(kind, stage.portrait(kind));
   stage.setQuality(quality);
   stage.onImpact = () => sound.sfx("ledakan");
   window.addEventListener("blur", cancelDrag);
 
   gl.addEventListener("pointerdown", (event) => {
     sound.unlock();
+    if (adventure.active()) return adventure.down(event);
     // jari kedua waktu lagi narik dicuekin
     if (!event.isPrimary || event.button !== 0 || drag?.moving) return;
     const battling = state.phase === "battle";
