@@ -7,10 +7,11 @@ import { makeRng, type Rng } from "../rng.ts";
 import type { Side, SkillKind, UnitKind } from "../types.ts";
 import { type Ability, type AttackStyle, UNITS } from "../units.ts";
 import {
-  canFight, CARRY, EXTRAS, type GuardKind, guardSpec, type GuardSpec, isExtra, isMount, isProducer, isTrap, makerEvery, makersIn, merge, type MountKind, PRODUCER, PRODUCER_OF, partsOf, raiderSpec, type RaiderSpec, type Ranks, RIDE, rides, sideOf, type Tier,
+  BOOST, type BoostKind, canFight, CARRY, EXTRAS, type GuardKind, guardSpec, type GuardSpec, isExtra, isMount, isProducer, isBoost, isTrap, makerEvery, makersIn, merge, type MountKind, PRODUCER, PRODUCER_OF, partsOf, raiderSpec, type RaiderSpec, type Ranks, RIDE, rides, sideOf, type Tier,
   type Tile, tile, TRAP, type TrapKind,
 } from "./guards.ts";
-import { type Pick, type ReactionId, type RecipeId, recipesIn, SKILLS } from "./recipes.ts";
+import { type BlastKind, BLASTS, type Cast, castOf } from "./blasts.ts";
+import { ELEMENT_OF, type Pick, type ReactionId, type RecipeId, recipesIn, SKILLS } from "./recipes.ts";
 import type { Level } from "./levels.ts";
 
 export type { SkillKind };
@@ -54,7 +55,8 @@ const SPREAD = 0.4;
 const FUSE_REST = 0.6;
 const ECHO = { damage: 0.28, burst: 0.8 };
 const ZONE = { wide: 0.65, tick: 0.5 };
-const ULTIMATE = { every: 9, damage: 4.5, stun: 1 };
+/** `boss` = pengali damage ke bos; `most` = sasaran paling banyak buat petir dan arwah */
+const BLAST = { boss: 0.6, nukeBoss: 0.3, petir: 6, arwah: 5, push: 1.3 };
 /** sapuan jarak jauh nggak sekuat yang deket */
 const FAR_SWEEP = { from: 2.6, damage: 0.45 };
 /** pukulan ke bos dari jebakan */
@@ -160,6 +162,8 @@ interface Shot {
   spec: GuardSpec | RaiderSpec;
   /** pantulan atau susulan, nggak mancing reaksi lagi */
   echo: boolean;
+  /** penguat yang dilewatin pelurunya */
+  boosts: readonly BoostKind[];
 }
 
 /** Bekas reaksi di tanah. */
@@ -187,7 +191,7 @@ export interface Spot {
 }
 
 export type SiegeEvent =
-  | { type: "attack"; id: number; from: Spot; to: Spot; style: AttackStyle; delay: number; tier: Tier; mount: boolean }
+  | { type: "attack"; id: number; from: Spot; to: Spot; style: AttackStyle; delay: number; tier: Tier; mount: boolean; boosts: readonly { kind: BoostKind; x: number }[] }
   | { type: "damage"; id: number; at: Spot; amount: number }
   | { type: "heal"; id: number; at: Spot; amount: number }
   | { type: "die"; id: number; at: Spot; team: "guard" | "raider"; boss: boolean }
@@ -206,7 +210,7 @@ export type SiegeEvent =
   | { type: "react"; id: ReactionId; from: Spot; at: Spot; to: readonly Spot[] }
   | { type: "skill"; id: number; at: Spot; name: string }
   | { type: "ride"; id: number; at: Spot; name: string }
-  | { type: "ultimate"; id: number; at: Spot; style: AttackStyle }
+  | { type: "blast"; id: number; kind: BlastKind; at: Spot; to: readonly Spot[]; delay: number }
   | { type: "trap"; kind: TrapKind; at: Spot; left: number }
   | { type: "dig"; at: Spot }
   | { type: "drop"; id: number }
@@ -236,6 +240,8 @@ export interface Siege {
   queue: Spawn[];
   shots: Shot[];
   zones: Zone[];
+  /** jurus besar yang udah dilempar tapi belum kena */
+  casts: { at: number; by: Guard; cast: Cast; aim: Spot }[];
   events: SiegeEvent[];
   result: "menang" | "kalah" | null;
   nextSky: number;
@@ -251,7 +257,7 @@ export function createSiege(level: Level, deck: readonly GuardKind[], seed: numb
     time: 0, level, side: level.side, rng: makeRng(seed), power: level.power, guards: [], raiders: [], drops: [],
     cards: deck.map((kind) => ({ kind, cost: guardSpec(kind).cost, readyAt: 0, recharge: guardSpec(kind).recharge })),
     rescues: Array.from({ length: LANES }, () => ({ state: "siap", x: BREACH_X })),
-    wave: 0, nextWave: FIRST_WAVE, warned: false, queue: [], shots: [], zones: [], events: [], result: null, nextSky: 4, ranks, lastRows: [], waveWeight: 1, ids: 1,
+    wave: 0, nextWave: FIRST_WAVE, warned: false, queue: [], shots: [], zones: [], casts: [], events: [], result: null, nextSky: 4, ranks, lastRows: [], waveWeight: 1, ids: 1,
   };
 }
 
@@ -335,7 +341,7 @@ function makeGuard(s: Siege, tile: Tile, col: number, row: number, rank: number)
   return {
     team: "guard", id: s.ids++, kind: tile.kind, recipe: tile.recipe, spec, mount, picks: tile.picks.slice(0, spec.tier), col, row, hp, maxHp: hp, rank, hits: 0, struck: 0,
     nextAttack: s.time + 0.6, nextSpecial: s.time + 1, stunUntil: 0, frozenUntil: 0, thawedUntil: 0, burnUntil: 0, burnDps: 0, nextBurn: 0,
-    nextPower: makersIn(tile.kind, tile.recipe) > 0 ? s.time + PRODUCER.first : Infinity, nextUltimate: s.time + 2,
+    nextPower: makersIn(tile.kind, tile.recipe) > 0 ? s.time + PRODUCER.first : Infinity, nextUltimate: s.time + 4,
     uses, charge, armedAt: floor ? s.time + Math.max(...traps.map((k) => TRAP[k].arm)) : 0,
   };
 }
@@ -458,6 +464,10 @@ function stun(s: Siege, f: Fighter, seconds: number): void {
   f.stunUntil = Math.max(f.stunUntil, s.time + seconds * sturdy(f));
 }
 
+function curse(r: Raider, until: number, by: number): void {
+  r.weakBy = until > r.weakUntil && r.weakUntil <= 0 ? by : Math.max(by, r.weakBy);
+  r.weakUntil = Math.max(until, r.weakUntil);
+}
 function freeze(s: Siege, f: Fighter, seconds: number): void {
   if (s.time < f.thawedUntil) return;
   f.frozenUntil = s.time + seconds * sturdy(f);
@@ -511,6 +521,8 @@ function landGuard(s: Siege, by: Guard, shot: Shot, spec: GuardSpec): void {
   if (!target) return;
   const main = target;
   strike(s, by, main, shot.damage, shot.hit, spec);
+  if (shot.boosts.includes("obor") && main.hp > 0) ignite(s, main, BURN.dps * 1.3);
+  if (shot.boosts.includes("menyan")) curse(main, s.time + 2.5, 1.2);
   if (!shot.echo && spec.mix.reaction) react(s, by, main, shot.damage, shot.hit, spec);
   const near = (rows: number, wide: number): Raider[] => foes.filter((r) => r !== main && Math.abs(r.row - main.row) <= rows && Math.abs(r.x - main.x) <= wide);
   if (has(by, "kuah", spec)) {
@@ -555,12 +567,51 @@ function land(s: Siege, shot: Shot): void {
 
 const thrown = (style: AttackStyle): boolean => style !== "pukul" && style !== "sapu" && style !== "tusuk";
 
+/** Penguat di antara yang nembak dan sasarannya (yang nempel di badan sendiri ikut), tiap jenis diitung sekali. */
+function boostsOn(s: Siege, by: Guard, to: number): Map<BoostKind, { x: number; copies: number }> {
+  const found = new Map<BoostKind, { x: number; copies: number }>();
+  for (const g of s.guards) {
+    if (g.hp <= 0 || g.row !== by.row || g.col < by.col || g.col > to) continue;
+    for (const kind of [g.kind, ...g.recipe].filter(isBoost)) {
+      const old = found.get(kind);
+      found.set(kind, { x: Math.max(old?.x ?? 0, g.col), copies: (old?.copies ?? 0) + 1 });
+    }
+  }
+  return found;
+}
+
+/** Satu serangan dilepas. Peluru temen yang ngelewatin penguat berubah di tengah jalan. */
 function launch(s: Siege, by: Fighter, target: Fighter, damage: number, hit: number, spec: GuardSpec | RaiderSpec, mount: boolean, wait = 0): void {
+  if (by.team !== "guard" || !thrown(spec.style)) return fire(s, by, target, damage, hit, spec, mount, wait, []);
+  const found = boostsOn(s, by, spotOf(target).x);
+  if (found.size === 0) return fire(s, by, target, damage, hit, spec, mount, wait, []);
+  let [more, copy, split] = [1, 0, 0];
+  for (const [kind, { copies }] of found) {
+    const b = BOOST[kind];
+    const extra = b.stack * Math.min(3, copies - 1);
+    more *= b.more > 1 ? b.more + extra : 1;
+    if (b.copy > 0) copy = b.copy + extra;
+    if (b.split > 0) split = b.split + extra;
+  }
+  const passed = [...found].map(([kind, { x }]) => ({ kind, x }));
+  fire(s, by, target, damage * more, hit, spec, mount, wait, passed);
+  if (copy > 0) fire(s, by, target, damage * more * copy, 1, spec, mount, wait + 0.13, passed);
+  if (split > 0) for (const row of [target.row - 1, target.row + 1]) {
+    const side = nearestIn(s, by, row, spec.reach);
+    if (side) fire(s, by, side, damage * more * split, 1, spec, mount, wait, passed);
+  }
+}
+
+/** Musuh terdepan di satu baris yang masih kejangkau. */
+const nearestIn = (s: Siege, by: Guard, row: number, reach: number): Raider | undefined =>
+  s.raiders.filter((r) => r.hp > 0 && r.row === row && !flying(s, r) && r.x <= TILES - 0.2 && r.x >= by.col - 0.6 && r.x - by.col <= reach).sort((a, b) => a.x - b.x)[0];
+
+function fire(s: Siege, by: Fighter, target: Fighter, damage: number, hit: number, spec: GuardSpec | RaiderSpec, mount: boolean, wait: number, boosts: readonly { kind: BoostKind; x: number }[]): void {
   const from = spotOf(by);
   const to = spotOf(target);
   const delay = 0.16 + wait + (thrown(spec.style) ? Math.abs(to.x - from.x) / SHOT_SPEED : 0);
-  s.events.push({ type: "attack", id: by.id, from, to, style: spec.style, delay, tier: "tier" in spec ? spec.tier : 0, mount });
-  s.shots.push({ hitsAt: s.time + delay, from: by.id, target: target.id, row: target.row, x: to.x, damage, hit, spec, echo: wait > 0 });
+  s.events.push({ type: "attack", id: by.id, from, to, style: spec.style, delay, tier: "tier" in spec ? spec.tier : 0, mount, boosts });
+  s.shots.push({ hitsAt: s.time + delay, from: by.id, target: target.id, row: target.row, x: to.x, damage, hit, spec, echo: wait > 0, boosts: boosts.map((b) => b.kind) });
 }
 
 function attack(s: Siege, by: Fighter, target: Fighter): void {
@@ -579,11 +630,12 @@ function attack(s: Siege, by: Fighter, target: Fighter): void {
   launch(s, by, target, damage, by.hits, by.spec, false);
   if (by.team === "guard" && picked(by, 1, 1) && by.hits % 3 === 0) launch(s, by, target, damage * ECHO.burst, by.hits, by.spec, false, 0.18);
   if (by.team === "guard" && by.spec.mix.reaction?.id === "gema") launch(s, by, target, damage * ECHO.damage * by.spec.mix.force, 1, by.spec, false, 0.34);
-  if (by.team === "guard" && picked(by, 2, 0)) {
-    // jurus Nyebar: satu serangan tambahan ke tiap baris sebelah
-    for (const row of [by.row - 1, by.row + 1]) {
-      const side = s.raiders.filter((r) => r.hp > 0 && r.row === row && !flying(s, r) && r.x <= TILES - 0.2 && r.x >= by.col - 0.6 && r.x - by.col <= by.spec.reach).sort((a, b) => a.x - b.x)[0];
-      if (side) launch(s, by, side, damage * SPREAD, 1, by.spec, false);
+  if (by.team === "guard" && (by.spec.triple || picked(by, 2, 0))) {
+    // jurus Nyebar atau yang emang nyerang tiga baris; punya dua-duanya, baris sebelahnya lebih sakit
+    const share = by.spec.triple ? (picked(by, 2, 0) ? 1 : 0.8) : SPREAD;
+    for (const row of [by.row - 1, by.row, by.row + 1]) {
+      const side = row === target.row ? undefined : nearestIn(s, by, row, by.spec.reach);
+      if (side) launch(s, by, side, damage * share, 1, by.spec, false);
     }
   }
 }
@@ -597,7 +649,7 @@ function preyOf(s: Siege, g: Guard, spec: GuardSpec = g.spec): Raider | undefine
   let best: Raider | undefined;
   for (const r of s.raiders) {
     if (r.hp <= 0 || flying(s, r) || r.x > TILES - 0.2) continue;
-    if (r.row !== g.row && !(has(g, "tebas", spec) && Math.abs(r.row - g.row) === 1 && r.x - g.col <= 1.25)) continue;
+    if (r.row !== g.row && !(spec.triple && Math.abs(r.row - g.row) === 1) && !(has(g, "tebas", spec) && Math.abs(r.row - g.row) === 1 && r.x - g.col <= 1.25)) continue;
     const gap = r.x - g.col;
     if (gap < -0.6 || gap > spec.reach) continue;
     // baris sendiri didahuluin
@@ -626,25 +678,112 @@ function guardTurn(s: Siege, g: Guard): void {
     }
   }
   if (!canFight(g.kind, g.recipe)) return;
-  if (picked(g, 3, 0) && s.time >= g.nextUltimate) ultimate(s, g);
+  if (s.time >= g.nextUltimate) cast(s, g);
   if (s.time >= g.nextSpecial) guardSpecial(s, g);
   if (s.time < g.nextAttack) return;
   const prey = preyOf(s, g);
   if (prey) attack(s, g, prey);
 }
 
-/** Jurus pamungkas badan Legenda: tiga baris di depannya disapu habis-habisan. */
-function ultimate(s: Siege, g: Guard): void {
-  const foes = s.raiders.filter((r) => r.hp > 0 && !flying(s, r) && Math.abs(r.row - g.row) <= 1 && r.x >= g.col - 0.6 && r.x < TILES);
+/** Jurus besar badan ini, udah ngitung pilihan evolusinya. */
+export const castFor = (g: Guard): Cast | null => castOf([g.kind, ...g.recipe], g.spec.tier, ELEMENT_OF[g.kind], g.spec.mix, picked(g, 3, 0));
+
+const inReach = (s: Siege, g: Guard, kind: BlastKind): Raider[] => {
+  const { reach } = BLASTS[kind];
+  const rows = reach === "baris" ? 0 : reach === "tiga" ? 1 : LANES;
+  return s.raiders.filter((r) => r.hp > 0 && !flying(s, r) && r.x < TILES && Math.abs(r.row - g.row) <= rows && (reach === "semua" || r.x >= g.col - 0.6));
+};
+const closest = (foes: readonly Raider[]): Raider[] => [...foes].sort((a, b) => a.x - b.x);
+/** titik yang paling rame: paling banyak temennya dalam jangkauan ledakan */
+const crowdAt = (foes: readonly Raider[]): Spot => {
+  const count = (r: Raider): number => foes.filter((o) => Math.abs(o.row - r.row) <= 1 && Math.abs(o.x - r.x) <= 1.3).length;
+  const best = foes.reduce<Raider | null>((top, r) => (top && count(top) >= count(r) ? top : r), null);
+  return best ? spotOf(best) : { x: TILES - 1, row: 2 };
+};
+
+/** Aba-aba jurus besar. Kenanya belakangan, pas gambarnya nyampe. */
+function cast(s: Siege, g: Guard): void {
+  const c = castFor(g);
+  if (!c) return;
+  const foes = inReach(s, g, c.kind);
   if (foes.length === 0) return;
-  g.nextUltimate = s.time + ULTIMATE.every;
-  s.events.push({ type: "ultimate", id: g.id, at: spotOf(g), style: g.spec.style });
-  const damage = g.spec.dmg * (1 + RANK_STATS * (g.rank - 1)) * ULTIMATE.damage;
-  for (const r of foes) {
-    strike(s, g, r, damage * (r.row === g.row ? 1 : 0.6) * (r.boss ? 0.6 : 1), 1);
-    stun(s, r, ULTIMATE.stun);
+  // yang mahal jangan kebuang buat satu musuh kecil
+  if (c.kind === "nuklir" && foes.length < 4 && !foes.some((r) => r.boss || r.x < 2.5)) return;
+  g.nextUltimate = s.time + c.every;
+  const aim = c.kind === "meteor" ? crowdAt(foes) : spotOf(g);
+  const { delay } = BLASTS[c.kind];
+  const to = c.kind === "petir" ? closest(foes).slice(0, BLAST.petir) : c.kind === "arwah" ? closest(foes).slice(0, BLAST.arwah) : [];
+  s.casts.push({ at: s.time + delay, by: g, cast: c, aim });
+  s.events.push({ type: "blast", id: g.id, kind: c.kind, at: aim, to: to.map(spotOf), delay });
+}
+
+function burstOut(s: Siege, g: Guard, { kind, power }: Cast, aim: Spot): void {
+  const damage = g.spec.dmg * (1 + RANK_STATS * (g.rank - 1)) * BLASTS[kind].damage * power;
+  const foes = inReach(s, g, kind);
+  const land = (r: Raider, share = 1): void => void hurt(s, r, damage * share * (r.boss ? (kind === "nuklir" ? BLAST.nukeBoss : BLAST.boss) : 1));
+  switch (kind) {
+    case "sapu":
+      for (const r of foes) {
+        land(r, r.row === g.row ? 1 : 0.6);
+        stun(s, r, 0.8 * power);
+      }
+      return;
+    case "laser":
+      for (const r of foes) land(r);
+      return;
+    case "bakar":
+      for (const r of foes) {
+        land(r);
+        ignite(s, r, BURN.dps * 2 * power);
+      }
+      for (let x = g.col + 1.5; x < TILES; x += 1.5) puddle(s, "lahar", { x, row: g.row }, 2.5, damage * 0.12);
+      return;
+    case "beku":
+      for (const r of foes) {
+        land(r);
+        freeze(s, r, 2.6 * power);
+      }
+      return;
+    case "petir":
+      for (const r of closest(foes).slice(0, BLAST.petir)) {
+        land(r);
+        stun(s, r, 0.5);
+      }
+      return;
+    case "ombak":
+      for (const r of foes) {
+        land(r);
+        slowDown(s, r, 2);
+        if (r.hp > 0 && !r.boss) r.x = Math.min(SPAWN_X, r.x + BLAST.push * power);
+      }
+      return;
+    case "meteor":
+      for (const r of foes) {
+        if (Math.abs(r.row - aim.row) > 1 || Math.abs(r.x - aim.x) > 1.4) continue;
+        land(r, r.row === aim.row ? 1 : 0.65);
+        stun(s, r, 0.8);
+      }
+      return puddle(s, "lahar", aim, 4, damage * 0.1);
+    case "gempa":
+      for (const r of foes) {
+        land(r);
+        stun(s, r, 1.7 * power);
+      }
+      return;
+    case "arwah": {
+      const chased = closest(foes).slice(0, BLAST.arwah);
+      for (const r of chased) land(r);
+      if (g.hp > 0) heal(s, g, g.maxHp * 0.04 * chased.length * power);
+      return;
+    }
+    case "nuklir":
+      for (const r of foes) {
+        land(r);
+        ignite(s, r, BURN.dps * 3);
+      }
   }
 }
+
 
 const isTrapKey = (key: string): key is TrapKind => Object.hasOwn(TRAP, key);
 
@@ -790,9 +929,7 @@ function react(s: Siege, by: Guard, main: Raider, damage: number, hit: number, s
       return stun(s, main, Math.min(2, force));
     case "rapuh":
       if (s.time >= main.weakUntil) show();
-      main.weakUntil = s.time + 3;
-      main.weakBy = 1 + 0.25 * force;
-      return;
+      return curse(main, s.time + 3, 1 + 0.25 * force);
     case "pasir": {
       if (!every(4)) return;
       const row = near(0, 1.2);
@@ -1096,6 +1233,8 @@ export function step(s: Siege): void {
     if (r.hp > 0) raiderTurn(s, r);
   }
   zoneTurn(s);
+  for (const c of s.casts.filter((o) => s.time >= o.at)) burstOut(s, c.by, c.cast, c.aim);
+  s.casts = s.casts.filter((o) => s.time < o.at);
   rescueTurn(s);
   s.guards = s.guards.filter((g) => g.hp > 0);
   s.raiders = s.raiders.filter((r) => r.hp > 0);
@@ -1104,11 +1243,11 @@ export function step(s: Siege): void {
 
 /** Karakter paling cocok buat dibawa kalau pemain males milih: penahan, penembak, sisanya campur. */
 export function suggestDeck(level: Level, owned: readonly GuardKind[]): readonly GuardKind[] {
-  const range = (k: GuardKind): number => (isExtra(k) || isProducer(k) ? 0 : UNITS[k].range);
+  const range = (k: GuardKind): number => (isProducer(k) ? 0 : isExtra(k) ? (EXTRAS[k].role === "penembak" ? 4 : 0) : UNITS[k].range);
   const wall = (k: GuardKind): boolean => !isExtra(k) && !isProducer(k) && UNITS[k].role === "Penahan";
   const score = (k: GuardKind): number => {
     if (isProducer(k)) return 0;
-    if (isExtra(k)) return EXTRAS[k].role === "tunggangan" ? 7 + EXTRAS[k].after / 20 : EXTRAS[k].role === "penusuk" ? 6.8 : 6.2 + EXTRAS[k].after / 20;
+    if (isExtra(k)) return EXTRAS[k].role === "tunggangan" ? 7 + EXTRAS[k].after / 20 : EXTRAS[k].role === "penembak" ? 10.2 : EXTRAS[k].role === "penguat" ? 7.5 : EXTRAS[k].role === "penusuk" ? 6.8 : 6.2 + EXTRAS[k].after / 20;
     const u = UNITS[k];
     const fresh = u.starter ? 0 : 0.5;
     if (u.role === "Penahan") return 8 + fresh;
@@ -1125,6 +1264,7 @@ export function suggestDeck(level: Level, owned: readonly GuardKind[]): readonly
   role((k) => range(k) === 4);
   role(wall);
   role((k) => range(k) === 3 || range(k) === 4);
+  role((k) => isBoost(k));
   role((k) => isTrap(k));
   role((k) => isMount(k));
   for (const k of sorted) if (picked.length < level.deck && !picked.includes(k)) picked.push(k);

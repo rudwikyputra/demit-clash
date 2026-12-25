@@ -12,7 +12,9 @@ import { EXTRA_KINDS, type GuardKind, isProducer, makerEvery, makerHp, PRODUCER_
 import { type Sfx, Sound } from "./audio.ts";
 import { homeScreen } from "./home.ts";
 import { SKILL_ICONS, SOUND_OFF, SOUND_ON, UI_ICONS } from "./icons.ts";
+import { specOfTile } from "../engine/adventure/brews.ts";
 import { createAdventure } from "./adventure/screen.ts";
+import { dressOf } from "./adventure/siege-stage.ts";
 import { Pace } from "./pace.ts";
 import { battleEnergy, Calm } from "./score/energy.ts";
 import { createLobby } from "./lobby.ts";
@@ -645,6 +647,7 @@ const adventure = createAdventure({
     return stage.lend();
   },
   portrait: (kind) => portraits.get(kind) ?? "",
+  figure: (tile) => stage?.portrait(tile.kind, 1, true, dressOf(tile.kind, tile.recipe, specOfTile(tile).tier, 1)) ?? portraits.get(tile.kind) ?? "",
   quality: () => quality,
   turned,
   shop: (side, back) => showShop(side, back),
@@ -1650,6 +1653,11 @@ async function main(): Promise<void> {
       history.replaceState(null, "", location.pathname);
       showPick();
       lobby.invited(code, invite.get("via"));
+    } else if (location.hash.startsWith("#racik=")) {
+      const brew = decodeURIComponent(location.hash.slice(7));
+      history.replaceState(null, "", location.pathname);
+      showPick();
+      adventure.shared(brew);
     } else if (!resume(data)) showPick();
     splashReady(Boolean(data));
     void syncProfile((profile) => {

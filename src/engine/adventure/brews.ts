@@ -2,14 +2,16 @@
  * Racikan pemain: badan hasil fusion yang dicatet di buku, dikasih nilai, dan bisa dibagiin jadi kode pendek.
  * Kodenya cuma isi bahan dan jurusnya, jadi siapa aja yang buka ngitung nama dan nilainya sendiri.
  */
-import { type GuardKind, guardSpec, type GuardSpec, isMount, isTrap, makersIn, MAX_FUSION, merge, type MountKind, partsOf, sideOf, tile, type Tile } from "./guards.ts";
-import type { Pick } from "./recipes.ts";
+import { type GuardKind, guardSpec, type GuardSpec, BOOST, isBoost, isMount, isTrap, makersIn, MAX_FUSION, merge, type MountKind, partsOf, sideOf, tile, type Tile } from "./guards.ts";
+import { castOf } from "./blasts.ts";
+import { ELEMENT_OF, type Pick } from "./recipes.ts";
 
 /** Satu huruf per bahan. Urutannya nggak boleh diubah (kode lama rusak); yang baru ditambah di belakang. */
 const KINDS: readonly GuardKind[] = [
   "hansip", "bocah", "emak", "ustaz", "bakso", "silat", "pakrt", "sate", "samurai", "ninja", "miko", "sumo", "ksatria", "pemanah", "alkemis", "pemburu",
   "pocong", "tuyul", "kunti", "gende", "banas", "sundel", "wewe", "babi", "oni", "kitsune", "yuki", "kappa", "vampir", "serigala", "penyihir", "tengkorak",
   "jamu", "jenglot", "tombak", "leak", "pisang", "mercon", "akar", "kubur", "maung", "naga", "buaya", "siluman",
+  "sumpit", "dawet", "dalang", "obor", "gong", "jerangkong", "halimun", "kuyang", "menyan", "cermin",
 ];
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 const HEAD = "DC";
@@ -48,6 +50,10 @@ export function decodeBrew(code: string): Tile | null {
 
 export const steedsOf = (t: Tile): readonly MountKind[] => (t.mount ? [t.mount, ...t.herd] : []);
 export const specOfTile = (t: Tile): GuardSpec => guardSpec(t.kind, t.recipe, steedsOf(t));
+export const blastOfTile = (t: Tile): ReturnType<typeof castOf> => {
+  const { tier, mix } = specOfTile(t);
+  return castOf([t.kind, ...t.recipe], tier, ELEMENT_OF[t.kind], mix, tier >= 3 && (t.picks[2] ?? 0) === 0);
+};
 export const fusionsOf = (t: Tile): number => t.recipe.length + t.herd.length + (t.mount ? 1 : 0);
 
 export interface Rating {
@@ -61,7 +67,7 @@ export function rate(t: Tile): Rating {
   const parts = partsOf(t);
   const traps = [t.kind, ...t.recipe].filter(isTrap).length;
   const { reaction, force } = spec.mix;
-  const spread = 1 + (spec.tier >= 1 ? 0.2 : 0) + (spec.tier >= 2 && (t.picks[1] ?? 0) === 0 ? 0.35 : 0) + (spec.tier >= 3 ? 0.35 : 0);
+  const spread = 1 + (spec.tier >= 1 ? 0.2 : 0) + (spec.tier >= 2 && (t.picks[1] ?? 0) === 0 ? 0.35 : 0) + (spec.triple ? 0.45 : 0) + (spec.tier >= 3 ? 0.35 : 0);
   let hit = (spec.dmg / spec.cooldown) * (spec.reach > 3 ? 1.25 : 1) * spread * (reaction && reaction.id !== "batu" && reaction.id !== "berkah" ? 1 + 0.25 * force : 1);
   let body = spec.hp * (spec.abilities.includes("tebal") ? 1.3 : 1) * (reaction?.id === "batu" ? 1.35 : 1) * (t.picks[1] === 1 ? 1.4 : 1);
   if (t.mount) {
@@ -69,7 +75,11 @@ export function rate(t: Tile): Rating {
     hit += (beast.dmg / beast.cooldown) * 1.1;
     body += beast.hp;
   }
+  // penguat di badan sendiri ikut nguatin pelurunya sendiri
+  for (const k of new Set([t.kind, ...t.recipe].filter(isBoost))) hit *= BOOST[k].more + BOOST[k].copy + BOOST[k].split;
   hit += traps * 9;
+  const big = blastOfTile(t);
+  if (big) hit += (spec.dmg * big.power * (big.kind === "nuklir" ? 40 : 6)) / big.every;
   const bonus = 1 + 0.06 * spec.mix.secrets.length + 0.05 * makersIn(t.kind, t.recipe) + 0.004 * new Set(parts).size ** 2;
   const serang = Math.round(hit * 5 * bonus);
   const tahan = Math.round((body / 9) * bonus);

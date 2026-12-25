@@ -4,6 +4,7 @@
  */
 import type { Side } from "../types.ts";
 import type { Ability } from "../units.ts";
+import type { BlastKind } from "./blasts.ts";
 import type { GuardKind } from "./guards.ts";
 
 export type Element = "api" | "air" | "es" | "angin" | "tanah" | "roh";
@@ -18,6 +19,7 @@ export const ELEMENT_OF: Record<GuardKind, Element> = {
   oni: "api", kitsune: "api", yuki: "es", kappa: "air", vampir: "air", serigala: "angin", penyihir: "es", tengkorak: "tanah",
   jamu: "air", jenglot: "roh", tombak: "tanah", leak: "api",
   pisang: "angin", mercon: "api", akar: "tanah", kubur: "roh", maung: "angin", naga: "api", buaya: "air", siluman: "es",
+  sumpit: "angin", dawet: "es", dalang: "roh", obor: "api", gong: "angin", jerangkong: "tanah", halimun: "es", kuyang: "air", menyan: "roh", cermin: "es",
 };
 
 export type ReactionId =
@@ -31,24 +33,26 @@ export interface Reaction {
   desc: string;
   /** petunjuk di buku sebelum ketemu */
   hint: string;
+  /** jurus besar yang kebuka mulai evolusi kedua */
+  blast: BlastKind;
 }
 
 export const REACTIONS: readonly Reaction[] = [
-  { id: "uap", pair: ["api", "air"], name: "Uap Panas", desc: "Tiap kena, uapnya nyebar ke musuh sekitar dan bikin lambat.", hint: "Yang panas disiram, jadinya ngebul." },
-  { id: "kejut", pair: ["api", "es"], name: "Kejut Suhu", desc: "Pukulan ke-3 sakitnya lebih dari dobel.", hint: "Panas ketemu dingin mendadak, apa pun bisa retak." },
-  { id: "badai-api", pair: ["api", "angin"], name: "Badai Api", desc: "Apinya loncat ke musuh lain di sekitarnya.", hint: "Bara yang dikipasin makin jadi." },
-  { id: "lahar", pair: ["api", "tanah"], name: "Lahar", desc: "Pukulan ke-3 ninggalin lahar di tanah.", hint: "Batu yang dipanasin terus lama-lama meleleh." },
-  { id: "arwah-api", pair: ["api", "roh"], name: "Api Arwah", desc: "Musuh yang tumbang meledak dan kena temennya.", hint: "Yang udah mati pun masih bisa kebakar." },
-  { id: "beku", pair: ["air", "es"], name: "Beku Total", desc: "Pukulan ke-4 ngebekuin musuhnya.", hint: "Siram dulu, baru dinginin." },
-  { id: "petir", pair: ["air", "angin"], name: "Petir Berantai", desc: "Pukulan ke-2 nyetrum dua musuh lain.", hint: "Awan basah yang ketiup kenceng." },
-  { id: "lumpur", pair: ["air", "tanah"], name: "Lumpur Isap", desc: "Pukulan ke-3 bikin kubangan yang nahan langkah.", hint: "Sawah abis ujan, susah jalan." },
-  { id: "berkah", pair: ["air", "roh"], name: "Air Berkah", desc: "Tiap kena, temen yang paling luka ikut sembuh.", hint: "Air yang udah didoain." },
-  { id: "badai-salju", pair: ["es", "angin"], name: "Badai Salju", desc: "Pukulan ke-3 bikin semua musuh sebaris kedinginan.", hint: "Dingin yang dateng bareng tiupan." },
-  { id: "bongkah", pair: ["es", "tanah"], name: "Bongkah Es", desc: "Pukulan ke-4 nimpuk sampai musuhnya pingsan.", hint: "Keras, berat, dan dingin." },
-  { id: "rapuh", pair: ["es", "roh"], name: "Kutukan Rapuh", desc: "Musuh yang kena jadi gampang luka 3 detik.", hint: "Bisikan yang bikin merinding sampai tulang." },
-  { id: "pasir", pair: ["angin", "tanah"], name: "Badai Pasir", desc: "Pukulan ke-4 ngedorong musuh sebaris mundur.", hint: "Debu yang ketiup rame-rame." },
-  { id: "gema", pair: ["angin", "roh"], name: "Gema Gaib", desc: "Tiap serangan bergaung, kena dua kali.", hint: "Suara yang balik lagi padahal nggak ada orang." },
-  { id: "batu", pair: ["tanah", "roh"], name: "Arca Penjaga", desc: "Badannya sekeras batu, yang mukul ikut luka.", hint: "Patung yang ada isinya." },
+  { id: "uap", blast: "sapu", pair: ["api", "air"], name: "Uap Panas", desc: "Tiap kena, uapnya nyebar ke musuh sekitar dan bikin lambat.", hint: "Yang panas disiram, jadinya ngebul." },
+  { id: "kejut", blast: "laser", pair: ["api", "es"], name: "Kejut Suhu", desc: "Pukulan ke-3 sakitnya lebih dari dobel.", hint: "Panas ketemu dingin mendadak, apa pun bisa retak." },
+  { id: "badai-api", blast: "bakar", pair: ["api", "angin"], name: "Badai Api", desc: "Apinya loncat ke musuh lain di sekitarnya.", hint: "Bara yang dikipasin makin jadi." },
+  { id: "lahar", blast: "meteor", pair: ["api", "tanah"], name: "Lahar", desc: "Pukulan ke-3 ninggalin lahar di tanah.", hint: "Batu yang dipanasin terus lama-lama meleleh." },
+  { id: "arwah-api", blast: "arwah", pair: ["api", "roh"], name: "Api Arwah", desc: "Musuh yang tumbang meledak dan kena temennya.", hint: "Yang udah mati pun masih bisa kebakar." },
+  { id: "beku", blast: "beku", pair: ["air", "es"], name: "Beku Total", desc: "Pukulan ke-4 ngebekuin musuhnya.", hint: "Siram dulu, baru dinginin." },
+  { id: "petir", blast: "petir", pair: ["air", "angin"], name: "Petir Berantai", desc: "Pukulan ke-2 nyetrum dua musuh lain.", hint: "Awan basah yang ketiup kenceng." },
+  { id: "lumpur", blast: "ombak", pair: ["air", "tanah"], name: "Lumpur Isap", desc: "Pukulan ke-3 bikin kubangan yang nahan langkah.", hint: "Sawah abis ujan, susah jalan." },
+  { id: "berkah", blast: "arwah", pair: ["air", "roh"], name: "Air Berkah", desc: "Tiap kena, temen yang paling luka ikut sembuh.", hint: "Air yang udah didoain." },
+  { id: "badai-salju", blast: "beku", pair: ["es", "angin"], name: "Badai Salju", desc: "Pukulan ke-3 bikin semua musuh sebaris kedinginan.", hint: "Dingin yang dateng bareng tiupan." },
+  { id: "bongkah", blast: "meteor", pair: ["es", "tanah"], name: "Bongkah Es", desc: "Pukulan ke-4 nimpuk sampai musuhnya pingsan.", hint: "Keras, berat, dan dingin." },
+  { id: "rapuh", blast: "laser", pair: ["es", "roh"], name: "Kutukan Rapuh", desc: "Musuh yang kena jadi gampang luka 3 detik.", hint: "Bisikan yang bikin merinding sampai tulang." },
+  { id: "pasir", blast: "ombak", pair: ["angin", "tanah"], name: "Badai Pasir", desc: "Pukulan ke-4 ngedorong musuh sebaris mundur.", hint: "Debu yang ketiup rame-rame." },
+  { id: "gema", blast: "laser", pair: ["angin", "roh"], name: "Gema Gaib", desc: "Tiap serangan bergaung, kena dua kali.", hint: "Suara yang balik lagi padahal nggak ada orang." },
+  { id: "batu", blast: "gempa", pair: ["tanah", "roh"], name: "Arca Penjaga", desc: "Badannya sekeras batu, yang mukul ikut luka.", hint: "Patung yang ada isinya." },
 ];
 
 export const reactionBetween = (a: Element, b: Element): Reaction | null => REACTIONS.find(({ pair: [x, y] }) => (x === a && y === b) || (x === b && y === a)) ?? null;
@@ -66,6 +70,8 @@ export interface Secret {
   /** kemampuan yang ikut nempel */
   extra: readonly Ability[];
   hint: string;
+  /** jurus besarnya jadi nuklir pas udah evolusi terakhir */
+  nuke?: true;
 }
 
 const secret = (side: Side, id: string, need: readonly GuardKind[], name: string, gift: Gift, hint: string, extra: readonly Ability[] = []): Secret => ({ side, id, need, name, gift, hint, extra });
@@ -85,6 +91,10 @@ export const SECRETS: readonly Secret[] = [
   secret("penjaga", "panah-petasan", ["mercon", "pemanah"], "Panah Petasan", "jebak", "Biar kena jauh, ujungnya dikasih sumbu.", ["kuah"]),
   secret("penjaga", "satu-rt", ["bakso", "hansip", "pakrt"], "Satu RT", "alot", "Bertiga: yang mimpin, yang jaga, yang bawa makanan.", ["komando"]),
   secret("penjaga", "kuil", ["miko", "ninja", "samurai"], "Tiga Penjaga Kuil", "cepat", "Bertiga dari negeri sakura.", ["sembuh"]),
+  secret("penjaga", "sumpit-api", ["obor", "sumpit"], "Sumpit Api", "cepat", "Anak panahnya kecil, tapi dateng dalam keadaan nyala."),
+  secret("penjaga", "wayang-suntuk", ["dalang", "gong"], "Wayang Semalam Suntuk", "kuat", "Pertunjukan nggak lengkap tanpa bunyi yang gede ini."),
+  secret("penjaga", "es-campur", ["bakso", "dawet"], "Paket Komplit", "alot", "Yang satu anget, yang satu seger. Tinggal bayar.", ["kuah"]),
+  { side: "penjaga", id: "kiamat-kampung", need: ["mercon", "naga", "sate"], name: "Kiamat Kampung", gift: "kuat", extra: [], nuke: true, hint: "Bertiga, semuanya main api. Katanya sekali meledak, satu lapangan gosong." },
   secret("hantu", "pocil", ["pocong", "tuyul"], "Pocil", "cepat", "Yang loncat-loncat gendong yang botak.", ["nyolong"]),
   secret("hantu", "ratu", ["kunti", "sundel"], "Ratu Kunti", "kuat", "Dua-duanya rambutnya panjang.", ["bara"]),
   secret("hantu", "buto", ["banas", "gende"], "Buto Geni", "kuat", "Yang gede berbulu, kepalanya kebakar.", ["kuah"]),
@@ -99,6 +109,10 @@ export const SECRETS: readonly Secret[] = [
   secret("hantu", "raja-malam", ["serigala", "vampir"], "Raja Malam", "cepat", "Yang satu nunggu purnama, yang satu takut matahari.", ["jitu"]),
   secret("hantu", "trio", ["kunti", "pocong", "tuyul"], "Trio Kuburan", "cepat", "Bertiga: yang ketawa, yang loncat, yang nyolong.", ["jerit"]),
   secret("hantu", "yokai", ["kitsune", "oni", "yuki"], "Tiga Yokai", "kuat", "Bertiga: api, gada, dan salju.", ["dingin"]),
+  secret("hantu", "tulang-kutukan", ["jerangkong", "menyan"], "Tulang Kutukan", "cepat", "Tulangnya diasepin dulu sebelum dilempar."),
+  secret("hantu", "seribu-kuyang", ["cermin", "kuyang"], "Seribu Kuyang", "kuat", "Kepala yang terbang, terus dipantulin."),
+  secret("hantu", "kabut-kunti", ["halimun", "kunti"], "Tawa di Kabut", "kuat", "Kedengeran ketawanya, nggak keliatan orangnya.", ["jerit"]),
+  { side: "hantu", id: "kiamat-kubur", need: ["banas", "kubur", "siluman"], name: "Kiamat Kubur", gift: "kuat", extra: [], nuke: true, hint: "Kepala api, naga, dan lubang tanpa dasar. Abis itu sepi." },
 ];
 
 /** nomor resep di buku; ini juga yang disimpen di profil */
@@ -171,7 +185,7 @@ export const SKILLS: Record<1 | 2 | 3, readonly [Skill, Skill]> = {
     { name: "Kebal", desc: "Damage masuk -30%, lukanya sembuh sendiri." },
   ],
   3: [
-    { name: "Pamungkas", desc: "Tiap 9 detik nyapu tiga baris." },
+    { name: "Pamungkas", desc: "Jurus besarnya lebih sakit dan keluar lebih sering." },
     { name: "Wibawa", desc: "Dia dan temen di sekelilingnya nyerang lebih cepet dan lebih sakit." },
   ],
 };

@@ -16,9 +16,9 @@ const only = args[1];
 /** level 1..30, contoh: 11-20 */
 const [first = 1, last = LEVEL_COUNT] = (args[2] ?? "").split("-").filter(Boolean).map(Number);
 const SMART: Skill = { think: 0.9, catch: 0.88 };
-/** dua gaya yang sama-sama mikir; targetnya rata-rata dari dua-duanya */
-const BREWER: Skill = { ...SMART, brew: true };
-const CARELESS: Skill = { think: 0.9, catch: 0.88, careless: true };
+/** suka ngeracik, tapi secepet orang beneran: mikir dua detik, kadang powernya kelewat */
+const BREWER: Skill = { think: 2, catch: 0.75, brew: true };
+const CARELESS: Skill = { think: 2, catch: 0.75, careless: true };
 
 function rate(side: Side, level: Level, skill: Skill): number {
   const world = Math.floor(level.index / LEVELS_PER_LAND);

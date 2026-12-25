@@ -11,7 +11,7 @@ export type Mood = "santai" | "perang" | "diam";
 export type Sfx =
   | "taruh" | "buang" | "fusion" | "pukul" | "sapu" | "batu" | "orb" | "teriak" | "doa" | "bakso" | "api"
   | "heal" | "mati" | "beku" | "tameng" | "meteor" | "ledakan" | "kentongan" | "loncat" | "gaib" | "menang" | "kalah" | "klik"
-  | "panah" | "es" | "petir" | "obat" | "ngebut" | "kobaran" | "angin" | "beli" | "tusuk" | "evolusi" | "pamungkas" | "kepleset" | "naik";
+  | "panah" | "es" | "petir" | "obat" | "ngebut" | "kobaran" | "angin" | "beli" | "tusuk" | "evolusi" | "pamungkas" | "kepleset" | "naik" | "resep" | "setrum" | "ngebul" | "laser" | "gempa" | "nuklir";
 
 let world: Origin = "nusantara";
 const note = (step: number): number => pitch(world, step);
@@ -204,6 +204,34 @@ export class Sound {
         this.hiss(out, 0.18, 0.4, 500, 200);
         chime([3, 5, 8], 0.07, 2, 0.1);
       },
+      // penemuan baru: tiga tangga naik terus lonceng panjang
+      resep: () => {
+        chime([0, 2, 4, 5, 7, 9, 10], 0.07, 2, 0.16);
+        chime([10, 12, 14], 0, 2, 0.14);
+        [5, 7, 10, 14].forEach((s, i) => this.metal(out, note(s) * 4, 0.1, 1.4, now + 0.52 + i * 0.03));
+        this.tone(out, { freq: 70, to: 45, gain: 0.45, length: 0.7, at: now + 0.5 });
+      },
+      laser: () => {
+        this.tone(out, { freq: 300, to: 1900, type: "sawtooth", gain: 0.08, length: 0.28 });
+        this.tone(out, { freq: 1400, to: 190, type: "sawtooth", gain: 0.15, length: 0.5, at: now + 0.28 });
+        this.tone(out, { freq: 700, to: 95, type: "square", gain: 0.08, length: 0.5, at: now + 0.28 });
+        this.hiss(out, 0.22, 0.45, 7000, 1500, now + 0.28);
+      },
+      gempa: () => {
+        this.tone(out, { freq: 62, to: 28, gain: 0.8, length: 1.1 });
+        this.hiss(out, 0.4, 1, 420, 90);
+      },
+      nuklir: () => {
+        this.tone(out, { freq: 1300, to: 220, type: "triangle", gain: 0.13, length: 1.05 });
+        this.tone(out, { freq: 95, to: 22, gain: 0.95, length: 2.4, at: now + 1.1 });
+        this.hiss(out, 0.7, 0.35, 8000, 1200, now + 1.1);
+        this.hiss(out, 0.5, 2.2, 900, 60, now + 1.15);
+      },
+      setrum: () => {
+        this.hiss(out, 0.2, 0.09, 6500, 2500);
+        this.tone(out, { freq: 1500, to: 240, type: "sawtooth", gain: 0.07, length: 0.1 });
+      },
+      ngebul: () => this.hiss(out, 0.13, 0.35, 5200, 900),
       klik: () => this.tone(out, { freq: 900, gain: 0.08, length: 0.05 }),
       taruh: () => {
         this.tone(out, { freq: 220, to: 90, gain: 0.35, length: 0.14 });

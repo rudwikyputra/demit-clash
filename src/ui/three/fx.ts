@@ -411,6 +411,81 @@ export class Effects {
     this.later(0.12, () => (this.shake = Math.max(this.shake, 0.5)));
   }
 
+  /** Sinar lurus dari badan sampai ujung baris: ngumpulin cahaya dulu, terus nembak. */
+  laser(from: Point, toX: number, color: string, wait: number): void {
+    const long = toX - from.x;
+    this.flash(from, color, 2.6, wait);
+    for (const [tint, wide, solid] of [[color, 0.42, 0.55], ["#ffffff", 0.17, 1]] as const) {
+      const beam = new Mesh(this.geo.slab, this.basic(tint, solid));
+      this.add(beam, 0.6, (t) => {
+        const grow = Math.min(1, t / 0.12);
+        const thin = t < 0.6 ? 1 + Math.sin(t * 70) * 0.18 : (1 - t) / 0.4;
+        beam.position.set(from.x + (long * grow) / 2, from.y, from.z);
+        beam.scale.set(long * grow, wide * thin, wide * thin);
+        beam.material.opacity = solid * Math.min(1, thin);
+        if (tint === color && t < 0.7) this.burst({ x: from.x + Math.random() * long, y: from.y, z: from.z }, color, 2, 1.6, 0.07, 2, 0.4);
+      }, wait);
+    }
+    this.later(wait, () => (this.shake = Math.max(this.shake, 0.35)));
+  }
+
+  /** Kiamat: langit silau, bola api ngembang, terus cincin apinya nyapu satu lapangan. */
+  nuke(at: Point, wide: number, wait: number): void {
+    const bomb = new Mesh(this.geo.rock, this.basic("#ffdf8a", 1));
+    this.add(bomb, wait, (t) => {
+      bomb.position.set(at.x, 9 * (1 - t * t) + 0.5, at.z);
+      bomb.rotation.set(t * 7, t * 4, 0);
+      bomb.scale.setScalar(0.5 + Math.sin(t * 40) * 0.08);
+      this.burst(bomb.position, "#ff7b25", 2, 0.9, 0.13, -1, 0.5);
+    });
+    this.ring({ x: at.x, y: 0.08, z: at.z }, "#ff3d1f", 2.4, wait);
+    this.later(wait, () => {
+      this.shake = 1.1;
+      this.flash({ x: at.x, y: 1.6, z: at.z }, "#fff6d8", wide * 2.6, 0.55);
+      this.flash({ x: at.x, y: 1.2, z: at.z }, "#ff8a2a", wide * 1.7, 1.1);
+      this.burst({ x: at.x, y: 1, z: at.z }, "#ff8a2a", 60, 9, 0.16, 3, 1.4);
+      this.puffs({ x: at.x, y: 1.6, z: at.z }, "#5a4038", 12, 2.4, 1.8);
+    });
+    const ball = new Mesh(this.geo.rock, this.basic("#ffb347", 0.9));
+    this.add(ball, 0.9, (t) => {
+      ball.position.set(at.x, 0.9 + t * 1.8, at.z);
+      ball.scale.setScalar(0.4 + smooth(t) * 2.2);
+      ball.rotation.y = t * 3;
+      ball.material.opacity = 0.9 * (1 - t);
+    }, wait);
+    for (let i = 0; i < 3; i++) this.ring({ x: at.x, y: 0.1 + i * 0.05, z: at.z }, ["#fff0b0", "#ff8a2a", "#ff3d1f"][i] ?? "#ff8a2a", wide, 0.9 + i * 0.15, wait + i * 0.09);
+  }
+
+  /** Air bah nyapu ke kanan di beberapa baris. */
+  tide(from: Point, toX: number, rows: readonly number[], color: string): void {
+    for (const z of rows) {
+      const wave = new Group();
+      const crest = new Mesh(this.geo.rock, this.basic(color, 0.85));
+      const foam = new Mesh(this.geo.rock, this.basic("#ffffff", 0.7));
+      crest.scale.set(0.5, 0.7, 0.62);
+      foam.scale.set(0.34, 0.26, 0.6);
+      foam.position.set(0.16, 0.52, 0);
+      wave.add(crest, foam);
+      this.add(wave, 0.95, (t) => {
+        wave.position.set(from.x + (toX - from.x) * smooth(t), 0.15 + Math.sin(t * Math.PI) * 0.35, z);
+        wave.rotation.z = -0.2 - t * 0.3;
+        crest.material.opacity = 0.85 * (1 - t ** 4);
+        foam.material.opacity = 0.7 * (1 - t ** 4);
+        this.burst({ x: wave.position.x, y: 0.5, z: z + Math.random() * 0.6 - 0.3 }, "#e8f8ff", 3, 2, 0.08, 5, 0.5);
+      }, 0.1);
+    }
+    this.shake = Math.max(this.shake, 0.3);
+  }
+
+  /** Tanah retak di satu lapangan. */
+  quake(cells: readonly Point[]): void {
+    this.shake = Math.max(this.shake, 0.9);
+    cells.forEach((at, i) => {
+      this.debris({ x: at.x, y: 0.2, z: at.z }, "#a8834f", 4, 0.1);
+      this.ring({ x: at.x, y: 0.08, z: at.z }, "#e8c98a", 0.9, 0.5, i * 0.02);
+    });
+  }
+
   /** Ledakan mercon. */
   blast(at: Point): void {
     this.flash({ x: at.x, y: 0.7, z: at.z }, "#fff0b0", 6, 0.35);
@@ -566,6 +641,34 @@ export class Effects {
     this.ring({ x: at.x, y: 0.1, z: at.z }, "#ffe45c", 1.8, 0.5);
     this.burst({ x: at.x, y: 0.6, z: at.z }, "#ffe45c", 34, 4, 0.09, 5, 0.8);
     this.shake = Math.max(this.shake, 0.4);
+  }
+
+  /** Setrum yang loncat dari satu sasaran ke sasaran lain. */
+  arc(from: Point, to: Point, color: string): void {
+    const group = new Group();
+    const mat = this.basic(color, 1);
+    const steps = 6;
+    let last = from;
+    for (let i = 1; i <= steps; i++) {
+      const wild = i < steps ? 0.22 : 0;
+      const at = {
+        x: from.x + ((to.x - from.x) * i) / steps + (Math.random() - 0.5) * wild,
+        y: from.y + ((to.y - from.y) * i) / steps + (Math.random() - 0.5) * wild * 2,
+        z: from.z + ((to.z - from.z) * i) / steps + (Math.random() - 0.5) * wild,
+      };
+      const bar = new Mesh(this.geo.slab, mat);
+      const reach = Math.hypot(at.x - last.x, at.y - last.y, at.z - last.z);
+      bar.scale.set(0.06, 0.06, reach);
+      bar.position.set((last.x + at.x) / 2, (last.y + at.y) / 2, (last.z + at.z) / 2);
+      bar.lookAt(at.x, at.y, at.z);
+      group.add(bar);
+      last = at;
+    }
+    this.add(group, 0.28, (t) => {
+      mat.opacity = 1 - t;
+      group.visible = (t * 9) % 1 < 0.7;
+    });
+    this.star(to, color, 1.5, 0, 0.25);
   }
 
   /** Lingkaran obat di area 3x3. */

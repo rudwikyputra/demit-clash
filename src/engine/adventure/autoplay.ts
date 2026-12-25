@@ -2,7 +2,7 @@
  * Dua pemain otomatis buat nyetel susahnya level dan test: yang mikir (`choose`) dan yang naruh asal (`scatter`).
  * Targetnya: yang mikir menang, yang asal kalah.
  */
-import { canFight, type GuardKind, guardSpec, isMeld, isMount, isProducer, isTrap, makersIn, MAX_FUSION, PRODUCER_OF, type Ranks, sideOf } from "./guards.ts";
+import { BOOST, canFight, type GuardKind, guardSpec, isBoost, isMeld, isMount, isProducer, isTrap, makersIn, MAX_FUSION, PRODUCER_OF, type Ranks, sideOf } from "./guards.ts";
 import type { Level } from "./levels.ts";
 import type { Pick } from "./recipes.ts";
 import { canMerge, type Card, choosePick, collect, createSiege, type Guard, guardAt, LANES, pendingPick, play, refusal, type Siege, step, suggestDeck, TILES } from "./siege.ts";
@@ -20,6 +20,11 @@ export interface Skill {
   picks?: readonly [Pick, Pick, Pick];
 }
 
+/** penembak yang udah ada penguat di depannya */
+const lift = (s: Siege, g: Guard): number => {
+  const ahead = new Set(s.guards.filter((o) => o.row === g.row && o.col >= g.col).flatMap((o) => [o.kind, ...o.recipe].filter(isBoost)));
+  return g.spec.reach > 3 ? [...ahead].reduce((n, k) => n * (BOOST[k].more + BOOST[k].copy + BOOST[k].split * 0.8), 1) : 1;
+};
 const dps = (g: Guard): number => (g.spec.dmg / g.spec.cooldown) * (g.spec.reach > 3 ? 1 + 0.35 * g.spec.tier : 0.5) + (g.mount ? (g.mount.spec.dmg / g.mount.spec.cooldown) * 0.8 : 0);
 
 function choose(s: Siege, brew: boolean): void {
@@ -33,13 +38,14 @@ function choose(s: Siege, brew: boolean): void {
   const walls = fighters.filter((c) => c.spec.hp > 550);
   const melee = fighters.filter((c) => c.spec.reach <= 3 && c.spec.hp <= 550);
   const traps = cards.filter((c) => isTrap(c.card.kind)).sort((a, b) => b.card.cost - a.card.cost);
+  const boosts = cards.filter((c) => isBoost(c.card.kind));
   const mounts = cards.filter((c) => isMount(c.card.kind));
 
   const rows = Array.from({ length: LANES }, (_, row) => {
     const foes = s.raiders.filter((r) => r.row === row);
     const mine = s.guards.filter((g) => g.row === row && canFight(g.kind, g.recipe));
     const threat = foes.reduce((n, r) => n + r.hp * (r.x < 5 ? 1.6 : 1), 0);
-    return { row, foes, mine, threat, power: mine.reduce((n, g) => n + dps(g), 0), nearest: Math.min(99, ...foes.map((r) => r.x)) };
+    return { row, foes, mine, threat, power: mine.reduce((n, g) => n + dps(g) * lift(s, g), 0), nearest: Math.min(99, ...foes.map((r) => r.x)) };
   });
   const place = (list: typeof cards, cols: readonly number[], row: number): boolean => {
     const col = free(cols, row);
@@ -79,6 +85,9 @@ function choose(s: Siege, brew: boolean): void {
   if (weakest.power < 60 && place(shooters, [2, 3], weakest.row)) return;
   const bare = rows.find((r) => r.power > 0 && !r.mine.some((g) => g.maxHp > 550));
   if (bare && place(walls, [5, 6], bare.row)) return;
+  // penguat paling untung di baris yang penembaknya udah lumayan, tiap jenis satu
+  const lane = [...rows].sort((a, b) => b.power - a.power).find((r) => r.power > 40 && boosts.some((c) => can(c.card) && !s.guards.some((g) => g.row === r.row && [g.kind, ...g.recipe].includes(c.card.kind))));
+  if (lane && place(boosts.filter((c) => !s.guards.some((g) => g.row === lane.row && [g.kind, ...g.recipe].includes(c.card.kind))), [4, 5, 3], lane.row)) return;
   if (s.power < 200) return;
   for (const r of rows) {
     // tunggangan ditaruh di depan, terus dinaikin penusuk

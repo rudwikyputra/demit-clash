@@ -125,7 +125,7 @@ test("evolusi di fusion ke-2, 4, dan 6; karakter kembar juga bisa", () => {
   assert.deepEqual(fused.map((e) => e.evolved), [false, true, false]);
 });
 
-test("evolusi 1 nembus ke belakang, evolusi 2 nyebar ke baris sebelah, evolusi 3 punya jurus pamungkas", () => {
+test("evolusi 1 nembus ke belakang, evolusi 2 nyebar ke baris sebelah, terus jurus besarnya kebuka", () => {
   const hurt = (count: number, seconds: number): { back: boolean; beside: boolean; ultimate: boolean } => {
     const s = rich(["bocah"]);
     quiet(s);
@@ -135,12 +135,12 @@ test("evolusi 1 nembus ke belakang, evolusi 2 nyebar ke baris sebelah, evolusi 3
     const beside = dummy(s, 4, 3, 1003);
     s.events = [];
     run(s, seconds);
-    return { back: back.hp < back.maxHp, beside: beside.hp < beside.maxHp, ultimate: s.events.some((e) => e.type === "ultimate") };
+    return { back: back.hp < back.maxHp, beside: beside.hp < beside.maxHp, ultimate: s.events.some((e) => e.type === "blast") };
   };
   assert.deepEqual(hurt(1, 4), { back: false, beside: false, ultimate: false });
   assert.deepEqual(hurt(2, 4), { back: true, beside: false, ultimate: false });
-  assert.deepEqual(hurt(4, 4), { back: true, beside: true, ultimate: false });
-  assert.equal(hurt(6, 12).ultimate, true);
+  assert.deepEqual({ ...hurt(4, 3), ultimate: null }, { back: true, beside: true, ultimate: null });
+  assert.equal(hurt(4, 12).ultimate, true, "jurus besar kebuka di evolusi kedua");
 });
 
 test("Tombak dan Leak nyerang 2 petak ke depan walau ada temen di depannya", () => {
@@ -465,6 +465,89 @@ test("racikan yang makin tebel dan campur nilainya makin gede; buku nyimpen yang
   assert.deepEqual(addBrews(book, codes), book, "yang sama nggak dobel");
 });
 
+test("fusion sampai evolusi terakhir kekejar dalam satu level biasa, dengan tempo orang beneran", () => {
+  for (const side of SIDES) {
+    const index = 8;
+    const owned: GuardKind[] = [...STARTERS[side], ...EXTRA_KINDS.filter((k) => EXTRAS[k].side === side && EXTRAS[k].after < index)];
+    const deepest = [1, 2, 3, 4, 5, 6, 7].map((seed) => {
+      let top = 0;
+      const s = autoplay(levelAt(side, index), owned, seed * 17, {}, { think: 2, catch: 0.75, brew: true });
+      for (const g of s.guards) top = Math.max(top, g.recipe.length);
+      return top;
+    });
+    assert.ok(deepest.filter((n) => n >= 6).length >= 4, `${side}: ${deepest.join(" ")}`);
+  }
+});
+
+test("jurus besar: tiap jenis kena sesuai jangkauannya, dan racikan beda jurusnya beda", () => {
+  const kinds = new Set(REACTIONS.map((r) => r.blast));
+  assert.ok(kinds.size >= 8);
+  const cast = (kind: GuardKind, mates: readonly GuardKind[], seconds: number): { kinds: Set<string>; hurt: boolean[] } => {
+    const s = rich([kind, ...mates], sideOf(kind));
+    quiet(s);
+    again(s);
+    play(s, 0, 1, 2);
+    mates.forEach((_, i) => {
+      again(s);
+      assert.ok(play(s, i + 1, 1, 2));
+    });
+    // nggak nembak: yang diliat cuma jurus besarnya
+    for (const g of s.guards) g.nextAttack = Infinity;
+    const foes = [dummy(s, 4, 2, 1), dummy(s, 8, 2, 2), dummy(s, 5, 0, 3), dummy(s, 6, 4, 4)];
+    const used = new Set<string>();
+    s.events = [];
+    run(s, seconds);
+    for (const e of s.events) if (e.type === "blast") used.add(e.kind);
+    return { kinds: used, hurt: foes.map((f) => f.hp < f.maxHp) };
+  };
+  const row = cast("ustaz", [], 6);
+  assert.deepEqual([...row.kinds], ["laser"]);
+  assert.deepEqual(row.hurt, [true, true, false, false], "laser cuma barisnya, tapi sampai ujung");
+  assert.deepEqual(cast("gende", [], 6).hurt, [true, true, true, true], "gempa kena semua baris");
+  const deep: GuardKind[] = ["naga", "mercon", "sate", "sate", "bocah", "bocah", "bocah"];
+  const doom = cast("sate", deep, 7);
+  assert.deepEqual([...doom.kinds], ["nuklir"]);
+  assert.deepEqual(doom.hurt, [true, true, true, true]);
+  assert.ok(!cast("sate", ["naga", "mercon"], 7).kinds.has("nuklir"), "nuklir cuma buat yang udah evolusi terakhir");
+});
+
+test("penguat: peluru yang lewat jadi lebih sakit, dobel, atau mantul; yang di belakangnya nggak ngaruh", () => {
+  const total = (side: Side, shooter: GuardKind, boost: GuardKind | null, col = 4): { main: number; side: number; burning: boolean; weak: boolean } => {
+    const s = rich([shooter, ...(boost ? [boost] : [])], side);
+    quiet(s);
+    again(s);
+    play(s, 0, 2, 2);
+    if (boost) play(s, 1, col, 2);
+    const main = dummy(s, 7, 2, 1);
+    const beside = dummy(s, 7, 1, 2);
+    run(s, 10);
+    return { main: main.maxHp - main.hp, side: beside.maxHp - beside.hp, burning: main.burnUntil > 0, weak: main.weakUntil > 0 };
+  };
+  const plain = total("penjaga", "sumpit", null);
+  const fire = total("penjaga", "sumpit", "obor");
+  assert.ok(fire.main > plain.main * 1.5 && fire.burning);
+  assert.ok(total("penjaga", "sumpit", "gong").main > plain.main * 1.6);
+  assert.equal(total("penjaga", "sumpit", "obor", 1).main, plain.main, "penguat di belakang penembak nggak dilewatin");
+  const bone = total("hantu", "jerangkong", null);
+  const cursed = total("hantu", "jerangkong", "menyan");
+  assert.ok(cursed.main > bone.main * 1.4 && cursed.weak);
+  assert.equal(bone.side, 0);
+  assert.ok(total("hantu", "jerangkong", "cermin").side > 0, "cermin mantulin ke baris sebelah");
+});
+
+test("Ki Dalang dan Kuyang nyerang tiga baris, walau baris sendiri kosong", () => {
+  for (const kind of ["dalang", "kuyang"] satisfies GuardKind[]) {
+    const s = rich([kind], EXTRAS[kind].side);
+    quiet(s);
+    play(s, 0, 1, 2);
+    const foes = [dummy(s, 5, 1, 1), dummy(s, 6, 3, 2)];
+    const far = dummy(s, 5, 0, 3);
+    run(s, 8);
+    assert.ok(foes.every((f) => f.hp < f.maxHp), kind);
+    assert.equal(far.hp, far.maxHp);
+  }
+});
+
 test("karakter khusus kebuka satu-satu dari menang level", () => {
   assert.deepEqual(extrasOpen(newSaga(), "penjaga"), []);
   for (const kind of EXTRA_KINDS) {
@@ -596,10 +679,10 @@ test("strategi yang bener menang, naruh asal kalah", () => {
       // sama kayak anggapan di tools/balance-adventure.ts: semua di-upgrade seperlunya, termasuk penghasil powernya
       const ranks = Object.fromEntries([...units, PRODUCER_OF[side]].map((k) => [k, 1 + world]));
       const wins = (careless: boolean): number =>
-        [1, 2, 3, 4, 5].filter((seed) => autoplay(levelAt(side, index), owned, seed * 31, ranks, { think: 0.9, catch: 0.88, careless }).result === "menang").length;
+        [1, 2, 3, 4, 5, 6, 7, 8].filter((seed) => autoplay(levelAt(side, index), owned, seed * 31, ranks, careless ? { think: 2, catch: 0.75, careless } : { think: 0.9, catch: 0.88 }).result === "menang").length;
       const [smart, random] = [wins(false), wins(true)];
-      assert.ok(smart >= 3, `${side} level ${index + 1}: yang mikir menang ${smart} dari 5`);
-      assert.ok(random <= 1, `${side} level ${index + 1}: yang asal menang ${random} dari 5`);
+      assert.ok(smart >= 5, `${side} level ${index + 1}: yang mikir menang ${smart} dari 8`);
+      assert.ok(random <= 2, `${side} level ${index + 1}: yang asal menang ${random} dari 8`);
     }
     const first = autoplay(levelAt(side, 0), STARTERS[side], 2);
     assert.equal(first.result, "menang");

@@ -1,5 +1,5 @@
 /** Karakter khusus mode petualangan: penusuk, jebakan, dan tunggangan. Rancangan sendiri, diambil dari cerita Nusantara. */
-import type { ExtraKind } from "../../engine/adventure/guards.ts";
+import type { MountKind, ReachKind, TrapKind } from "../../engine/adventure/guards.ts";
 import { arm_, arms, BOTH, brows, eyes, figure, fine, grip, hair, head, lay, leg_, legs, PI, robe, type Side, torso } from "../three/clay/kit.ts";
 import * as p from "../three/clay/props.ts";
 import { ball, box, cap, cut, cyl, ell, line, paint, type Prim, tor, type Vec } from "../three/clay/shapes.ts";
@@ -182,4 +182,4 @@ function nagaFigure(c: { skin: string; belly: string; crest: string; gold: strin
 const naga = nagaFigure({ skin: "#2fa06a", belly: "#ffe39a", crest: "#e0402c", gold: "#ffc93c", saddle: "#c8372d", iris: "#ffb020", glow: "#ff5a3c" });
 const siluman = nagaFigure({ skin: "#4a3f9a", belly: "#b8d8ff", crest: "#36d0d8", gold: "#d9d2f4", saddle: "#2a1a50", iris: "#5dffe0", glow: "#5dffe0" });
 
-export const EXTRA_CAST: Record<ExtraKind, Figure> = { tombak, leak, pisang, mercon, akar, kubur, maung, buaya, naga, siluman };
+export const EXTRA_CAST: Record<ReachKind | TrapKind | MountKind, Figure> = { tombak, leak, pisang, mercon, akar, kubur, maung, buaya, naga, siluman };

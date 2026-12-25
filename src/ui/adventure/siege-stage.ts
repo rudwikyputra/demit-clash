@@ -6,7 +6,9 @@ import {
   AdditiveBlending, type CanvasTexture, CircleGeometry, Color, DirectionalLight, DoubleSide, Fog, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   OctahedronGeometry, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, Sprite, Vector3, type WebGLRenderer, type Texture,
 } from "three";
-import { type GuardKind, isMount, isTrap, MAX_FUSION, type MountKind, sideOf } from "../../engine/adventure/guards.ts";
+import { type BoostKind, type GuardKind, isBoost, isMount, isTrap, MAX_FUSION, type MountKind, sideOf } from "../../engine/adventure/guards.ts";
+import { type BlastKind, BLASTS } from "../../engine/adventure/blasts.ts";
+import { ELEMENT_COLOR, ELEMENT_OF, type ReactionId } from "../../engine/adventure/recipes.ts";
 import type { Level } from "../../engine/adventure/levels.ts";
 import { BREACH_X, type Fighter, LANES, type Siege, type SiegeEvent, type Spot, TICK, TILES } from "../../engine/adventure/siege.ts";
 import type { Side } from "../../engine/types.ts";
@@ -40,6 +42,8 @@ export interface Mark {
   col: number;
   row: number;
   tone: MarkTone;
+  /** ramalan hasil fusion di petak ini */
+  label?: { text: string; fresh: boolean };
 }
 
 const MARK: Record<MarkTone, [string, number]> = {
@@ -63,6 +67,17 @@ const BOSS_SIZE = 1.55;
 const TURN = 0.62;
 /** bagian layar yang disisain buat tombol */
 const SAFE = { top: 0.15, bottom: 0.2, left: 0.17, right: 0.055 };
+/** teks yang nongol pas reaksinya nyala; yang nyala terus-terusan nggak ditulis */
+const REACT_WORD: Partial<Record<ReactionId, string>> = { kejut: "KRAK!", beku: "beku!", petir: "bzzt!", bongkah: "BUGH!", pasir: "wusss!", "arwah-api": "DUAR!" };
+const REACT_COLOR: Record<ReactionId, string> = {
+  uap: "#e8f2ff", kejut: "#ffffff", "badai-api": "#ff8a2f", lahar: "#ff6a1a", "arwah-api": "#d08bff", beku: "#a8f0ff", petir: "#bfe4ff", lumpur: "#a8834f",
+  berkah: "#8dffd0", "badai-salju": "#dff8ff", bongkah: "#a8f0ff", rapuh: "#b06aff", pasir: "#e8c98a", gema: "#c8ffb0", batu: "#d9c3a0",
+};
+const BLAST_COLOR: Record<BlastKind, string> = {
+  sapu: "#ffe27a", laser: "#ff5fd0", bakar: "#ff8a2f", beku: "#a8f0ff", petir: "#fff08a", ombak: "#5fc4ff", meteor: "#ffb347", gempa: "#e8c98a", arwah: "#d9b8ff", nuklir: "#ff5a3a",
+};
+const BOOST_COLOR: Record<BoostKind, string> = { obor: "#ff7a1f", gong: "#ffd34d", menyan: "#7dff6a", cermin: "#7fe8ff" };
+const MAX_ZONES = 40;
 const DEATH_SECONDS = 0.8;
 const MAX_BLOBS = 90;
 
@@ -88,8 +103,12 @@ interface View {
   aura: Mesh | null;
   /** tunggangan di bawahnya */
   mount: { rig: Rig; scale: number; attackAt: number; seat: number } | null;
-  role: "orang" | "tunggangan" | "jebakan";
+  role: "orang" | "tunggangan" | "jebakan" | "penguat";
   fusions: number;
+  /** warna elemen tiap bahan, jadi permata di kakinya */
+  gems: readonly string[];
+  /** jebakan atau tunggangan yang ikut kelebur, nongol kecil di sebelahnya */
+  pals: { rig: Rig; scale: number; x: number; z: number; beast: boolean }[];
   tier: number;
   armed: boolean;
   ice: Mesh | null;
@@ -125,6 +144,16 @@ const MELEE: Partial<Record<GuardKind, Melee>> = {
   maung: "cakar", buaya: "cakar", hansip: "gebuk", sumo: "gebuk", oni: "gebuk", pocong: "gebuk",
 };
 
+/** Yang nempel di badan hasil fusion; dipake di lapangan dan di foto buku resep. */
+export function dressOf(kind: GuardKind, recipe: readonly GuardKind[], tier: number, rank: number): Dress {
+  // jebakan dan tunggangan nggak punya tempat buat aksesoris: yang keliatan badannya makin gede
+  if (isTrap(kind) || isMount(kind) || isBoost(kind)) return { ...PLAIN, tier, fusions: recipe.length };
+  // dua bahan pertama yang beda ikut nempel di badan; kembar semua dapet mahkota
+  const others = [...new Set(recipe.filter((k) => k !== kind && !isTrap(k) && !isMount(k) && !isBoost(k)))].slice(0, 2);
+  const twins = recipe.includes(kind) && others.length === 0 && tier < 3;
+  return { mates: twins ? [kind] : others, rank, tier, fusions: recipe.length };
+}
+
 export class SiegeStage {
   private scene = new Scene();
   private camera = new PerspectiveCamera(30, 2, 0.5, 90);
@@ -138,6 +167,8 @@ export class SiegeStage {
   private edges: InstancedMesh;
   private blobs: InstancedMesh;
   private gems: InstancedMesh;
+  private puddles: InstancedMesh;
+  private labels: { x: number; z: number; text: string; fresh: boolean }[] = [];
   private halo: CanvasTexture = haloTexture();
   private hemi: HemisphereLight;
   private sun: DirectionalLight;
@@ -189,7 +220,10 @@ export class SiegeStage {
     disc.rotateX(-Math.PI / 2);
     this.blobs = new InstancedMesh(disc, new MeshBasicMaterial({ color: "#0a0616", transparent: true, opacity: 0.34, depthWrite: false }), MAX_BLOBS);
     this.gems = new InstancedMesh(new OctahedronGeometry(0.055, 0), new MeshBasicMaterial({ transparent: true, opacity: 0.95, blending: AdditiveBlending, depthWrite: false }), LANES * TILES * MAX_FUSION);
-    for (const mesh of [this.marks, this.edges, this.blobs, this.gems]) {
+    const pool = new CircleGeometry(0.62, 18);
+    pool.rotateX(-Math.PI / 2);
+    this.puddles = new InstancedMesh(pool, new MeshBasicMaterial({ transparent: true, opacity: 0.72, depthWrite: false }), MAX_ZONES * 2);
+    for (const mesh of [this.puddles, this.marks, this.edges, this.blobs, this.gems]) {
       mesh.frustumCulled = false;
       mesh.count = 0;
       this.scene.add(mesh);
@@ -233,7 +267,7 @@ export class SiegeStage {
     this.fx.clear();
     disposeScenery(this.yard.root, this.loan.mats);
     for (const mesh of this.rescues) mesh.geometry.dispose();
-    for (const mesh of [this.marks, this.edges, this.blobs, this.gems]) {
+    for (const mesh of [this.puddles, this.marks, this.edges, this.blobs, this.gems]) {
       mesh.geometry.dispose();
       if (mesh.material instanceof MeshBasicMaterial) mesh.material.dispose();
       mesh.dispose();
@@ -356,15 +390,13 @@ export class SiegeStage {
 
   private dress(f: Fighter): Dress {
     if (f.team === "raider") return f.boss ? { mates: f.mate ? [f.mate] : [], rank: 4, tier: 2, fusions: 3 } : PLAIN;
-    if (isTrap(f.kind) || isMount(f.kind)) return PLAIN;
-    // dua bahan pertama yang beda ikut nempel di badan; kembar semua dapet mahkota
-    const others = [...new Set(f.recipe.filter((k) => k !== f.kind))].slice(0, 2);
-    const twins = f.recipe.length > 0 && others.length === 0 && f.spec.tier < 3;
-    return { mates: twins ? [f.kind] : others, rank: f.rank, tier: f.spec.tier, fusions: f.recipe.length };
+    return dressOf(f.kind, f.recipe, f.spec.tier, f.rank);
   }
 
-  private build(kind: GuardKind, dress: Dress, side: Side, size: number): Rig {
-    const rig = clayModel(kind, dress, side, this.loan.mats, "ringan");
+  private build(kind: GuardKind, wanted: Dress, side: Side, wide: number): Rig {
+    const bare = isTrap(kind) || isMount(kind) || isBoost(kind);
+    const size = bare ? wide * growth(1, wanted.fusions) : wide;
+    const rig = clayModel(kind, bare ? PLAIN : wanted, side, this.loan.mats, "ringan");
     rig.root.scale.multiplyScalar(size);
     rig.height *= size;
     rig.root.traverse((o) => {
@@ -378,16 +410,17 @@ export class SiegeStage {
     const boss = f.team === "raider" && f.boss;
     const dress = this.dress(f);
     const saddle = f.team === "guard" ? f.mount : null;
+    const herd = saddle?.herd.length ?? 0;
     // penunggang dikecilin dan tunggangannya digedein, biar dua-duanya keliatan
     const rig = this.build(f.kind, dress, side, SIZE * (boss ? BOSS_SIZE : saddle ? 0.84 : 1));
     let mount: View["mount"] = null;
     if (saddle) {
-      const beast = this.build(saddle.kind, PLAIN, side, SIZE * STEED);
-      const seat = SADDLE[saddle.kind] * CLAY_SCALE * SIZE * STEED - HIPS * rig.root.scale.y;
+      const beast = this.build(saddle.kind, { ...PLAIN, fusions: herd }, side, SIZE * STEED);
+      const seat = SADDLE[saddle.kind] * CLAY_SCALE * SIZE * STEED * growth(1, herd) - HIPS * rig.root.scale.y;
       mount = { rig: beast, scale: beast.root.scale.x, attackAt: -9, seat };
       this.scene.add(beast.root);
     }
-    const role = f.team === "guard" && isTrap(f.kind) ? "jebakan" : f.team === "guard" && isMount(f.kind) ? "tunggangan" : "orang";
+    const role = f.team === "guard" && isBoost(f.kind) ? "penguat" : f.team === "guard" && isTrap(f.kind) ? "jebakan" : f.team === "guard" && isMount(f.kind) ? "tunggangan" : "orang";
     let aura: Mesh | null = null;
     if (dress.fusions > 0) {
       const color = TIER_COLOR[side][Math.min(3, dress.tier)] ?? FUSION_COLOR[side];
@@ -397,10 +430,18 @@ export class SiegeStage {
       this.scene.add(aura);
     }
     this.scene.add(rig.root);
+    const extras = f.team === "guard" ? [...new Set([...f.recipe.filter((k) => k !== f.kind && (isTrap(k) || isMount(k) || isBoost(k))), ...(f.mount?.herd.filter((k) => k !== f.mount?.kind) ?? [])])].slice(0, 2) : [];
+    const pals = extras.map((kind, i): View["pals"][number] => {
+      const beast = isMount(kind);
+      const pal = this.build(kind, PLAIN, side, SIZE * (beast ? 0.62 : 0.72));
+      this.scene.add(pal.root);
+      return { rig: pal, scale: pal.root.scale.x, x: beast ? -0.42 : 0.34 - i * 0.12, z: i === 0 ? 0.36 : -0.34, beast };
+    });
+    const parts = f.team === "guard" ? [...f.recipe, ...(f.mount?.herd ?? [])] : [];
     const view: View = {
       id: f.id, kind: f.kind, team: f.team, rig, scale: rig.root.scale.x, x: xOf(f.team === "guard" ? f.col : f.x), z: zOf(f.row), lift: 0, walk: 0, speed: 0,
       phase: f.id * 1.7, born: f.team === "guard" ? this.now : -9, attackAt: -9, style: f.spec.style, hitAt: -9, recoil: spring(), nod: spring(), diedAt: 0, aura, mount, role,
-      fusions: f.team === "guard" ? dress.fusions : 0, tier: dress.tier, armed: true, ice: null, stars: [], trail: 1, hp: 1, boss,
+      fusions: f.team === "guard" ? parts.length : 0, gems: parts.map((k) => ELEMENT_COLOR[ELEMENT_OF[k]]), pals, tier: dress.tier, armed: true, ice: null, stars: [], trail: 1, hp: 1, boss,
     };
     this.views.set(f.id, view);
     return view;
@@ -409,6 +450,7 @@ export class SiegeStage {
   private remove(view: View): void {
     this.scene.remove(view.rig.root);
     if (view.mount) this.scene.remove(view.mount.rig.root);
+    for (const pal of view.pals) this.scene.remove(pal.rig.root);
     if (view.aura) {
       this.scene.remove(view.aura);
       view.aura.geometry.dispose();
@@ -428,7 +470,8 @@ export class SiegeStage {
       springStep(view.nod, amp * 0.1, dt, 90, 9);
       springStep(view.recoil, 0, dt, 170, 15);
     }
-    if (view.role === "jebakan") return this.poseTrap(view);
+    this.posePals(view);
+    if (view.role === "jebakan" || view.role === "penguat") return this.poseTrap(view);
     const time = frozen ? 0 : this.now;
     const attackAge = frozen ? ATTACK_SECONDS : this.now - view.attackAt;
     const pose = view.role === "tunggangan"
@@ -462,6 +505,19 @@ export class SiegeStage {
       view.aura.position.set(root.position.x, 0.05, view.z);
       view.aura.rotation.z = this.now;
     }
+  }
+
+  /** Yang ikut kelebur duduk di sebelah kakinya, manggut-manggut dikit. */
+  private posePals(view: View): void {
+    const used = this.now - view.attackAt;
+    const hop = used >= 0 && used < 0.3 ? Math.sin((used / 0.3) * Math.PI) * 0.12 : 0;
+    view.pals.forEach((pal, i) => {
+      const breath = 1 + Math.sin(this.now * 2.4 + i * 2 + view.phase) * 0.03;
+      pal.rig.root.position.set(view.x + pal.x, hop, view.z + pal.z);
+      pal.rig.root.rotation.set(0, Math.PI / 2 - TURN, 0);
+      pal.rig.root.scale.set(pal.scale, pal.scale * breath, pal.scale);
+      if (pal.beast) poseBeast(pal.rig, { time: this.now, phase: view.phase + i, attackAge: used });
+    });
   }
 
   /** Jebakan diem aja; yang belum siap masih setengah tenggelam. */
@@ -540,11 +596,12 @@ export class SiegeStage {
       this.pose(view, dt, frozen);
       this.status(view, frozen, time < f.stunUntil);
       if (time < f.burnUntil && Math.random() < dt * 9) this.fx.burst({ x: view.x, y: 0.3 + Math.random() * 0.6, z: view.z }, "#ff7b25", 2, 0.6, 0.07, -2.5, 0.45);
-      if (view.role !== "jebakan" && (view.hp < 0.995 || view.boss || view.fusions > 0)) this.bars.push(view);
+      if ((view.role !== "jebakan" || view.fusions > 0) && (view.hp < 0.995 || view.boss || view.fusions > 0)) this.bars.push(view);
     }
     for (const view of [...this.views.values()]) if (!seen.has(view.id)) this.fall(view);
     this.showRescues(siege, dt);
     this.showDrops(siege, dt);
+    this.showZones(siege);
     this.showMarks(marks);
     this.showGhost(ghost, dt);
     this.showBlobs();
@@ -560,6 +617,7 @@ export class SiegeStage {
       for (const star of view.stars) star.visible = false;
       if (view.aura) view.aura.visible = false;
       if (view.mount) this.scene.remove(view.mount.rig.root);
+      for (const pal of view.pals) this.scene.remove(pal.rig.root);
     }
     const age = (this.now - view.diedAt) / DEATH_SECONDS;
     if (age >= 1) return this.remove(view);
@@ -591,17 +649,38 @@ export class SiegeStage {
     let n = 0;
     for (const v of this.views.values()) {
       if (v.diedAt || v.fusions === 0 || this.now < v.born) continue;
-      color.set(TIER_COLOR[this.side][Math.min(3, v.tier)] ?? "#ffffff");
       const wide = 0.5 + v.tier * 0.03;
       for (let i = 0; i < v.fusions; i++) {
         const a = this.now * 0.9 + (i / v.fusions) * Math.PI * 2;
         this.gems.setMatrixAt(n, m.makeRotationY(-a).setPosition(v.x + Math.cos(a) * wide, 0.13 + Math.sin(this.now * 3 + i) * 0.03, v.z + Math.sin(a) * wide * 0.8));
-        this.gems.setColorAt(n++, color);
+        this.gems.setColorAt(n++, color.set(v.gems[i] ?? "#ffffff"));
       }
     }
     this.gems.count = n;
     this.gems.instanceMatrix.needsUpdate = true;
     if (this.gems.instanceColor) this.gems.instanceColor.needsUpdate = true;
+  }
+
+  /** Lahar nyala, lumpur becek; dua-duanya nyusut pas mau ilang. */
+  private showZones(siege: Siege): void {
+    const m = new Matrix4();
+    const color = new Color();
+    let n = 0;
+    for (const z of siege.zones.slice(-MAX_ZONES)) {
+      const [x, y] = [xOf(z.x), zOf(z.row)];
+      const size = Math.max(0, Math.min(1, (z.until - siege.time) * 1.6));
+      const hot = z.kind === "lahar";
+      const wide = 0.7 + Math.sin(this.now * (hot ? 7 : 2) + z.id) * 0.06;
+      const layers: readonly [string, number][] = hot ? [["#7a1c08", 1], ["#ff8a1f", wide]] : [["#3d2a17", 1], ["#7a5a34", wide]];
+      layers.forEach(([tint, part], i) => {
+        this.puddles.setMatrixAt(n, m.makeScale(size * part, 1, size * part * 0.72).setPosition(x, 0.028 + i * 0.008, y));
+        this.puddles.setColorAt(n++, color.set(tint));
+      });
+      if (hot && Math.random() < 0.05) this.fx.burst({ x: x + Math.random() * 0.6 - 0.3, y: 0.1, z: y }, "#ffb347", 2, 0.8, 0.06, -1.5, 0.5);
+    }
+    this.puddles.count = n;
+    this.puddles.instanceMatrix.needsUpdate = true;
+    if (this.puddles.instanceColor) this.puddles.instanceColor.needsUpdate = true;
   }
 
   private showRescues(siege: Siege, dt: number): void {
@@ -684,6 +763,7 @@ export class SiegeStage {
     const color = new Color();
     const pulse = 0.8 + Math.sin(this.now * 6) * 0.2;
     let edges = 0;
+    this.labels = marks.flatMap((k) => (k.label ? [{ x: xOf(k.col), z: zOf(k.row), ...k.label }] : []));
     marks.forEach((mark, i) => {
       const [tint, strength] = MARK[mark.tone];
       const x = xOf(mark.col);
@@ -763,6 +843,19 @@ export class SiegeStage {
             this.fx.ring({ ...to, y: 0.1 }, tint, 0.9 + e.tier * 0.45, 0.38, 0.12);
             this.fx.burst(to, tint, 4 + e.tier * 4, 2.6, 0.08, 4, 0.45);
           }
+        } else if (e.boosts.length > 0 && !riding) {
+          // pelurunya berubah pas ngelewatin penguat: setengah jalan pertama polos, sisanya udah nyala
+          const via = Math.max(...e.boosts.map((b) => xOf(b.x)));
+          const gate = { x: Math.max(from.x + 0.2, via), y: from.y, z: from.z };
+          const part = Math.max(0.12, Math.min(0.85, (gate.x - from.x) / Math.max(0.5, to.x - from.x)));
+          const life = Math.max(0.12, e.delay - 0.08);
+          const last = e.boosts.at(-1);
+          const glow = BOOST_COLOR[last?.kind ?? "obor"];
+          const look = e.boosts.some((b) => b.kind === "obor") ? "api" : e.style;
+          if (gate.x < to.x - 0.3) this.fx.projectile(from, gate, e.style, life * part, 0.08, power, tint);
+          this.fx.projectile(gate.x < to.x - 0.3 ? gate : from, to, look, life * (gate.x < to.x - 0.3 ? 1 - part : 1), 0.08 + (gate.x < to.x - 0.3 ? life * part : 0), power * 1.25, glow);
+          this.fx.flash({ ...gate, y: 0.85 }, glow, 1.1, 0.2, 0.08 + life * part);
+          for (const v of this.views.values()) if (v.role === "penguat" && Math.abs(v.x - via) < 0.1 && Math.abs(v.z - from.z) < 0.1) v.attackAt = this.now + life * part;
         } else this.breath(from, to, e.style, Math.max(0.1, e.delay - 0.08), power, tint, Boolean(riding));
       } else if (e.type === "damage") {
         const view = this.views.get(e.id);
@@ -804,16 +897,18 @@ export class SiegeStage {
       } else if (e.type === "steal") {
         if (e.amount < 0) this.float(chest(e.at, 1.2), `${Math.round(e.amount)} power`, "#ff9a9a", 12, 0.7);
       } else if (e.type === "place") this.fx.ring(chest(e.at, 0.08), "#ffffff", 0.85, 0.4, 0.2);
-      else if (e.type === "ride") {
+      else if (e.type === "react") this.react(e.id, chest(e.from), chest(e.at), e.to.map((t) => chest(t)));
+      else if (e.type === "skill") {
+        this.fx.ring(chest(e.at, 0.1), TIER_COLOR[this.side][2], 1.7, 0.5);
+        this.float(chest(e.at, 1.7), e.name.toUpperCase(), TIER_COLOR[this.side][2], 20, 1.1);
+      } else if (e.type === "ride") {
         this.fx.smoke(chest(e.at, 0), "#e8d8b0");
         this.fx.ring(chest(e.at, 0.1), FUSION_COLOR[this.side], 1.6, 0.5, 0.2);
         this.float(chest(e.at, 1.9), "NAIK!", FUSION_COLOR[this.side], 22, 1.1);
-      } else if (e.type === "ultimate") {
+      } else if (e.type === "blast") {
         const view = this.views.get(e.id);
         if (view) view.attackAt = this.now;
-        const rows = [e.at.row - 1, e.at.row, e.at.row + 1].filter((row) => row >= 0 && row < LANES).map(zOf);
-        this.fx.sweep(chest(e.at, 0.7), xOf(TILES - 0.4), rows, TIER_COLOR[this.side][3]);
-        this.float(chest(e.at, 2), "PAMUNGKAS!", TIER_COLOR[this.side][3], 22, 1.1);
+        this.unleash(e.kind, view ? { x: view.x, y: 0.7, z: view.z } : chest(e.at, 0.7), chest(e.at, 0.5), e.to.map((t) => chest(t, 0.7)), e.delay);
       } else if (e.type === "trap") {
         for (const view of this.views.values()) if (view.kind === e.kind && Math.abs(view.x - xOf(e.at.x)) < 0.1 && view.z === zOf(e.at.row)) view.attackAt = this.now;
         this.spring(e.kind, chest(e.at, 0.4));
@@ -831,6 +926,70 @@ export class SiegeStage {
         this.fx.ring({ x: xOf(BREACH_X), y: 0.1, z: zOf(e.row) }, POWER_COLOR[this.side], 1.8, 0.5);
       } else if (e.type === "breach") this.fx.shake = 0.8;
     }
+  }
+
+  /** Jurus besar: `from` = yang ngeluarin, `at` = titik jatuhnya. */
+  private unleash(kind: BlastKind, from: Point, at: Point, to: readonly Point[], delay: number): void {
+    const color = BLAST_COLOR[kind];
+    const edge = xOf(TILES - 0.4);
+    const row = Math.round(from.z / TILE.z + (LANES - 1) / 2);
+    const rows = [row - 1, row, row + 1].filter((r) => r >= 0 && r < LANES).map(zOf);
+    const ahead = Array.from({ length: TILES }, (_, col) => ({ x: xOf(col), y: 0.5, z: from.z })).filter((p) => p.x > from.x + 0.4);
+    this.float({ ...from, y: 2 }, `${BLASTS[kind].name.toUpperCase()}!`, color, kind === "nuklir" ? 34 : 21, 1.2);
+    if (kind === "sapu") this.fx.sweep(from, edge, rows, color);
+    else if (kind === "laser") this.fx.laser({ ...from, x: from.x + 0.35 }, edge + 0.6, color, delay);
+    else if (kind === "bakar") this.fx.inferno(ahead);
+    else if (kind === "beku") this.fx.ice(ahead, 1.6);
+    else if (kind === "petir") for (const t of to) this.fx.lightning(t);
+    else if (kind === "ombak") this.fx.tide(from, edge, rows, color);
+    else if (kind === "meteor") this.fx.meteor(at, delay, () => this.fx.blast(at));
+    else if (kind === "gempa") this.fx.quake(Array.from({ length: 14 }, (_, i) => ({ x: xOf(2 + ((i * 3) % (TILES - 2)) + 0.3), y: 0, z: zOf(i % LANES) })));
+    else if (kind === "arwah") {
+      to.forEach((t, i) => this.fx.projectile({ ...from, y: 0.9 + i * 0.12 }, t, "orb", Math.max(0.15, delay - i * 0.02), i * 0.03, 1.5, color));
+      this.fx.plus({ ...from, y: 0.9 });
+    } else {
+      this.fx.nuke({ x: xOf(TILES * 0.62), y: 0, z: 0 }, YARD.x * 1.5, delay);
+      for (const z of [0, 2, 4].map(zOf)) this.fx.inferno([5, 7].map((col) => ({ x: xOf(col), y: 0.5, z })));
+    }
+  }
+
+  private reacted = new Map<ReactionId, number>();
+  /** Tiap reaksi punya bentuk sendiri, jadi pemain hafal dari gambarnya. */
+  private react(id: ReactionId, from: Point, at: Point, to: readonly Point[]): void {
+    // yang nyala terus-terusan cukup sekali-sekali digambar, biar HP-nya nggak keteteran
+    if (this.now - (this.reacted.get(id) ?? -1) < 0.14) return;
+    this.reacted.set(id, this.now);
+    const floor = { ...at, y: 0.1 };
+    const word = REACT_WORD[id];
+    const color = REACT_COLOR[id];
+    if (word) this.float({ ...at, y: 1.25 }, word, color, 15, 0.7);
+    if (id === "uap") {
+      this.fx.smoke(floor, color);
+      this.fx.ring(floor, color, 1.3, 0.45);
+    } else if (id === "kejut") {
+      this.fx.flash(at, "#ffffff", 1.6, 0.18);
+      this.fx.burst(at, "#ff8a2f", 8, 3.4, 0.08, 3, 0.4);
+      this.fx.burst(at, "#a8f0ff", 8, 3.4, 0.08, 3, 0.4);
+    } else if (id === "badai-api") for (const t of to) this.fx.projectile(at, t, "api", 0.22, 0, 0.8);
+    else if (id === "lahar" || id === "lumpur") this.fx.burst(floor, color, 12, 2.2, 0.09, 6, 0.6);
+    else if (id === "arwah-api") {
+      this.fx.soul(floor, "#ff9a4a");
+      this.fx.burst(at, "#d08bff", 16, 4, 0.1, 2, 0.6);
+      this.fx.ring(floor, "#ff8a2f", 1.9, 0.45);
+    } else if (id === "beku") this.fx.ice([at], 1.2);
+    else if (id === "petir") for (const t of to) this.fx.arc(at, t, color);
+    else if (id === "berkah") {
+      this.fx.plus({ ...at, y: 0.8 });
+      this.fx.ring(floor, color, 1, 0.5);
+    }
+    else if (id === "badai-salju") for (const t of [at, ...to]) this.fx.burst({ ...t, y: 0.9 }, color, 10, 1.6, 0.07, 1.4, 0.8);
+    else if (id === "bongkah") {
+      this.fx.burst(at, color, 12, 3, 0.12, 7, 0.6);
+      this.fx.ring(floor, color, 1.1, 0.4);
+    } else if (id === "rapuh") this.fx.ring({ ...at, y: 0.7 }, color, 0.8, 0.5);
+    else if (id === "pasir") this.fx.gust(floor, 1.4);
+    else if (id === "gema") this.fx.ring({ ...from, y: 0.8 }, color, 1.1, 0.5);
+    else this.fx.ring({ ...from, y: 0.1 }, color, 1, 0.5);
   }
 
   /** Serangan jarak jauh. Napas naga keluar tiga bola beruntun. */
@@ -876,6 +1035,7 @@ export class SiegeStage {
     for (const view of this.views.values()) {
       view.rig.root.visible = now >= view.born;
       if (view.mount) view.mount.rig.root.visible = now >= view.born;
+      for (const pal of view.pals) pal.rig.root.visible = now >= view.born;
     }
     this.yard.tick(now);
     this.fx.update(dt);
@@ -943,6 +1103,11 @@ export class SiegeStage {
     c.setTransform(k, 0, 0, k, 0, 0);
     c.clearRect(0, 0, this.width, this.height);
     for (const view of this.bars) if (this.now >= view.born) this.bar(view);
+    for (const l of this.labels) {
+      const p = this.screen({ x: l.x, y: 1.15, z: l.z });
+      const bob = l.fresh ? Math.sin(this.now * 6 + l.x) * 2.5 : 0;
+      this.write(l.text, p.x, Math.max(20, p.y + bob), l.fresh ? "#ffe14a" : "#eafff2", l.fresh ? 24 : 11);
+    }
     this.texts = this.texts.filter((t) => this.now - t.born < t.life);
     for (const t of this.texts) {
       const age = (this.now - t.born) / t.life;
