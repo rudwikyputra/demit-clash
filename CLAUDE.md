@@ -10,7 +10,8 @@ Game auto battle 3D di browser HP. TypeScript strict, tanpa framework, three.js.
 - `npm run preview` : halaman `dist/preview.html` buat nilai tampilan (perang otomatis + lihat karakter)
 
 ## Peta kode
-- `src/engine/` aturan murni tanpa DOM (bisa di-test, siap buat online nanti)
+- `src/engine/` aturan murni tanpa DOM (bisa di-test)
+- `src/online/` main bareng: aturan sinkron dua HP (`duel.ts`, bisa di-test) dan sambungannya (`link.ts`)
 - `src/ui/` layar, input, suara
 - `src/ui/three/` model, lapangan, efek, kamera
 - `tools/` build, balance

@@ -58,7 +58,7 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 - Level dan jurus dikunci selama satu pertandingan. Pertandingan yang belum kelar dilanjutin waktu halaman dibuka lagi; babak yang keputus diulang.
 
 ## Versi 4 (permintaan Wik, 25 Des, abis nyoba versi 3)
-- Siapin multiplayer. (Cara mainnya masih ditanyain ke Wik; belum dibikin.)
+- Siapin multiplayer. (Dibikin di "Versi 5".)
 - Bisa saling serang ke kanan, kiri, atas, bawah, nggak cuma yang sejalur.
 - Jarak serang tiap karakter beda (ada yang jauh, ada yang cuma 1 petak); fusion nyesuain.
 - Tiap karakter bisa di-upgrade pake poin; makin tinggi levelnya, jurusnya makin OP.
@@ -71,3 +71,14 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 - Upgrade Lv 1-5, harga 150 x level sekarang (total 1500 per karakter). Tiap level darah dan damage +8%, kemampuan +25% (Lv 5 = 2x). Fusion pake rata-rata level dua bahannya.
 - Bot: level upgrade naik tiap 4 level pemain; pengali darah dan damage 0,83 naik 0,02 per level sampai 1,35.
 - Musik: "Familiar Roads" (nyusun) dan "Assault on Mist Castle" (perang), Tanner Helland, CC BY 4.0. Gamelan sintetis dan suara angin dicopot.
+
+## Versi 5: main bareng (permintaan Wik, 25 Des)
+- Lawan temen: siapa aja, tanpa akun.
+- "Sistemnya bikin sama kaya game gaspoll."
+
+### Keputusan yang diambil agent (belum dikonfirmasi Wik)
+- Satu lawan satu. Yang bikin ruang milih kubunya dan aturannya; temennya dapet kubu lawannya.
+- Aturan "Adil" (bawaan): semua karakter kebuka, semua Lv 1. "Koleksi sendiri": pake karakter dan upgrade masing-masing.
+- Susunan dikirim waktu pencet "Siap" dan baru keliatan pas perang mulai.
+- Online nggak ngubah bintang dan poin. Waktu perang nggak bisa di-pause, dan waktu nggak diperlambat pas ngebidik jurus.
+- Jalur dan hosting: lihat [ADR 0005](adr/0005-multiplayer.md).
