@@ -5,4 +5,10 @@
 **Ditolak.** Model GLB (belum ada asetnya), bloom (berat), garis tepi kartun (bikin keliatan datar).
 **Konsekuensi.** Sekitar 250-330 ribu segitiga per gambar; mode hemat matiin bayangan. `npm run preview` bikin halaman buat nilai tampilan tanpa nyentuh game.
 
-**Tambahan.** Wik minta karakter lebih realistis. Contoh pertama (Hansip, Kuntilanak) dipahat dari bentuk jarak (`src/ui/three/sculpt/`): proporsi orang, muka dan baju detail, sekitar 120 ribu segitiga per karakter dan sekitar 1 detik buat mahat. Baru dipake di halaman pratinjau; sebelum masuk perang harus diringanin.
+**Tambahan: karakter gaya Gasspol.** Wik minta karakter lebih realistis kayak pembalap Gasspol, tapi lebih ringan. Cara Gasspol (bentuk jarak dilebur, mata berlapis, bayangan celah, lampu tepi) dipake ulang di `src/ui/three/clay/`:
+
+- 32 karakter ditulis sebagai rancangan (`cast-*.ts`), terus "dipanggang" di komputer pengembang (`npm run bake`) jadi `cast.bin`: disederhanain pake meshoptimizer dan dipadetin. HP pemain nggak perlu mahat.
+- Ringannya: sekitar 7.500 segitiga per karakter, satu jaring bertulang (sekali gambar), bahan `MeshStandardMaterial` (bukan Physical, tanpa bulu berlapis).
+- Harganya: `cast.bin` sekitar 1,8 MB, jadi halaman game nambah sekitar 2,5 MB. Kalau rancangan diubah, wajib `npm run bake` (ada test yang ngingetin).
+- Dependensi baru: `fflate` (buka mampatan) dan `meshoptimizer` (cuma buat memanggang).
+- Contoh pahatan pertama (`sculpt/`) dibuang. Model boneka lama masih ada dan masih jadi bawaan game sampai Wik setuju dipasang (`Stage.setSculpted`).

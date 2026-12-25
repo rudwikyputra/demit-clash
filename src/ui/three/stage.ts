@@ -127,7 +127,9 @@ export class Stage {
   private battleSince: number | null = null;
   /** lagi nampilin satu karakter dari deket */
   private closeUp: "badan" | "muka" | null = null;
-  /** pake model pahatan buat karakter yang udah punya */
+  /** tinggi bidak yang lagi dipajang, buat ngarahin kamera ke mukanya */
+  private closeHeight = 1.7;
+  /** pake model tanah liat yang lebih realistis */
   private sculpted = false;
   private sway = 0;
   private overlay: CanvasRenderingContext2D;
@@ -349,7 +351,7 @@ export class Stage {
     this.resize();
   }
 
-  /** Ganti antara model boneka dan pahatan (yang belum punya pahatan tetep boneka). */
+  /** Ganti antara model boneka lama dan model tanah liat. */
   setSculpted(on: boolean): void {
     if (on === this.sculpted) return;
     this.sculpted = on;
@@ -523,6 +525,7 @@ export class Stage {
       this.views.set(key, view);
       this.fx.ring({ x: 0, y: 0.08, z: 0 }, "#ffffff", 1.2, 0.5, 0.25);
     }
+    this.closeHeight = view.rig.height;
     const facing = yaw + (this.flip > 0 ? 0 : Math.PI);
     view.yaw = facing;
     view.speed = demo === "jalan" ? 1.3 : 0;
@@ -855,8 +858,9 @@ export class Stage {
     const look = this.cameraLook.clone();
     if (this.closeUp) {
       if (this.closeUp === "muka") {
-        goal.set(0, 1.98, 2.35 * this.flip);
-        look.set(0, 1.67, 0);
+        const face = this.closeHeight * 0.76;
+        goal.set(0, face + 0.28, (1 + this.closeHeight * 0.75) * this.flip);
+        look.set(0, face, 0);
       } else {
         goal.set(0, 2.9, 6.6 * this.flip);
         look.set(0, 0.95, 0);
@@ -983,7 +987,7 @@ export class Stage {
   /** Foto kecil karakter buat tombol, dirender pake model yang sama. */
   portrait(kind: UnitKind, mate: UnitKind | null = null): string {
     const scene = new Scene();
-    const rig = buildModel(kind, mate, this.mats);
+    const rig = buildModel(kind, mate, this.mats, this.sculpted);
     rig.root.rotation.y = 0.32;
     if (rig.gait === "melayang") rig.root.position.y = 0.08;
     scene.environment = this.scene.environment;

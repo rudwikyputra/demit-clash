@@ -18,3 +18,4 @@ Game auto battle 3D di browser HP. TypeScript strict, tanpa framework, three.js.
 
 ## Dokumen
 [CONTEXT.md](CONTEXT.md) · [docs/spec.md](docs/spec.md) · [docs/adr](docs/adr) · [docs/coding-standards.md](docs/coding-standards.md)
+- `npm run bake`: panggang ulang model karakter (`src/ui/three/clay/cast.bin`) tiap rancangan di `clay/` diubah.

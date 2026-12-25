@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Side } from "../../engine/types.ts";
 import { atlasTexture, region, type Tex } from "./atlas.ts";
+import { clayMaterial } from "./clay/material.ts";
 
 export type V3 = readonly [number, number, number];
 
@@ -135,6 +136,8 @@ export interface Materials {
   prop: MeshStandardMaterial;
   /** bidak, lampu tepinya beda warna tiap kubu */
   unit: Record<Side, MeshStandardMaterial>;
+  /** bidak model tanah liat */
+  clay: Record<Side, MeshStandardMaterial>;
 }
 
 /** Cahaya di pinggir bentuk, biar bidak lepas dari latar dan kerasa bulat. */
@@ -158,6 +161,7 @@ export function createMaterials(): Materials {
   return {
     prop: new MeshStandardMaterial({ map, vertexColors: true, roughness: 0.86, metalness: 0 }),
     unit: { hantu: unit("#8f6bff"), penjaga: unit("#ff9d3d") },
+    clay: { hantu: clayMaterial("#8f6bff", 0.55), penjaga: clayMaterial("#ffb45a", 0.5) },
   };
 }
 

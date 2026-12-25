@@ -8,6 +8,7 @@ const result = await build({
   format: "iife",
   target: "es2020",
   charset: "utf8",
+  loader: { ".bin": "binary" },
   minify: true,
   write: false,
 });

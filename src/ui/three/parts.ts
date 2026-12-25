@@ -1,21 +1,21 @@
-import { AdditiveBlending, type Group, Mesh, MeshBasicMaterial } from "three";
+import { AdditiveBlending, Mesh, MeshBasicMaterial, type Object3D } from "three";
 import { Bag, box, capsule, cone, dome, lathe, ring, sphere, tube, type V3 } from "./builder.ts";
 
 export const PI = Math.PI;
 
 /** Bagian-bagian yang digerakin terpisah. */
 export interface Rig {
-  root: Group;
-  body: Group;
-  head: Group;
-  armL: Group;
-  armR: Group;
-  legL: Group;
-  legR: Group;
+  root: Object3D;
+  body: Object3D;
+  head: Object3D;
+  armL: Object3D;
+  armR: Object3D;
+  legL: Object3D;
+  legR: Object3D;
   /** api yang berkedip */
   flames: Mesh[];
   /** mata, digepengin pas kedip */
-  eyes: Group | null;
+  eyes: Object3D | null;
   height: number;
   gait: "jalan" | "loncat" | "melayang";
 }
@@ -174,7 +174,7 @@ export function horns(b: Bag, y: number): void {
 }
 
 /** Nyala api: kerucut yang nyala sendiri, dikedip-kedipin tiap frame. */
-export function flame(rig: Rig, parent: Group, at: V3, size: number, color: string): void {
+export function flame(rig: Rig, parent: Object3D, at: V3, size: number, color: string): void {
   const mesh = new Mesh(cone(size, size * 2.6, 8), new MeshBasicMaterial({ color, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false }));
   mesh.position.set(at[0], at[1] + size, at[2]);
   mesh.userData["flame"] = true;

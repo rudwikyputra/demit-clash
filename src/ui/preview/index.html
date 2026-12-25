@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pratinjau visual Hantu vs Penjaga</title>
-<meta name="claude:search" content="Pratinjau tampilan 3D baru game auto battle hantu lawan penjaga kampung. Perang otomatis di lapangan panggung batu, plus mode lihat karakter yang bisa diputar, di tiga dunia: Kampung, Yokai, dan Kastil.">
+<meta name="claude:search" content="Pratinjau 32 karakter gaya baru dan tampilan 3D game auto battle hantu lawan penjaga kampung. Perang otomatis di lapangan panggung batu, plus mode lihat karakter yang bisa diputar, di tiga dunia: Kampung, Yokai, dan Kastil.">
 <style>
 :root{color-scheme:dark;--bg:#120b28;--panel:#261a4d;--line:#46357f;--text:#f7f3ff;--muted:#c3b8e8;--go:#7dffb4}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -29,7 +29,6 @@ button:focus-visible{outline:3px solid var(--go);outline-offset:2px}
 <div class="row" id="modes">
 <button type="button" data-mode="perang" aria-pressed="true">Perang</button>
 <button type="button" data-mode="karakter" aria-pressed="false">Lihat karakter</button>
-<button type="button" data-mode="contoh" aria-pressed="false">Contoh realistis</button>
 </div>
 <div id="stage"><canvas id="field" aria-label="Lapangan 3D"></canvas><canvas id="labels" aria-hidden="true"></canvas><span id="fps"></span><div id="title" hidden><b id="name"></b><span id="desc"></span></div></div>
 <div class="row" id="show-controls" hidden>
@@ -38,9 +37,9 @@ button:focus-visible{outline:3px solid var(--go);outline-offset:2px}
 <button type="button" id="fusion" aria-pressed="false">Fusion</button>
 <button type="button" id="next">Berikutnya ›</button>
 </div>
-<div class="row" id="sample-controls" hidden>
-<button type="button" id="style" aria-pressed="true">Versi: realistis</button>
-<button type="button" id="zoom" aria-pressed="false">Lihat muka</button>
+<div class="row" id="look-controls">
+<button type="button" id="style" aria-pressed="true">Karakter: baru</button>
+<button type="button" id="zoom" aria-pressed="false" hidden>Lihat muka</button>
 </div>
 <div class="row" id="worlds">
 <button type="button" data-world="nusantara" aria-pressed="true">Kampung</button>
