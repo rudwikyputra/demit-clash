@@ -1,11 +1,13 @@
 /** Lima hantu gaya "nyata". Rancangan asli dari cerita rakyat. */
 import { ball, box, cap, cut, ell, line, paint, type Prim, skirt, tor, type Vec } from "../clay/shapes.ts";
+import { face, gaze } from "./face.ts";
+import { DEWASA, reshape } from "./shape.ts";
 import {
-  arm, BOTH, crease, eyes, fine, grain, grime, head, HIP, lay, type Limb, legs, mix, noise, type Person, shade, shaggy, SHOULDER, type Toned, toned,
+  arm, BOTH, crease, fine, grain, grime, HIP, lay, type Limb, legs, mix, noise, type Person, shade, shaggy, SHOULDER, type Toned, toned,
 } from "./kit.ts";
 
 const PI = Math.PI;
-const base = { neck: 1.25, shoulder: SHOULDER, hip: HIP, height: 1.5, scale: 1, gait: "jalan" as const, budget: 6500 };
+const base = { neck: 1.25, shoulder: SHOULDER, hip: HIP, height: 1.5, scale: 1, gait: "jalan" as const, budget: 10500 };
 const empty = (): Toned[] => [];
 
 /* ------------------------------------------------------------------ pocong */
@@ -37,14 +39,17 @@ const pocong: Person = {
   ...base,
   gait: "loncat",
   layers: [
-    // muka kusam di dalam kain
-    toned(grain(0.5, 40), lay("head", "skin", 0.005,
-      ell(faceAt, [0.078, 0.092, 0.08], "#5c5048"),
-      cut(ball([-0.03, 1.374, 0.098], 0.025, "#15100e"), 0.012), cut(ball([0.03, 1.374, 0.098], 0.025, "#15100e"), 0.012),
-      cut(ell([0, 1.317, 0.092], [0.018, 0.026, 0.03], "#120a0a"), 0.01),
-      ball([0, 1.344, 0.092], 0.012, "#4a403a", 0.012),
+    // muka pucat di dalam kain: mata cekung putih, mulut melas
+    toned(grain(0.3, 40), lay("head", "skin", 0.0044,
+      ell(faceAt, [0.082, 0.096, 0.082], "#8e9284"),
+      paint(ball([-0.033, 1.374, 0.09], 0.036, "#241c2c"), 0.02), paint(ball([0.033, 1.374, 0.09], 0.036, "#241c2c"), 0.02),
+      cut(ball([-0.034, 1.374, 0.102], 0.026, "#1a1220"), 0.01), cut(ball([0.034, 1.374, 0.102], 0.026, "#1a1220"), 0.01),
+      line([[-0.062, 1.398, 0.072], [-0.012, 1.414, 0.088]], 0.01, 0.01, "#6e7266", 0.01), line([[0.062, 1.398, 0.072], [0.012, 1.414, 0.088]], 0.01, 0.01, "#6e7266", 0.01),
+      cut(ell([0, 1.314, 0.092], [0.02, 0.028, 0.032], "#140a10"), 0.008),
+      ball([0, 1.344, 0.094], 0.012, "#7a7e70", 0.012),
     )),
-    fine(lay("head", "glow", 0.0036, BOTH.map((s) => ball([s * 0.029, 1.374, 0.079], 0.0075, "#ffd070")))),
+    fine(lay("head", "glow", 0.0034, BOTH.map((s) => ball([s * 0.033, 1.373, 0.083], 0.0135, "#eef4ff")))),
+    fine(lay("head", "matte", 0.0028, BOTH.map((s) => ball([s * 0.033, 1.372, 0.096], 0.0045, "#120a14")))),
     // kerudung kafan yang ngebungkus kepala, bolong di muka
     toned(dirty, lay("head", "cloth", 0.0062,
       wrapped(ell([0, 1.385, -0.012], [0.112, 0.138, 0.112], KAFAN, { k: 0.02 }), 0.004),
@@ -72,18 +77,25 @@ const pocong: Person = {
 
 const GAUN = "#d8d6da";
 const RAMBUT = "#0c090d";
-const kuntiL: Limb = { shoulder: [-0.152, 1.15, -0.008], elbow: [-0.235, 0.94, 0.03], wrist: [-0.262, 0.75, 0.11] };
-const kuntiR: Limb = { shoulder: [0.152, 1.15, -0.008], elbow: [0.235, 0.94, 0.03], wrist: [0.262, 0.75, 0.11] };
+const kuntiL: Limb = { shoulder: [-0.152, 1.15, -0.008], elbow: [-0.3, 1.0, 0.08], wrist: [-0.25, 0.93, 0.28] };
+const kuntiR: Limb = { shoulder: [0.152, 1.15, -0.008], elbow: [0.3, 1.04, 0.08], wrist: [0.28, 1.08, 0.3] };
 const pale = grime("#6a6e86", 0.62, 0.05, 0.55);
 
 const kunti: Person = {
   ...base,
-  scale: 1.02,
   gait: "melayang",
   layers: [
-    ...head({ skin: "#c4bcc4", lips: "#6a1420", jaw: 0.86, nose: 0.8, mouth: "rapat", brow: null }),
+    ...face({ skin: "#c9c6d2", skull: [0.94, 1.02], jaw: 0.72, chin: 1.2, cheek: 0.65, nose: "mancung", mouth: "teriak", lips: "#5a1024", eye: 0.024, brow: null }),
     // lingkar mata gelap
-    fine(lay("head", "skin", 0.0042, BOTH.map((s) => tor([s * 0.033, 1.372, 0.083], 0.0165, 0.0055, "#3a2a44", { rot: [PI / 2, 0, 0], sx: 1.2 })))),
+    fine(lay("head", "skin", 0.0036, BOTH.map((s) => tor([s * 0.037, 1.371, 0.087], 0.0235, 0.0085, "#2a1a36", { rot: [PI / 2, 0, 0], sx: 1.08 })))),
+    // rambut awut-awutan ke samping
+    toned(grain(0.7, 120), lay("head", "hair", 0.0075,
+      ell([0, 1.2, -0.115], [0.21, 0.27, 0.07], RAMBUT, { k: 0.06 }),
+      BOTH.flatMap((s) => [
+        line([[s * 0.08, 1.43, -0.06], [s * 0.19, 1.29, -0.08], [s * 0.17, 1.13, -0.07], [s * 0.27, 0.99, -0.06]], 0.075, 0.006, RAMBUT, 0.04),
+        line([[s * 0.08, 1.33, -0.1], [s * 0.13, 1.12, -0.12], [s * 0.21, 0.96, -0.11], [s * 0.18, 0.84, -0.1]], 0.07, 0.005, RAMBUT, 0.04),
+      ]),
+    )),
     // rambut panjang: batok, juntaian belakang, dan helai yang nutupin sebagian muka
     toned(grain(0.7, 120), lay("head", "hair", 0.0068,
       ell([0, 1.405, -0.018], [0.108, 0.11, 0.115], RAMBUT, { k: 0.02 }),
@@ -100,13 +112,13 @@ const kunti: Person = {
     toned(pale, lay("body", "cloth", 0.0085,
       crease(ell([0, 1.075, -0.004], [0.118, 0.12, 0.08], GAUN, { k: 0.05 }), 0.004),
       crease(cap([-0.12, 1.15, -0.012], [0.12, 1.15, -0.012], 0.048, 0.048, GAUN, 0.045), 0.003),
-      crease(skirt(1.03, 0.1, 0.092, 0.235, 9, 0.8, GAUN, 0.06, 0.09), 0.006, 16),
+      crease(skirt(1.03, 0.14, 0.088, 0.26, 9, 0.8, GAUN, 0.06, 0.13), 0.008, 16),
     )),
     fine(lay("body", "cloth", 0.006, tor([0, 1.222, -0.006], 0.05, 0.011, "#b8b4bc", { rot: [0.14, 0, 0] }))),
-    ...arm(-1, kuntiL, { skin: "#bcb4bc", sleeve: GAUN, cover: 1.6, claws: "#2a2030", thick: 0.86, hand: 1 }),
-    ...arm(1, kuntiR, { skin: "#bcb4bc", sleeve: GAUN, cover: 1.6, claws: "#2a2030", thick: 0.86, hand: 1 }),
+    ...arm(-1, kuntiL, { skin: "#bcb4bc", sleeve: GAUN, cover: 1.6, claws: "#2a2030", thick: 0.86, hand: 1.5 }),
+    ...arm(1, kuntiR, { skin: "#bcb4bc", sleeve: GAUN, cover: 1.6, claws: "#2a2030", thick: 0.86, hand: 1.5 }),
   ],
-  eyes: eyes({ iris: "#3a0208", white: "#d8ccd4", r: 0.015, open: 0.55, tilt: -0.08 }),
+  eyes: gaze({ r: 0.024, iris: "#b8001c", white: "#f4eef4", pupil: 0.3, open: 1 }),
 };
 
 /* ------------------------------------------------------------------ banaspati */
@@ -121,58 +133,47 @@ const ember = (x: number, y: number, z: number, out: Float32Array): void => {
   out[2] = (out[2] ?? 0) * 0.3 + hot * 0.006;
 };
 const BARA = "#8a2408";
-const banasHead: Vec = [0, 1.3, 0.05];
-const banasL: Limb = { shoulder: [-0.19, 1.13, 0], elbow: [-0.32, 0.93, 0.05], wrist: [-0.3, 0.82, 0.24] };
-const banasR: Limb = { shoulder: [0.19, 1.13, 0], elbow: [0.32, 0.93, 0.05], wrist: [0.3, 0.82, 0.24] };
-const flameTuft = (at: Vec, to: Vec, r: number): Prim => cap(at, to, r * 0.72, 0.003, "#e8660a", 0.018);
 
+const banasAt: Vec = [0, 1.02, 0];
+const b3 = (x: number, y: number, z: number): Vec => [banasAt[0] + x, banasAt[1] + y, banasAt[2] + z];
 const banas: Person = {
   flames: [
-    { bone: "head", at: [0, 1.47, -0.04], size: 0.085, color: "#ff7b25" },
-    { bone: "head", at: [-0.085, 1.43, -0.05], size: 0.058, color: "#ff5a1f" },
-    { bone: "head", at: [0.085, 1.43, -0.05], size: 0.058, color: "#ff5a1f" },
-    { bone: "head", at: [0, 1.32, -0.13], size: 0.095, color: "#ff6a1f" },
-    { bone: "body", at: [-0.2, 1.17, -0.06], size: 0.06, color: "#ffb020" },
-    { bone: "body", at: [0.2, 1.17, -0.06], size: 0.06, color: "#ffb020" },
-    { bone: "body", at: [0, 0.42, -0.04], size: 0.07, color: "#ff7b25" },
+    { bone: "head", at: b3(0, 0.33, -0.05), size: 0.13, color: "#ff7b25" },
+    { bone: "head", at: b3(-0.19, 0.24, -0.08), size: 0.09, color: "#ff5a1f" },
+    { bone: "head", at: b3(0.19, 0.24, -0.08), size: 0.09, color: "#ff5a1f" },
+    { bone: "head", at: b3(-0.27, 0.0, -0.1), size: 0.08, color: "#ffb020" },
+    { bone: "head", at: b3(0.27, 0.0, -0.1), size: 0.08, color: "#ffb020" },
+    { bone: "head", at: b3(0, 0.05, -0.26), size: 0.15, color: "#ff6a1f" },
+    { bone: "body", at: [0, 0.55, -0.02], size: 0.1, color: "#ff7b25" },
   ],
   ...base,
-  scale: 1.02,
+  neck: 0.78,
+  scale: 1,
   gait: "melayang",
-  height: 1.55,
+  height: 1.45,
   layers: [
-    toned(ember, lay("head", "glow", 0.0058,
-      ell(banasHead, [0.105, 0.108, 0.105], BARA, { k: 0.02 }),
-      ell([0, 1.245, 0.09], [0.074, 0.048, 0.072], BARA, { k: 0.03 }),
-      line([[-0.082, 1.34, 0.11], [0, 1.322, 0.16], [0.082, 1.34, 0.11]], 0.022, 0.022, "#5a1404", 0.016),
-      cut(ball([-0.04, 1.3, 0.152], 0.03, "#2a0600"), 0.012), cut(ball([0.04, 1.3, 0.152], 0.03, "#2a0600"), 0.012),
-      cut(line([[-0.056, 1.248, 0.138], [0, 1.228, 0.17], [0.056, 1.248, 0.138]], 0.018, 0.018, "#ffb020"), 0.006),
+    // kepala setan api
+    toned(ember, lay("head", "glow", 0.0078,
+      ell(banasAt, [0.245, 0.235, 0.215], BARA, { k: 0.04 }),
+      ell(b3(0, -0.13, 0.07), [0.17, 0.11, 0.15], BARA, { k: 0.06 }),
+      line([b3(-0.19, 0.11, 0.16), b3(-0.07, 0.055, 0.235), b3(0, 0.075, 0.22), b3(0.07, 0.055, 0.235), b3(0.19, 0.11, 0.16)], 0.045, 0.045, "#5a1404", 0.028),
+      ell(b3(0, -0.02, 0.22), [0.05, 0.04, 0.045], "#a82c08", { k: 0.03 }),
+      cut(ball(b3(-0.09, 0.02, 0.225), 0.06, "#2a0600"), 0.018), cut(ball(b3(0.09, 0.02, 0.225), 0.06, "#2a0600"), 0.018),
+      cut(line([b3(-0.14, -0.075, 0.18), b3(-0.06, -0.125, 0.23), b3(0.06, -0.125, 0.23), b3(0.14, -0.075, 0.18)], 0.04, 0.04, "#ffc030"), 0.01),
     )),
-    fine(lay("head", "glow", 0.0036, BOTH.map((s) => ell([s * 0.04, 1.3, 0.132], [0.017, 0.012, 0.012], "#fff08a", { rot: [0, 0, s * 0.35] })))),
-    fine(lay("head", "glow", 0.004, [-0.032, -0.011, 0.011, 0.032].map((x) => cap([x, 1.258, 0.15], [x * 0.94, 1.235, 0.153], 0.006, 0.0012, "#ffe0a0", 0.002)))),
-    // lidah api jadi rambut
-    lay("head", "glow", 0.0066,
-      [-0.085, -0.045, 0, 0.045, 0.085].map((x, i) => flameTuft([x, 1.37, -0.01], [x * 1.9 + (i % 2 ? 0.02 : -0.02), 1.55 - Math.abs(x) * 0.5 + (i % 2) * 0.04, -0.07], 0.045)),
-      BOTH.map((s) => flameTuft([s * 0.085, 1.33, -0.02], [s * 0.19, 1.42, -0.09], 0.038)),
-    ),
-    toned(ember, lay("body", "glow", 0.0092,
-      shaggy(ell([0, 1.07, -0.01], [0.168, 0.14, 0.11], BARA, { k: 0.06 }), 0.012, 24),
-      cap([-0.16, 1.13, -0.01], [0.16, 1.13, -0.01], 0.064, 0.064, BARA, 0.05),
-      shaggy(cap([0, 0.96, -0.01], [0, 0.72, -0.02], 0.096, 0.082, BARA, 0.06), 0.02, 18),
-      shaggy(line([[0, 0.74, -0.02], [0.012, 0.56, -0.03], [-0.03, 0.4, -0.02], [0.03, 0.27, 0]], 0.084, 0.008, "#e8660a", 0.04), 0.022, 20),
-      cap([0, 1.17, 0], [0, 1.23, 0.03], 0.06, 0.055, BARA, 0.03),
-    )),
-    ...[banasL, banasR].flatMap((limb, i): Toned[] => {
-      const bone = i === 0 ? "armL" : "armR";
-      return [
-        toned(ember, lay(bone, "glow", 0.0078,
-          cap(limb.shoulder, limb.elbow, 0.062, 0.043, BARA, 0.02), shaggy(cap(limb.elbow, limb.wrist, 0.045, 0.036, BARA, 0.02), 0.01, 30),
-          ball(limb.wrist, 0.042, BARA, 0.02),
-          [-1, 0, 1].map((k) => cap(limb.wrist, [limb.wrist[0] + k * 0.035, limb.wrist[1] - 0.07, limb.wrist[2] + 0.07], 0.018, 0.004, "#e8660a", 0.012)),
-        )),
-        lay(bone, "glow", 0.0062, flameTuft(limb.elbow, [limb.elbow[0] * 1.35, limb.elbow[1] + 0.07, limb.elbow[2] - 0.09], 0.032), flameTuft(limb.shoulder, [limb.shoulder[0] * 1.55, limb.shoulder[1] + 0.13, -0.08], 0.045)),
-      ];
-    }),
+    fine(lay("head", "glow", 0.005, BOTH.map((s) => ell(b3(s * 0.088, 0.015, 0.19), [0.038, 0.026, 0.026], "#fff6a0", { rot: [0, 0, s * 0.42] })))),
+    fine(lay("head", "gloss", 0.0046, [-0.085, -0.032, 0.032, 0.085].map((x, i) => cap(b3(x, -0.082, 0.222), b3(x * 0.95, -0.13 - (i % 3 === 0 ? 0.02 : 0), 0.235), 0.016, 0.002, "#fff2c0", 0.003)), [-0.05, 0.05].map((x) => cap(b3(x, -0.155, 0.212), b3(x, -0.11, 0.232), 0.013, 0.002, "#fff2c0", 0.003)))),
+    // lidah api di sekeliling kepala
+    toned(grain(0.6, 26), lay("head", "glow", 0.0092, Array.from({ length: 13 }, (_, i) => {
+      const a = -0.55 + (i / 12) * (PI + 1.1);
+      const long = 0.16 + (i % 2) * 0.09 + (i > 3 && i < 9 ? 0.05 : 0);
+      const from = b3(Math.cos(a) * 0.19, Math.sin(a) * 0.18, -0.04);
+      const bend = b3(Math.cos(a) * (0.19 + long * 0.55), Math.sin(a) * (0.18 + long * 0.55) + 0.04, -0.08);
+      const tip = b3(Math.cos(a) * (0.19 + long) + (i % 2 ? 0.04 : -0.04), Math.sin(a) * (0.18 + long) + 0.11, -0.1);
+      return line([from, bend, tip], 0.07, 0.003, i % 3 ? "#7a1c00" : "#a84400", 0.03);
+    }))),
+    // ekor api
+    toned(ember, lay("body", "glow", 0.0092, shaggy(line([[0, 0.82, -0.02], [0.02, 0.66, -0.04], [-0.05, 0.5, -0.03], [0.04, 0.34, 0]], 0.11, 0.006, "#e8660a", 0.05), 0.026, 18))),
   ],
   eyes: [],
 };
@@ -180,16 +181,21 @@ const banas: Person = {
 /* ------------------------------------------------------------------ tuyul */
 
 const HIJAU = "#76925a";
-const tuyulHead: Vec = [0, 1.385, 0.03];
+const tuyulHead: Vec = [0, 1.375, 0.012];
 const tuyulL: Limb = { shoulder: [-0.15, 1.13, 0], elbow: [-0.27, 0.96, 0.02], wrist: [-0.24, 0.86, 0.22] };
 const tuyulR: Limb = { shoulder: [0.15, 1.13, 0], elbow: [0.27, 0.93, -0.01], wrist: [0.27, 0.79, 0.14] };
 
 const tuyul: Person = {
   ...base,
-  scale: 0.66,
   layers: [
-    ...head({ skin: HIJAU, at: tuyulHead, size: 1.5, jaw: 0.9, nose: 1.15, ears: "lancip", mouth: "buka", lips: "#4a5a34", brow: "#3a4a26", frown: 1.3 }),
-    fine(lay("head", "gloss", 0.0045, BOTH.map((s) => cap([s * 0.024, 1.292, 0.165], [s * 0.026, 1.271, 0.174], 0.0075, 0.001, "#e8e0c0", 0.002)))),
+    ...face({ skin: HIJAU, at: tuyulHead, skull: [1.2, 1.08], jaw: 0.85, chin: 0.8, cheek: 1.35, nose: "mancung", mouth: "nyengir", lips: "#4a5a34", eye: 0.031, gap: 0.042, ears: false, brow: { color: "#3a4a26", thick: 1.2, angle: 1, lift: -0.004 } }),
+    // telinga lancip lebar
+    toned(grain(0.15, 60), lay("head", "skin", 0.0056, BOTH.flatMap((s) => [
+      cap([s * 0.1, 1.375, -0.01], [s * 0.235, 1.445, -0.05], 0.036, 0.003, HIJAU, 0.018),
+      cap([s * 0.1, 1.35, -0.01], [s * 0.18, 1.38, -0.035], 0.028, 0.008, HIJAU, 0.016),
+      cut(cap([s * 0.125, 1.382, 0.022], [s * 0.19, 1.418, -0.012], 0.012, 0.004, "#8a4a42"), 0.008),
+    ]))),
+    fine(lay("head", "gloss", 0.0038, BOTH.map((s) => cap([s * 0.016, 1.338, 0.103], [s * 0.018, 1.314, 0.11], 0.0075, 0.001, "#f0e8c8", 0.002)))),
     toned(grain(0.3, 40), lay("body", "skin", 0.0082,
       ell([0, 1.05, -0.02], [0.112, 0.13, 0.084], HIJAU, { k: 0.05 }),
       cap([-0.13, 1.13, -0.02], [0.13, 1.13, -0.02], 0.042, 0.042, HIJAU, 0.04),
@@ -203,7 +209,7 @@ const tuyul: Person = {
     ...arm(1, tuyulR, { skin: HIJAU, sleeve: null, thick: 0.86, claws: "#d8d0b0", hand: 1.2 }),
     ...legs({ skin: HIJAU, pants: null, shoe: "nyeker", spread: 1.45, stride: 0.09, thick: 0.95 }),
   ],
-  eyes: eyes({ at: tuyulHead, size: 1.5, r: 0.022, iris: "#c81408", white: "#ffd23a", open: 0.75, tilt: -0.14 }),
+  eyes: gaze({ at: tuyulHead, r: 0.031, gap: 0.042, iris: "#c81408", white: "#ffd23a", pupil: 0.3, open: 0.9 }),
 };
 
 /* ------------------------------------------------------------------ genderuwo */
@@ -248,7 +254,6 @@ const gende: Person = {
   shoulder: gShoulder,
   hip: gHip,
   height: 1.6,
-  scale: 1.3,
   budget: 16000,
   layers: [
     // muka
@@ -259,12 +264,15 @@ const gende: Person = {
       cut(ball([-0.043, 1.378, 0.212], 0.028, "#180a08"), 0.012), cut(ball([0.043, 1.378, 0.212], 0.028, "#180a08"), 0.012),
       ell([0, 1.345, 0.228], [0.042, 0.03, 0.03], shade(MUKA, 1.08), { k: 0.022 }),
       cut(ball([-0.019, 1.335, 0.258], 0.011, "#160806"), 0.004), cut(ball([0.019, 1.335, 0.258], 0.011, "#160806"), 0.004),
-      cut(line([[-0.068, 1.31, 0.215], [0, 1.294, 0.252], [0.068, 1.31, 0.215]], 0.019, 0.019, "#3a0808"), 0.006),
+      cut(ell([0, 1.272, 0.222], [0.066, 0.05, 0.062], "#4a0a0c"), 0.012),
     )),
+    // rahang bawah mangap
+    toned(grain(0.45, 38), lay("head", "skin", 0.0062, line([[-0.072, 1.262, 0.17], [-0.04, 1.212, 0.215], [0, 1.202, 0.228], [0.04, 1.212, 0.215], [0.072, 1.262, 0.17]], 0.022, 0.022, MUKA, 0.016))),
+    fine(lay("head", "matte", 0.0062, ell([0, 1.262, 0.168], [0.062, 0.052, 0.035], "#38060a"), ell([0, 1.232, 0.2], [0.036, 0.014, 0.032], "#a8303a", { k: 0.008 }))),
     fine(lay("head", "glow", 0.0042, BOTH.map((s) => ell([s * 0.043, 1.378, 0.192], [0.02, 0.012, 0.014], "#ff3a10", { rot: [0, 0, s * 0.3] })))),
-    fine(lay("head", "gloss", 0.0045, BOTH.flatMap((s): Prim[] => [cap([s * 0.046, 1.287, 0.228], [s * 0.052, 1.345, 0.245], 0.013, 0.002, "#e8dcb8", 0.003), cap([s * 0.02, 1.318, 0.246], [s * 0.022, 1.294, 0.25], 0.008, 0.002, "#d8cca8", 0.002)]))),
+    fine(lay("head", "gloss", 0.0045, BOTH.flatMap((s): Prim[] => [cap([s * 0.046, 1.222, 0.228], [s * 0.052, 1.292, 0.25], 0.014, 0.002, "#f0e4c0", 0.003), cap([s * 0.03, 1.312, 0.246], [s * 0.032, 1.262, 0.252], 0.012, 0.002, "#f0e4c0", 0.002), cap([s * 0.01, 1.308, 0.254], [s * 0.01, 1.288, 0.256], 0.007, 0.003, "#e8dcb8", 0.002)]))),
     // tanduk melengkung
-    toned(grain(0.5, 55), lay("head", "gloss", 0.0068, BOTH.map((s) => line([[s * 0.072, 1.465, 0.1], [s * 0.17, 1.52, 0.075], [s * 0.215, 1.6, 0.085], [s * 0.19, 1.685, 0.12]], 0.035, 0.005, "#a8946c", 0.01)))),
+    toned(grain(0.5, 55), lay("head", "gloss", 0.0068, BOTH.map((s) => line([[s * 0.072, 1.465, 0.1], [s * 0.17, 1.52, 0.075], [s * 0.215, 1.6, 0.085], [s * 0.19, 1.685, 0.12]], 0.035, 0.005, "#c8b48c", 0.01)))),
     // surai dan cambang
     toned(fur, lay("head", "hair", 0.0098,
       shaggy(ell([0, 1.42, 0.035], [0.148, 0.13, 0.125], BULU, { k: 0.03 }), 0.035, 30),
@@ -300,4 +308,10 @@ const gende: Person = {
   eyes: [],
 };
 
-export const HANTU = { pocong, kunti, banas, tuyul, gende };
+export const HANTU = {
+  pocong: reshape(pocong, { ...DEWASA, legs: 0.84, torso: 0.86, wide: 1.06, head: 1.42 }),
+  kunti: reshape(kunti, { ...DEWASA, legs: 0.84, wide: 1.0, head: 1.38, arms: 0.94, size: 1.02 }),
+  banas: reshape(banas, { legs: 1, torso: 1, wide: 1, head: 1, arms: 1, size: 1 }),
+  tuyul: reshape(tuyul, { legs: 0.52, torso: 0.7, wide: 0.98, head: 1.62, arms: 0.7, size: 0.8 }),
+  gende: reshape(gende, { legs: 0.74, torso: 0.96, wide: 1.06, head: 1.38, arms: 0.95, size: 1.22 }),
+};

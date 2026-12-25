@@ -97,7 +97,7 @@ const toward = (out: Float32Array, color: Vec, t: number): void => {
 export const grain = (strength = 0.18, freq = 46): Tone => (x, y, z, out) => scale(out, 1 - strength / 2 + strength * noise(x * freq, y * freq, z * freq));
 
 /** Kotak-kotak sarung. */
-export function plaid(dark: string, light: string, step = 0.07): Tone {
+export function plaid(dark: string, light: string, step = 0.11): Tone {
   const d = linearOf(dark);
   const l = linearOf(light);
   return (x, y, z, out) => {
@@ -120,13 +120,11 @@ export function batik(gold: string, dark: string): Tone {
   const d = linearOf(dark);
   return (x, y, z, out) => {
     const u = Math.atan2(z, x) * 0.13;
-    const slant = (((u + y) / 0.085) % 1 + 1) % 1;
-    if (slant < 0.2) toward(out, d, 0.7);
-    const cx = (((u - y * 0.2) / 0.06) % 1 + 1) % 1 - 0.5;
-    const cy = ((y / 0.06) % 1 + 1) % 1 - 0.5;
-    const r = Math.hypot(cx, cy);
-    if (r < 0.2 || (r > 0.3 && r < 0.4 && slant > 0.45)) toward(out, g, 0.75);
-    scale(out, 0.9 + 0.2 * noise(x * 70, y * 70, z * 70));
+    // pita miring lebar (parang), pinggirnya halus biar nggak pecah jadi serpihan
+    const wave = Math.sin(((u + y) / 0.13) * Math.PI * 2);
+    toward(out, d, Math.max(0, Math.min(1, (wave - 0.1) * 1.6)) * 0.75);
+    toward(out, g, Math.max(0, Math.min(1, (-wave - 0.55) * 2.6)) * 0.75);
+    scale(out, 0.94 + 0.12 * noise(x * 30, y * 30, z * 30));
   };
 }
 
@@ -329,7 +327,7 @@ export function arm(s: Side, limb: Limb, o: { skin: string; sleeve: string | nul
     }
     layers.push(toned(grain(0.2, 70), lay(armOf(s), "cloth", 0.0078, cloth)));
   }
-  layers.push(...hand(s, limb, o.skin, { fist: o.fist ?? false, size: o.hand ?? t, claws: o.claws ?? null }));
+  layers.push(...hand(s, limb, o.skin, { fist: o.fist ?? false, size: o.hand ?? t * 1.32, claws: o.claws ?? null }));
   return layers;
 }
 
