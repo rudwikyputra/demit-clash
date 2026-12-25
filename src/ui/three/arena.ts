@@ -1,23 +1,30 @@
 import {
-  AdditiveBlending, CanvasTexture, Color, DodecahedronGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
-  MeshToonMaterial, PlaneGeometry, PointLight, Quaternion, SRGBColorSpace, Vector3, Euler,
+  AdditiveBlending, BufferAttribute, CanvasTexture, Color, DodecahedronGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, OctahedronGeometry, PlaneGeometry, PointLight, Quaternion, SRGBColorSpace, Vector3, Euler,
 } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { makeRng } from "../../engine/rng.ts";
 import type { Origin } from "../../engine/types.ts";
 import { Bag, box, capsule, cone, dome, lathe, type Materials, meshOf, ring, sphere, tube } from "./builder.ts";
 import { cellX, cellZ } from "./layout.ts";
+import { smooth } from "./motion.ts";
 
 const PI = Math.PI;
 const GROUND_W = 30;
 const GROUND_D = 36;
+/** panggung lapangan: separuh lebar, separuh panjang, dan tingginya dari tanah sekitar */
+const STAGE_X = 4.8;
+const STAGE_Z = 6.1;
+const DROP = 0.75;
 
 export interface Arena {
   root: Group;
   /** hiasan tinggi di tiap ujung; yang di sisi kamera disembunyiin biar nggak nutupin */
   tallHantu: Group;
   tallVillage: Group;
-  flames: Mesh[];
   lights: PointLight[];
+  /** gerakin api, rumput, dan kunang-kunang */
+  tick: (now: number) => void;
 }
 
 function groundTexture(theme: Theme): CanvasTexture {
@@ -94,8 +101,8 @@ export function disposeArena(arena: Arena, mats: Materials): void {
     if (!(o instanceof Mesh)) return;
     o.geometry.dispose();
     const material = o.material;
-    if (material === mats.toon || material === mats.outline) return;
-    if (material instanceof MeshToonMaterial) {
+    if (material === mats.prop) return;
+    if (material instanceof MeshStandardMaterial) {
       material.map?.dispose();
       material.dispose();
     } else if (material instanceof MeshBasicMaterial) material.dispose();
@@ -103,22 +110,63 @@ export function disposeArena(arena: Arena, mats: Materials): void {
   });
 }
 
-/** Tinggi tanah: rata di lapangan, berbukit di luarnya. */
-export function groundHeight(x: number, z: number): number {
-  const out = Math.max(0, Math.abs(x) - 4.9) + Math.max(0, Math.abs(z) - 6.2);
-  if (out <= 0) return 0;
-  return Math.min(2.4, out * out * 0.11) * (1 + 0.35 * Math.sin(x * 1.3) * Math.cos(z * 0.9));
+const outside = (x: number, z: number): number => Math.max(0, Math.abs(x) - STAGE_X) + Math.max(0, Math.abs(z) - STAGE_Z);
+
+/** Tanah di sekeliling panggung: lebih rendah, terus berbukit makin jauh. */
+function terrain(x: number, z: number): number {
+  const out = Math.max(0, outside(x, z) - 0.9);
+  return -DROP + Math.min(3, out * out * 0.13) * (1 + 0.35 * Math.sin(x * 1.3) * Math.cos(z * 0.9));
 }
 
-function ground(ramp: MeshToonMaterial["gradientMap"], theme: Theme): Mesh {
-  const geo = new PlaneGeometry(GROUND_W, GROUND_D, 60, 72);
-  geo.rotateX(-PI / 2);
-  const pos = geo.getAttribute("position");
-  for (let i = 0; i < pos.count; i++) pos.setY(i, groundHeight(pos.getX(i), pos.getZ(i)));
-  geo.computeVertexNormals();
-  const mesh = new Mesh(geo, new MeshToonMaterial({ map: groundTexture(theme), gradientMap: ramp }));
-  mesh.receiveShadow = true;
-  return mesh;
+/** Tinggi tempat naruh hiasan: rata di atas panggung, ngikut tanah di luarnya. */
+export function groundHeight(x: number, z: number): number {
+  return outside(x, z) <= 0 ? 0 : terrain(x, z);
+}
+
+/** Tanah sekitar (redup di deket tembok) dan lantai panggung, pake satu gambar yang sama. */
+function ground(theme: Theme): Group {
+  const texture = groundTexture(theme);
+  const material = new MeshStandardMaterial({ map: texture, bumpMap: texture, bumpScale: 1.4, roughness: 0.95, metalness: 0, vertexColors: true });
+  const sheet = (width: number, depth: number, sx: number, sz: number, height: (x: number, z: number) => number, shade: (x: number, z: number) => number): Mesh => {
+    const geo = new PlaneGeometry(width, depth, sx, sz);
+    geo.rotateX(-PI / 2);
+    const pos = geo.getAttribute("position");
+    const uv = geo.getAttribute("uv");
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      pos.setY(i, height(x, z));
+      uv.setXY(i, x / GROUND_W + 0.5, 0.5 - z / GROUND_D);
+      colors.fill(shade(x, z), i * 3, i * 3 + 3);
+    }
+    geo.setAttribute("color", new BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    const mesh = new Mesh(geo, material);
+    mesh.receiveShadow = true;
+    return mesh;
+  };
+  const group = new Group();
+  group.add(
+    sheet(GROUND_W, GROUND_D, 60, 72, terrain, (x, z) => 0.3 + 0.5 * smooth(outside(x, z) / 2.2)),
+    sheet(STAGE_X * 2, STAGE_Z * 2, 24, 30, () => 0, (x, z) => 1.08 - 0.4 * smooth((Math.max(Math.abs(x) - STAGE_X, Math.abs(z) - STAGE_Z) + 0.9) / 0.9)),
+  );
+  return group;
+}
+
+/** Tembok batu pinggir panggung: yang bikin lapangannya kerasa tebel. */
+function walls(b: Bag, theme: Theme, rnd: () => number): void {
+  const stone = (x: number, z: number, w: number, d: number): void => {
+    const tone = `#${new Color(theme.stones[z < 0 ? 0 : 1]).multiplyScalar(0.55).getHexString()}`;
+    b.add(box(w, DROP + 0.2, d, 0.08), { c: tone, tex: "batu", at: [x, -DROP / 2 - 0.12, z] });
+    b.add(box(w * 1.05 + 0.04, 0.16, d * 1.05 + 0.04, 0.06), { c: tone, at: [x, -0.07 + rnd() * 0.03, z] });
+  };
+  for (let z = -STAGE_Z + 0.5; z < STAGE_Z; z += 1.02) {
+    for (const s of [-1, 1]) stone(s * (STAGE_X + 0.14), z, 0.34, 0.96);
+  }
+  for (let x = -STAGE_X + 0.48; x < STAGE_X; x += 0.96) {
+    for (const s of [-1, 1]) stone(x, s * (STAGE_Z + 0.14), 0.9, 0.34);
+  }
 }
 
 function grave(b: Bag, x: number, z: number, tilt: number, s: number): void {
@@ -363,8 +411,8 @@ const THEMES: Record<Origin, Theme> = {
       }
       low.add(sphere(0.17), { c: "#f1e3bd", at: [-5.1, 0.14, -1] });
       for (const s of [-1, 1]) low.add(sphere(0.045), { c: "#190d2b", at: [-5.1 + s * 0.06, 0.17, -0.85] });
-      fence(low, -5.9, 5.9, 8);
-      fence(low, 4.3, 5.9, 8);
+      fence(low, -6.3, 6.75, 8);
+      fence(low, 4.7, 6.75, 8);
       for (const [x, z] of [[-5.5, 4.6], [5.55, 3.1], [-5.8, 1.6], [5.9, 6.5]] as const) banana(low, x, z);
 
       beringin(far, -4.4, -8.3);
@@ -405,8 +453,8 @@ const THEMES: Record<Origin, Theme> = {
       for (const [x, z, s] of [[-5.25, -4.8, 1], [5.25, -4.8, 1], [-5.35, -1.8, 0.85], [5.35, -1.8, 0.85], [-5.25, 4.2, 0.95], [5.25, 4.2, 0.95], [-2.6, -6.5, 0.8], [2.6, -6.5, 0.8]] as const) {
         stoneLantern(low, x, z, s);
       }
-      fence(low, -5.9, 5.9, 8);
-      fence(low, 4.3, 5.9, 8);
+      fence(low, -6.3, 6.75, 8);
+      fence(low, 4.7, 6.75, 8);
       for (const [x, z] of [[-5.8, 1.7], [6, 1.2], [-6.1, 6.4], [6.1, 6.6]] as const) bamboo(low, x, z);
 
       torii(far, 0, -7.9, 1.05);
@@ -468,7 +516,7 @@ export function buildArena(mats: Materials, world: Origin): Arena {
   const root = new Group();
   const tallHantu = new Group();
   const tallVillage = new Group();
-  root.add(ground(mats.toon.gradientMap, theme), tallHantu, tallVillage);
+  root.add(ground(theme), tallHantu, tallVillage);
   const rnd = makeRng(41);
   const low = new Bag();
   const hantu = new Bag();
@@ -487,13 +535,14 @@ export function buildArena(mats: Materials, world: Origin): Arena {
       low.add(new DodecahedronGeometry(0.16 + rnd() * 0.09), { c: theme.stones[s < 0 ? 0 : 1], tex: "batu", at: [x + rnd() * 0.1, 0.03, s * (5.75 + rnd() * 0.15)], rot: [rnd(), rnd() * 3, rnd()], size: [1, 0.6, 1] });
     }
   }
+  walls(low, theme, rnd);
   theme.build({ low, far: hantu, near: village, farWindows, nearWindows });
   // obor di kanan kiri jalan
   const flames: Mesh[] = [];
   const lights: PointLight[] = [];
   const flameMat = new MeshBasicMaterial({ color: theme.flame, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false });
   const coreMat = new MeshBasicMaterial({ color: theme.core });
-  for (const x of [-4.95, 4.95]) {
+  for (const x of [-4.55, 4.55]) {
     low.add(tube(0.07, 0.09, 1.15, 8), { tex: "kayu", at: [x, 0.55, 0] });
     low.add(tube(0.17, 0.1, 0.16, 10), { c: "#7a4a22", at: [x, 1.16, 0] });
     for (const [r, h, mat] of [[0.17, 0.46, flameMat], [0.08, 0.26, coreMat]] as const) {
@@ -519,29 +568,87 @@ export function buildArena(mats: Materials, world: Origin): Arena {
   low.add(ring(0.5, 0.02), { c: "#7d6046", at: [0, 0.01, 0], rot: [PI / 2, 0, 0] });
   low.add(lathe([[0.01, 0], [0.28, 0], [0.2, 0.1], [0.01, 0.12]], 10), { tex: "batu", at: [-4.6, 0, 6.1] });
 
-  root.add(meshOf(low, mats, false));
-  tallHantu.add(meshOf(hantu, mats, false));
-  tallVillage.add(meshOf(village, mats, false));
+  root.add(meshOf(low, mats.prop));
+  tallHantu.add(meshOf(hantu, mats.prop));
+  tallVillage.add(meshOf(village, mats.prop));
   for (const [bag, parent] of [[farWindows, tallHantu], [nearWindows, tallVillage]] as const) {
     if (!bag.empty) parent.add(new Mesh(bag.geometry(), new MeshBasicMaterial({ color: new Color("#ffcf66") })));
   }
-
-  // rumput kecil di pinggir, satu kali gambar buat semuanya
-  const blade = new InstancedMesh(cone(0.05, 0.3, 4), new MeshToonMaterial({ color: "#ffffff", gradientMap: mats.toon.gradientMap }), 260);
-  const m = new Matrix4();
-  for (let i = 0; i < blade.count; i++) {
-    const x = (rnd() < 0.5 ? -1 : 1) * (4.65 + rnd() * 2.8);
-    const z = -8 + rnd() * 16;
-    m.compose(new Vector3(x, groundHeight(x, z) + 0.12, z), new Quaternion().setFromEuler(new Euler((rnd() - 0.5) * 0.6, 0, (rnd() - 0.5) * 0.6)), new Vector3(1, 0.6 + rnd(), 1));
-    blade.setMatrixAt(i, m);
-    blade.setColorAt(i, new Color((z < 0 ? theme.farGrass : theme.nearGrass)[i % 2]));
-  }
-  root.add(blade);
+  const wind = { value: 0 };
+  root.add(grass(theme, rnd, wind));
+  const bugs = fireflies(theme, rnd);
+  root.add(bugs.mesh);
   // nggak usah diitung ulang tiap frame
   const moving = new Set<unknown>(flames);
   root.traverse((o) => {
     o.updateMatrix();
     o.matrixAutoUpdate = moving.has(o);
   });
-  return { root, tallHantu, tallVillage, flames, lights };
+  const tick = (now: number): void => {
+    wind.value = now;
+    flames.forEach((f, i) => f.scale.set(1 + Math.sin(now * 11 + i) * 0.12, 1 + Math.sin(now * 9 + i * 1.7) * 0.22, 1));
+    lights.forEach((l, i) => (l.intensity = 7 + Math.sin(now * 13 + i * 3) * 1.1));
+    bugs.tick(now);
+  };
+  return { root, tallHantu, tallVillage, lights, tick };
+}
+
+/** Rumput tiga helai yang goyang ketiup angin, sekali gambar buat semuanya. */
+function grass(theme: Theme, rnd: () => number, wind: { value: number }): InstancedMesh {
+  const blades = [-0.5, 0, 0.5].map((lean) => cone(0.035, 0.26, 3).translate(0, 0.13, 0).rotateZ(lean).translate(lean * 0.06, 0, 0));
+  const geo = mergeGeometries(blades, false);
+  for (const blade of blades) blade.dispose();
+  const material = new MeshStandardMaterial({ color: "#ffffff", roughness: 0.9 });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms["wind"] = wind;
+    shader.vertexShader = `uniform float wind;\n${shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\n  transformed.x += sin(wind * 1.9 + instanceMatrix[3].x * 1.7 + instanceMatrix[3].z) * transformed.y * transformed.y * 1.6;",
+    )}`;
+  };
+  material.customProgramCacheKey = () => "rumput";
+  const mesh = new InstancedMesh(geo, material, 420);
+  mesh.receiveShadow = true;
+  const m = new Matrix4();
+  for (let i = 0; i < mesh.count; i++) {
+    const side = rnd() < 0.5 ? -1 : 1;
+    // sebagian di pinggir atas panggung, sisanya di tanah bawah
+    const onStage = i < 130;
+    const x = onStage ? side * (4.2 + rnd() * 0.55) : side * (5.25 + rnd() * 2.8);
+    const z = onStage ? -5.8 + rnd() * 11.6 : -9 + rnd() * 18;
+    const size = (onStage ? 0.55 : 0.9) + rnd() * 0.7;
+    m.compose(new Vector3(x, groundHeight(x, z), z), new Quaternion().setFromEuler(new Euler(0, rnd() * PI, 0)), new Vector3(size, size, size));
+    mesh.setMatrixAt(i, m);
+    mesh.setColorAt(i, new Color((z < 0 ? theme.farGrass : theme.nearGrass)[i % 2]));
+  }
+  return mesh;
+}
+
+/** Kunang-kunang (di dunia lain jadi serpihan cahaya) yang ngambang di sekeliling lapangan. */
+function fireflies(theme: Theme, rnd: () => number): { mesh: InstancedMesh; tick: (now: number) => void } {
+  const mesh = new InstancedMesh(
+    new OctahedronGeometry(0.045, 1),
+    new MeshBasicMaterial({ color: theme.core, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false }),
+    34,
+  );
+  mesh.frustumCulled = false;
+  const homes = Array.from({ length: mesh.count }, () => ({
+    x: (rnd() < 0.5 ? -1 : 1) * (3.6 + rnd() * 3), y: 0.3 + rnd() * 2, z: -7 + rnd() * 14, phase: rnd() * PI * 2,
+  }));
+  const m = new Matrix4();
+  const still = new Quaternion();
+  const tick = (now: number): void => {
+    homes.forEach((h, i) => {
+      const glow = 0.5 + 0.9 * Math.max(0, Math.sin(now * 1.7 + h.phase * 3));
+      m.compose(
+        new Vector3(h.x + Math.sin(now * 0.6 + h.phase) * 0.5, h.y + Math.sin(now * 0.9 + h.phase * 2) * 0.25, h.z + Math.cos(now * 0.5 + h.phase) * 0.5),
+        still,
+        new Vector3(glow, glow, glow),
+      );
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+  tick(0);
+  return { mesh, tick };
 }

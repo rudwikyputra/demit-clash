@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pratinjau visual Hantu vs Penjaga</title>
+<style>
+:root{color-scheme:dark;--bg:#120b28;--panel:#261a4d;--line:#46357f;--text:#f7f3ff;--muted:#c3b8e8;--go:#7dffb4}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font:500 14px/1.4 system-ui,-apple-system,Roboto,sans-serif;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+main{max-width:460px;margin:0 auto;height:100vh;height:100dvh;display:flex;flex-direction:column;gap:6px;padding:6px 8px 8px}
+.row{display:flex;gap:6px}
+button{flex:1;border:2px solid var(--line);border-bottom-width:4px;border-radius:12px;background:var(--panel);color:var(--text);font:600 14px system-ui,sans-serif;padding:8px 6px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--go);background:#3f2e7a}
+button:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+#stage{flex:1;min-height:0;position:relative;overflow:hidden;border-radius:18px;background:#2c2450}
+#field,#labels{position:absolute;inset:0;width:100%;height:100%;display:block}
+#field{touch-action:none}#labels{pointer-events:none}
+#fps{position:absolute;right:8px;top:6px;font:600 11px system-ui;color:var(--muted);background:rgba(18,9,42,.6);border-radius:99px;padding:1px 8px;pointer-events:none}
+#title{position:absolute;left:0;right:0;bottom:8px;text-align:center;pointer-events:none;text-shadow:0 2px 6px #000}
+#title b{display:block;font-size:19px}#title span{color:var(--muted);font-size:12.5px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<div class="row" id="modes">
+<button type="button" data-mode="perang" aria-pressed="true">Perang</button>
+<button type="button" data-mode="karakter" aria-pressed="false">Lihat karakter</button>
+</div>
+<div id="stage"><canvas id="field" aria-label="Lapangan 3D"></canvas><canvas id="labels" aria-hidden="true"></canvas><span id="fps"></span><div id="title" hidden><b id="name"></b><span id="desc"></span></div></div>
+<div class="row" id="show-controls" hidden>
+<button type="button" id="prev">‹ Sebelumnya</button>
+<button type="button" id="act">Gerak: diam</button>
+<button type="button" id="fusion" aria-pressed="false">Fusion</button>
+<button type="button" id="next">Berikutnya ›</button>
+</div>
+<div class="row" id="worlds">
+<button type="button" data-world="nusantara" aria-pressed="true">Kampung</button>
+<button type="button" data-world="jepang" aria-pressed="false">Yokai</button>
+<button type="button" data-world="eropa" aria-pressed="false">Kastil</button>
+<button type="button" id="quality" aria-pressed="true">Grafis tinggi</button>
+</div>
+</main>
+<script>/*SCRIPT*/</script>
+</body>
+</html>

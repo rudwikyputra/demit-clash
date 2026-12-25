@@ -7,6 +7,7 @@
     "lint": "eslint src tests tools",
     "test": "node --test tests/*.test.ts",
     "build": "node tools/build.mjs",
+    "preview": "node tools/preview.mjs",
     "balance": "node tools/balance.ts",
     "check": "npm run typecheck && npm run lint && npm test && npm run build"
   },

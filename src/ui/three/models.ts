@@ -1,5 +1,6 @@
-import { Group, Mesh, MeshBasicMaterial } from "three";
+import { Group, Mesh } from "three";
 import type { UnitKind } from "../../engine/types.ts";
+import { specOf } from "../../engine/units.ts";
 import { Bag, box, capsule, cone, dome, lathe, meshOf, ring, sphere, tube, type Materials, type V3 } from "./builder.ts";
 import { EXTRA } from "./models-extra.ts";
 import { arm, bigEars, blush, bowl, broom, brows, cap, curlers, eyes, flame, FUR, GHOUL, grin, headband, helmet, horns, leg, longHair, PALE, peci, PI, potLid, shroudKnot, SKIN, SKIN_DARK, SKIN_LIGHT, tasbih, torso, towel, type Bags, type Design, type Rig } from "./parts.ts";
@@ -286,31 +287,42 @@ function crown(b: Bag): void {
   }
 }
 
-function group(parent: Group, at: V3): Group {
+function group(parent: Group, name: string, at: V3): Group {
   const g = new Group();
+  g.name = name;
   g.position.set(at[0], at[1], at[2]);
   parent.add(g);
   return g;
 }
 
-/** Model satu bidak. Hasil fusion: badan `kind`, ditempelin ciri khas `mate`. */
-export function buildModel(kind: UnitKind, mate: UnitKind | null, mats: Materials): Rig {
+const PARTS = ["body", "head", "armL", "armR", "legL", "legR"] as const;
+type PartName = (typeof PARTS)[number];
+
+/** Model yang udah jadi, dipake ulang: bentuknya cuma dirakit sekali per karakter. */
+const cache = new Map<string, { root: Group; height: number; gait: Rig["gait"] }>();
+const CACHE_MAX = 48;
+
+function assemble(kind: UnitKind, mate: UnitKind | null, mats: Materials): { root: Group; height: number; gait: Rig["gait"] } {
   const design = DESIGNS[kind];
   const root = new Group();
-  const body = group(root, [0, 0, 0]);
+  const body = group(root, "body", [0, 0, 0]);
   const scale = design.scale * (mate ? 1.16 : 1);
   root.scale.setScalar(scale);
   const [sx, sy, sz] = design.shoulder;
   const [hx, hy, hz] = design.hip;
+  const at: Record<PartName, V3> = {
+    body: [0, 0, 0], head: [0, design.head, 0], armL: [-sx, sy, sz], armR: [sx, sy, sz], legL: [-hx, hy, hz], legR: [hx, hy, hz],
+  };
   const rig: Rig = {
     root,
     body,
-    head: group(body, [0, design.head, 0]),
-    armL: group(body, [-sx, sy, sz]),
-    armR: group(body, [sx, sy, sz]),
-    legL: group(root, [-hx, hy, hz]),
-    legR: group(root, [hx, hy, hz]),
+    head: group(body, "head", at.head),
+    armL: group(body, "armL", at.armL),
+    armR: group(body, "armR", at.armR),
+    legL: group(root, "legL", at.legL),
+    legR: group(root, "legR", at.legR),
     flames: [],
+    eyes: null,
     height: (design.head + 0.62) * scale,
     gait: design.gait,
   };
@@ -318,23 +330,53 @@ export function buildModel(kind: UnitKind, mate: UnitKind | null, mats: Material
   design.build(bags, rig);
   if (mate === kind) crown(bags.head);
   else if (mate) DESIGNS[mate].gear(bags, rig);
-  const targets: [Bag, Group][] = [
-    [bags.body, rig.body], [bags.head, rig.head], [bags.armL, rig.armL], [bags.armR, rig.armR], [bags.legL, rig.legL], [bags.legR, rig.legR],
-  ];
-  for (const [bag, parent] of targets) {
-    if (!bag.empty) parent.add(meshOf(bag, mats));
+  const eyes = bags.head.eyes;
+  const occluders: [Bag, V3][] = PARTS.map((name) => [bags[name], at[name]]);
+  if (eyes) occluders.push([eyes.bag, [0, design.head + eyes.y, 0]]);
+  Bag.occlude(occluders);
+  const material = mats.unit[specOf(kind, mate).side];
+  for (const name of PARTS) {
+    if (!bags[name].empty) rig[name].add(meshOf(bags[name], material));
   }
+  if (eyes) group(rig.head, "eyes", [0, eyes.y, 0]).add(meshOf(eyes.bag, material));
   // tangan agak kebuka biar nggak nempel badan
   rig.armL.rotation.z = -0.22;
   rig.armR.rotation.z = 0.22;
-  return rig;
+  return { root, height: rig.height, gait: rig.gait };
 }
 
-export function disposeModel(rig: Rig): void {
-  rig.root.traverse((o) => {
-    if (o instanceof Mesh && o.name !== "outline") o.geometry.dispose();
-  });
-  for (const f of rig.flames) {
-    if (f.material instanceof MeshBasicMaterial) f.material.dispose();
+function release(): void {
+  // aman walau masih ada yang nampil: three.js ngunggah ulang kalau digambar lagi
+  for (const { root } of cache.values()) {
+    root.traverse((o) => {
+      if (o instanceof Mesh) o.geometry.dispose();
+    });
   }
+  cache.clear();
+}
+
+/** Model satu bidak. Hasil fusion: badan `kind`, ditempelin ciri khas `mate`. */
+export function buildModel(kind: UnitKind, mate: UnitKind | null, mats: Materials): Rig {
+  const key = `${kind}+${mate ?? ""}`;
+  let made = cache.get(key);
+  if (!made) {
+    if (cache.size >= CACHE_MAX) release();
+    made = assemble(kind, mate, mats);
+    cache.set(key, made);
+  }
+  const root = made.root.clone(true);
+  const part = (name: string): Group => {
+    const found = root.getObjectByName(name);
+    if (!(found instanceof Group)) throw new Error(`bagian ${name} nggak ada`);
+    return found;
+  };
+  const flames: Mesh[] = [];
+  root.traverse((o) => {
+    if (o instanceof Mesh && o.userData["flame"] === true) flames.push(o);
+  });
+  const eyes = root.getObjectByName("eyes");
+  return {
+    root, body: part("body"), head: part("head"), armL: part("armL"), armR: part("armR"), legL: part("legL"), legR: part("legR"),
+    flames, eyes: eyes instanceof Group ? eyes : null, height: made.height, gait: made.gait,
+  };
 }

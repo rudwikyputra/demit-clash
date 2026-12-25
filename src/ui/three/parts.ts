@@ -14,6 +14,8 @@ export interface Rig {
   legR: Group;
   /** api yang berkedip */
   flames: Mesh[];
+  /** mata, digepengin pas kedip */
+  eyes: Group | null;
   height: number;
   gait: "jalan" | "loncat" | "melayang";
 }
@@ -42,10 +44,11 @@ export interface Design {
 
 /** Mata besar kartun: putih, pupil, kilau. Posisi relatif tengah kepala. */
 export function eyes(b: Bag, gap: number, y: number, z: number, r: number, white = "#ffffff", pupil = "#190d2b"): void {
+  const lids = b.lids(y);
   for (const s of [-1, 1]) {
-    b.add(sphere(r), { c: white, at: [s * gap, y, z], size: [1, 1.12, 0.6] });
-    b.add(sphere(r * 0.52), { c: pupil, at: [s * gap * 0.92, y - r * 0.06, z + r * 0.5], size: [1, 1.1, 0.6] });
-    b.add(sphere(r * 0.17), { c: "#ffffff", at: [s * gap * 0.92 + r * 0.2, y + r * 0.24, z + r * 0.82] });
+    lids.add(sphere(r), { c: white, at: [s * gap, 0, z], size: [1, 1.12, 0.6] });
+    lids.add(sphere(r * 0.52), { c: pupil, at: [s * gap * 0.92, -r * 0.06, z + r * 0.5], size: [1, 1.1, 0.6] });
+    lids.add(sphere(r * 0.17), { c: "#ffffff", at: [s * gap * 0.92 + r * 0.2, r * 0.24, z + r * 0.82] });
   }
 }
 
@@ -174,7 +177,7 @@ export function horns(b: Bag, y: number): void {
 export function flame(rig: Rig, parent: Group, at: V3, size: number, color: string): void {
   const mesh = new Mesh(cone(size, size * 2.6, 8), new MeshBasicMaterial({ color, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false }));
   mesh.position.set(at[0], at[1] + size, at[2]);
-  mesh.userData.size = 1;
+  mesh.userData["flame"] = true;
   parent.add(mesh);
   rig.flames.push(mesh);
 }

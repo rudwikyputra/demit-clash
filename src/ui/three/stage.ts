@@ -1,15 +1,18 @@
 import {
-  AdditiveBlending, CanvasTexture, CircleGeometry, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial,
-  MeshToonMaterial, PCFShadowMap, PerspectiveCamera, Scene, SphereGeometry, Sprite, SRGBColorSpace, Vector3, WebGLRenderer, RingGeometry,
+  AdditiveBlending, BackSide, BufferAttribute, CanvasTexture, CircleGeometry, Color, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight,
+  Mesh, MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator,
+  RingGeometry, Scene, SphereGeometry, Sprite, SRGBColorSpace, Vector3, WebGLRenderer, type WebGLRenderTarget,
 } from "three";
 import { type Battle, type BattleEvent, type Fighter, FREEZE_SECONDS, METEOR_FALL, TICK } from "../../engine/battle.ts";
 import { type Army, type Cell, COLS, type Origin, ROWS, type Side, type UnitKind } from "../../engine/types.ts";
-import { specOf } from "../../engine/units.ts";
+import { type AttackStyle, specOf } from "../../engine/units.ts";
 import { type Arena, buildArena, disposeArena } from "./arena.ts";
 import { createMaterials, type Materials } from "./builder.ts";
 import { Effects, type Point } from "./fx.ts";
 import { BOARD, cellPos, cellX, cellZ } from "./layout.ts";
-import { buildModel, disposeModel, type Rig } from "./models.ts";
+import { buildModel, type Rig } from "./models.ts";
+import { ATTACK_SECONDS, damp, drop, smooth, type Spring, spring, springStep } from "./motion.ts";
+import { applyPose } from "./pose.ts";
 
 const SIDE_COLOR: Record<Side, string> = { hantu: "#c79bff", penjaga: "#ffb347" };
 const FUSION_COLOR: Record<Side, string> = { hantu: "#c07bff", penjaga: "#ffd34d" };
@@ -24,6 +27,7 @@ const PAD: Record<Tone, [string, number]> = {
 };
 
 export type Quality = "tinggi" | "hemat";
+export type Demo = "diam" | "jalan" | "serang";
 export type PickMode = "petak" | "badan" | "campur";
 
 interface View {
@@ -39,8 +43,15 @@ interface View {
   attackAt: number;
   attackDx: number;
   attackDz: number;
-  melee: boolean;
+  style: AttackStyle;
   hitAt: number;
+  /** arah pukulan terakhir yang kena dia */
+  hurtDx: number;
+  hurtDz: number;
+  recoilX: Spring;
+  recoilZ: Spring;
+  nod: Spring;
+  phase: number;
   diedAt: number;
   blob: Mesh;
   extras: Group;
@@ -68,7 +79,11 @@ interface Status {
   badge: boolean;
 }
 
-const TILT = 0.1;
+const TILT = 0.06;
+/** lama animasi tumbang */
+const DEATH_SECONDS = 0.9;
+/** lama kamera turun pas perang mulai */
+const INTRO_SECONDS = 1.3;
 /** ukuran bidak di papan: cukup jelas tapi nggak saling nutupin */
 const UNIT_SCALE = 0.94;
 
@@ -77,6 +92,21 @@ const SKIES: Record<Origin, { gradient: readonly string[]; fog: string; above: s
   jepang: { gradient: ["#1a0c30", "#6a2a6a", "#c2557a"], fog: "#4a2456", above: "#ffc4e0", below: "#6a4a50", sun: "#ffe6dc" },
   eropa: { gradient: ["#050a18", "#1c2c52", "#3c5478"], fog: "#1c2a48", above: "#a6c4ff", below: "#3a4a4a", sun: "#dce8ff" },
 };
+
+/** Bayangan bulat yang pinggirnya lembut. */
+function softDisc(): CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 64;
+  const c = canvas.getContext("2d");
+  if (c) {
+    const g = c.createRadialGradient(32, 32, 4, 32, 32, 32);
+    g.addColorStop(0, "rgba(255,255,255,1)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = g;
+    c.fillRect(0, 0, 64, 64);
+  }
+  return new CanvasTexture(canvas);
+}
 
 const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (current: number, goal: number, dt: number, rate: number): number => current + (goal - current) * (1 - Math.exp(-dt * rate));
@@ -90,8 +120,14 @@ export class Stage {
   private fx = new Effects();
   private views = new Map<string, View>();
   private pads: Mesh[] = [];
-  private sun = new DirectionalLight("#fff1d6", 2.1);
-  private hemi = new HemisphereLight("#b9a6ff", "#6a5230", 1.35);
+  private sun = new DirectionalLight("#fff1d6", 2.3);
+  private hemi = new HemisphereLight("#b9a6ff", "#6a5230", 0.95);
+  private env: WebGLRenderTarget | null = null;
+  private shadowMap = softDisc();
+  private battleSince: number | null = null;
+  /** lagi nampilin satu karakter dari deket */
+  private closeUp = false;
+  private sway = 0;
   private overlay: CanvasRenderingContext2D;
   private gl: HTMLCanvasElement;
   private labels: HTMLCanvasElement;
@@ -105,6 +141,8 @@ export class Stage {
   private height = 1;
   private cameraHome = new Vector3();
   private cameraLook = new Vector3();
+  private cameraNow = new Vector3();
+  private lookNow = new Vector3();
   private banner: string | null = null;
   private burnAccum = 0;
   /** dipanggil pas meteor beneran nabrak tanah di layar */
@@ -118,6 +156,8 @@ export class Stage {
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.toneMapping = NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
     const ctx = labels.getContext("2d");
     if (!ctx) throw new Error("kanvas nggak didukung");
     this.overlay = ctx;
@@ -125,13 +165,16 @@ export class Stage {
     this.scene.background = this.sky();
     this.scene.fog = new Fog("#2b1d52", 20, 46);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.mapSize.set(1536, 1536);
+    this.sun.shadow.radius = 3;
     const cam = this.sun.shadow.camera;
-    cam.left = cam.bottom = -8;
-    cam.right = cam.top = 8;
+    cam.left = cam.bottom = -9;
+    cam.right = cam.top = 9;
     cam.near = 1;
     cam.far = 30;
-    this.sun.shadow.bias = -0.002;
+    this.sun.shadow.bias = -0.001;
+    this.sun.shadow.normalBias = 0.03;
+    this.light();
     this.arena = buildArena(this.mats, this.world);
     this.scene.add(this.hemi, this.sun, this.arena.root, this.fx.root);
 
@@ -170,8 +213,41 @@ export class Stage {
     this.hemi.color.set(look.above);
     this.hemi.groundColor.set(look.below);
     this.sun.color.set(look.sun);
+    this.light();
     for (const light of this.arena.lights) light.visible = this.quality === "tinggi";
     this.setView(this.flip > 0 ? "penjaga" : "hantu");
+  }
+
+  /** Peta pantulan dari warna langit dunia ini: sisi bidak yang nggak kena matahari tetep berbentuk. */
+  private light(): void {
+    const look = SKIES[this.world];
+    const room = new Scene();
+    const shell = new SphereGeometry(10, 24, 16);
+    const at = shell.getAttribute("position");
+    const above = new Color(look.above);
+    const below = new Color(look.below);
+    const mixed = new Color();
+    const colors = new Float32Array(at.count * 3);
+    for (let i = 0; i < at.count; i++) mixed.copy(below).lerp(above, smooth(at.getY(i) / 14 + 0.5)).toArray(colors, i * 3);
+    shell.setAttribute("color", new BufferAttribute(colors, 3));
+    const dome = new Mesh(shell, new MeshBasicMaterial({ vertexColors: true, side: BackSide }));
+    const panel = new PlaneGeometry(5, 5);
+    const lamps = ([[look.sun, 4, -6, 6, 4], ["#8fb4ff", 2.2, 7, 3, -5]] as const).map(([color, strength, x, y, z]) => {
+      const lamp = new Mesh(panel, new MeshBasicMaterial({ color: new Color(color).multiplyScalar(strength), side: DoubleSide }));
+      lamp.position.set(x, y, z);
+      lamp.lookAt(0, 0, 0);
+      return lamp;
+    });
+    room.add(dome, ...lamps);
+    const generator = new PMREMGenerator(this.renderer);
+    this.env?.dispose();
+    this.env = generator.fromScene(room, 0.04);
+    generator.dispose();
+    for (const mesh of [dome, ...lamps]) mesh.material.dispose();
+    shell.dispose();
+    panel.dispose();
+    this.scene.environment = this.env.texture;
+    this.scene.environmentIntensity = 0.55;
   }
 
   private sky(): CanvasTexture {
@@ -195,14 +271,14 @@ export class Stage {
     this.flip = player === "penjaga" ? 1 : -1;
     this.arena.tallVillage.visible = this.flip < 0;
     this.arena.tallHantu.visible = this.flip > 0;
-    this.sun.position.set(-5 * this.flip, 11, 6 * this.flip);
+    this.sun.position.set(-6.5 * this.flip, 9.5, 5 * this.flip);
     this.frameCamera();
   }
 
   resize(): void {
     const width = Math.max(120, this.host.clientWidth);
     const height = Math.max(120, this.host.clientHeight);
-    const dpr = this.quality === "tinggi" ? Math.min(2, window.devicePixelRatio || 1) : 1;
+    const dpr = this.quality === "tinggi" ? Math.min(1.75, window.devicePixelRatio || 1) : 1;
     if (width === this.width && height === this.height && this.renderer.getPixelRatio() === dpr) return;
     this.width = width;
     this.height = height;
@@ -218,7 +294,8 @@ export class Stage {
   private frameCamera(): void {
     const aspect = this.width / this.height;
     this.camera.aspect = aspect;
-    const elevation = ((aspect < 0.85 ? 47 : 40) * Math.PI) / 180;
+    // lebih rebah dari pandangan atas, biar badan dan muka bidak keliatan
+    const elevation = ((aspect < 0.85 ? 46 : 36) * Math.PI) / 180;
     const corners: Vector3[] = [];
     for (const x of [-BOARD.x, BOARD.x]) {
       corners.push(new Vector3(x, 0, -BOARD.z), new Vector3(x, 0, BOARD.z), new Vector3(x, 2.2, -BOARD.z * 0.86), new Vector3(x, 2.2, BOARD.z * 0.86));
@@ -251,7 +328,9 @@ export class Stage {
     }
     look();
     this.cameraHome.copy(this.camera.position);
+    this.cameraNow.copy(this.camera.position);
     this.cameraLook.set(0, 0, aim * this.flip);
+    this.lookNow.copy(this.cameraLook);
     if (this.scene.fog instanceof Fog) {
       this.scene.fog.near = distance + 3;
       this.scene.fog.far = distance + 24;
@@ -264,25 +343,20 @@ export class Stage {
     this.sun.castShadow = high;
     for (const light of this.arena.lights) light.visible = high;
     this.fx.density = high ? 1 : 0.4;
-    for (const view of this.views.values()) this.outline(view.rig, high);
     this.width = 0;
     this.resize();
-  }
-
-  private outline(rig: Rig, on: boolean): void {
-    rig.root.traverse((o) => {
-      if (o.name === "outline") o.visible = on;
-    });
   }
 
   private createView(kind: UnitKind, mate: UnitKind | null, x: number, z: number, born: number): View {
     const rig = buildModel(kind, mate, this.mats);
     rig.root.scale.multiplyScalar(UNIT_SCALE);
     rig.height *= UNIT_SCALE;
-    this.outline(rig, this.quality === "tinggi");
+    rig.root.userData["scale"] = rig.root.scale.x;
+    // muter badan dulu baru miring, biar miringnya selalu ke arah yang sama di layar
+    rig.root.rotation.order = "XZY";
     const spec = specOf(kind, mate);
     const side = spec.side;
-    const blob = new Mesh(new CircleGeometry(0.46 * rig.root.scale.x, 20), new MeshBasicMaterial({ color: "#05020d", transparent: true, opacity: 0.38, depthWrite: false }));
+    const blob = new Mesh(new CircleGeometry(0.66 * rig.root.scale.x, 24), new MeshBasicMaterial({ map: this.shadowMap, color: "#05020d", transparent: true, opacity: 0.7, depthWrite: false }));
     blob.rotation.x = -Math.PI / 2;
     const extras = new Group();
     const shield = new Mesh(new SphereGeometry(1.05, 16, 12), new MeshBasicMaterial({ color: "#ffd34d", transparent: true, opacity: 0.26, blending: AdditiveBlending, depthWrite: false }));
@@ -290,7 +364,7 @@ export class Stage {
     cage.scale.setScalar(1.02);
     shield.add(cage);
     shield.position.y = 0.95;
-    const ice = new Mesh(new SphereGeometry(0.95, 7, 5), new MeshToonMaterial({ color: "#bdeeff", emissive: "#2a6f9a", transparent: true, opacity: 0.5, depthWrite: false }));
+    const ice = new Mesh(new SphereGeometry(0.95, 7, 5), new MeshStandardMaterial({ color: "#bdeeff", emissive: "#2a6f9a", roughness: 0.12, metalness: 0.1, flatShading: true, transparent: true, opacity: 0.55, depthWrite: false }));
     ice.position.y = 0.85;
     ice.scale.set(0.9, 1.15, 0.9);
     shield.visible = ice.visible = false;
@@ -320,7 +394,8 @@ export class Stage {
     this.scene.add(rig.root, blob, extras);
     return {
       rig, side, x, z, lift: 0, yaw: this.facing(side, 0, 0, x), walk: 0, speed: 0, born, attackAt: -9, attackDx: 0, attackDz: 0,
-      melee: spec.style === "pukul" || spec.style === "sapu", hitAt: -9, diedAt: 0, blob, extras, shield, ice, stars, auraRing, motes,
+      style: spec.style, hitAt: -9, hurtDx: 0, hurtDz: 0, recoilX: spring(), recoilZ: spring(), nod: spring(), phase: x * 1.9 + z * 0.7,
+      diedAt: 0, blob, extras, shield, ice, stars, auraRing, motes,
       stored: { col: 0, row: 0 }, hidden: false,
     };
   }
@@ -328,14 +403,14 @@ export class Stage {
   private drop(key: string): void {
     const view = this.views.get(key);
     if (!view) return;
+    // bentuk bidak disimpen buat dipake ulang, jadi nggak dibuang di sini
     this.scene.remove(view.rig.root, view.blob, view.extras);
-    disposeModel(view.rig);
     // peta cahaya dipake bareng, jadi cuma bahan punya bidak ini yang dibuang
     for (const root of [view.blob, view.extras]) {
       root.traverse((o) => {
         if (o instanceof Mesh) {
           o.geometry.dispose();
-          if (o.material instanceof MeshBasicMaterial || o.material instanceof MeshToonMaterial) o.material.dispose();
+          if (o.material instanceof MeshBasicMaterial || o.material instanceof MeshStandardMaterial) o.material.dispose();
         } else if (o instanceof Sprite) o.material.dispose();
       });
     }
@@ -361,52 +436,37 @@ export class Stage {
 
   private animate(view: View, dt: number, goalYaw: number, frozen: boolean): void {
     const { rig } = view;
-    const t = frozen ? 0 : this.now;
-    view.yaw += wrapAngle(goalYaw - view.yaw) * (1 - Math.exp(-dt * 12));
+    view.yaw += wrapAngle(goalYaw - view.yaw) * (1 - Math.exp(-dt * 11));
     const amp = frozen ? 0 : Math.min(1, view.speed / 1.3);
-    const floating = rig.gait === "melayang";
-    const swing = Math.sin(view.walk);
-    let y = 0;
-    let lean = 0;
-    let legs = 0;
-    if (rig.gait === "jalan") {
-      y = Math.abs(swing) * 0.09 * amp + Math.sin(t * 2.6 + view.x) * 0.014;
-      legs = swing * 0.85 * amp;
-      lean = 0.12 * amp;
-    } else if (rig.gait === "loncat") {
-      y = Math.abs(Math.sin(view.walk * 0.75)) * 0.55 * amp + Math.max(0, Math.sin(t * 3 + view.x * 2)) * 0.07;
-    } else {
-      y = 0.2 + Math.sin(t * 2.2 + view.x * 1.7) * 0.08;
-      lean = 0.2 * amp;
+    if (!frozen) {
+      // kepala ketinggalan dikit dari badan, mentul abis kena pukul
+      springStep(view.nod, amp * 0.12, dt, 90, 9);
+      springStep(view.recoilX, 0, dt, 170, 15);
+      springStep(view.recoilZ, 0, dt, 170, 15);
     }
-    // ayunan serang
-    const age = this.now - view.attackAt;
-    const attack = age >= 0 && age < 0.34 ? Math.sin((Math.PI * age) / 0.34) : 0;
-    const reach = view.melee ? 0.5 : -0.14;
-    const born = this.now - view.born;
-    const pop = born < 0.45 ? 1 - born / 0.45 : 0;
-    const dropIn = pop * pop * 1.8;
+    const age = frozen ? ATTACK_SECONDS : this.now - view.attackAt;
+    const pose = applyPose(rig, {
+      time: frozen ? 0 : this.now, phase: view.phase, walk: view.walk, amp, attackAge: age, style: view.style, nod: view.nod.x,
+    });
+    const born = drop(this.now - view.born);
+    const dropIn = born.height * 2.4;
     const hit = this.now - view.hitAt;
-    const squash = hit >= 0 && hit < 0.2 ? Math.sin((Math.PI * hit) / 0.2) : 0;
-    const base = rig.root.userData.scale;
-    const scale = typeof base === "number" ? base : rig.root.scale.x;
-    rig.root.userData.scale = scale;
-    rig.root.position.set(view.x + view.attackDx * attack * reach, y + view.lift + dropIn, view.z + view.attackDz * attack * reach);
-    // badan direbahin dikit ke belakang biar mukanya keliatan dari kamera atas
-    rig.root.rotation.set(-TILT * this.flip, view.yaw, 0);
-    rig.root.scale.set(scale * (1 + squash * 0.12), scale * (1 - squash * 0.14 + Math.sin(t * 2.6 + view.z) * 0.008), scale * (1 + squash * 0.12));
-    rig.body.rotation.x = lean + attack * (view.melee ? 0.28 : -0.12);
-    rig.legL.rotation.x = legs;
-    rig.legR.rotation.x = -legs;
-    rig.armR.rotation.x = -legs * 0.8 - attack * 2.1 - (floating ? 0.35 * amp : 0);
-    rig.armL.rotation.x = legs * 0.8 - (view.melee ? 0 : attack * 1.5) - (floating ? 0.35 * amp : 0);
-    rig.head.rotation.z = Math.sin(t * 1.7 + view.x) * 0.045;
-    rig.head.rotation.x = -0.1 - lean * 0.6;
-    rig.flames.forEach((f, i) => f.scale.set(1 + Math.sin(this.now * 17 + i) * 0.14, 1 + Math.sin(this.now * 13 + i * 2) * 0.26, 1 + Math.sin(this.now * 19 + i) * 0.14));
+    const flinch = hit >= 0 && hit < 0.22 ? Math.sin((Math.PI * hit) / 0.22) : 0;
+    const squash = pose.squash + born.squash * 0.22 + flinch * 0.11;
+    const base = rig.root.userData["scale"];
+    const scale = typeof base === "number" ? base : 1;
+    rig.root.position.set(
+      view.x + view.attackDx * pose.reach + view.recoilX.x,
+      pose.y + view.lift + dropIn,
+      view.z + view.attackDz * pose.reach + view.recoilZ.x,
+    );
+    // badan direbahin dikit menjauhi kamera, ditambah oleng kalau abis kena pukul
+    rig.root.rotation.set(-TILT * this.flip + view.recoilZ.x * 0.9, view.yaw, -view.recoilX.x * 0.9);
+    rig.root.scale.set(scale * (1 + squash * 0.75), scale * (1 - squash), scale * (1 + squash * 0.75));
 
-    const height = y + view.lift + dropIn;
+    const height = pose.y + view.lift + dropIn;
     view.blob.position.set(rig.root.position.x, 0.025, rig.root.position.z);
-    view.blob.scale.setScalar(Math.max(0.35, 1 - height * 0.28));
+    view.blob.scale.setScalar(Math.max(0.35, 1 - height * 0.24));
     view.extras.position.set(rig.root.position.x, height * 0.6, rig.root.position.z);
     if (view.auraRing) {
       view.auraRing.position.y = 0.05 - height * 0.6;
@@ -436,7 +496,44 @@ export class Stage {
   }
 
   /** Layar nyusun: pasukan sendiri keliatan, lawan masih disembunyiin. */
+  /** Satu karakter di tengah lapangan, kameranya deket: buat halaman pratinjau. */
+  showcase(kind: UnitKind, mate: UnitKind | null, demo: Demo, yaw: number, dt: number): void {
+    this.battleSince = null;
+    this.closeUp = true;
+    this.banner = null;
+    this.statuses = [];
+    this.setMarks([]);
+    const key = `x:${kind},${mate}`;
+    for (const other of [...this.views.keys()]) {
+      if (other !== key) this.drop(other);
+    }
+    let view = this.views.get(key);
+    if (!view) {
+      view = this.createView(kind, mate, 0, 0, this.now);
+      view.phase = 0;
+      this.views.set(key, view);
+      this.fx.ring({ x: 0, y: 0.08, z: 0 }, "#ffffff", 1.2, 0.5, 0.25);
+    }
+    const facing = yaw + (this.flip > 0 ? 0 : Math.PI);
+    view.yaw = facing;
+    view.speed = demo === "jalan" ? 1.3 : 0;
+    view.walk += demo === "jalan" ? dt * 9 : 0;
+    if (demo === "serang" && this.now - view.attackAt > 1.1 && this.now - view.born > 0.8) {
+      view.attackAt = this.now;
+      view.attackDx = Math.sin(facing);
+      view.attackDz = Math.cos(facing);
+      const from = { x: 0, y: 1, z: 0 };
+      const to = { x: view.attackDx * 2.3, y: 0.7, z: view.attackDz * 2.3 };
+      if (view.style === "teriak") this.fx.scream(from, to);
+      else if (view.style === "pukul" || view.style === "sapu") this.fx.slash({ x: view.attackDx * 0.9, y: 1, z: view.attackDz * 0.9 }, view.style === "sapu" ? "#ffe27a" : "#ffffff");
+      else this.fx.projectile(from, to, view.style, 0.34);
+    }
+    this.animate(view, dt, facing, false);
+  }
+
   showSetup(army: Army, marks: readonly PadMark[], dt: number): void {
+    this.battleSince = null;
+    this.closeUp = false;
     const wanted = new Map(army.map((p) => [`s:${p.col},${p.row},${p.kind},${p.mate}`, p]));
     for (const key of [...this.views.keys()]) {
       if (!wanted.has(key)) this.drop(key);
@@ -459,6 +556,8 @@ export class Stage {
   }
 
   showBattle(battle: Battle, alpha: number, marks: readonly PadMark[], dt: number): void {
+    this.battleSince ??= this.now;
+    this.closeUp = false;
     this.banner = null;
     this.statuses = [];
     const time = battle.time + Math.min(TICK, alpha);
@@ -497,20 +596,29 @@ export class Stage {
     this.setMarks(marks);
   }
 
+  /** Tumbang: kelempar ke arah pukulan, mentul, terus tenggelam. */
   private die(key: string, view: View): void {
-    if (!view.diedAt) view.diedAt = this.now;
-    const age = (this.now - view.diedAt) / 0.6;
+    if (!view.diedAt) {
+      view.diedAt = this.now;
+      view.rig.eyes?.scale.set(1, 0.12, 1);
+    }
+    const age = (this.now - view.diedAt) / DEATH_SECONDS;
     if (age >= 1) {
       this.drop(key);
       return;
     }
-    const base = view.rig.root.userData.scale;
+    const base = view.rig.root.userData["scale"];
     const scale = typeof base === "number" ? base : 1;
-    view.rig.root.rotation.set(-age * 1.45 * this.flip, view.yaw, 0);
-    view.rig.root.position.y = -age * age * 0.5;
-    view.rig.root.scale.setScalar(scale * (1 - age * 0.45));
+    const fall = smooth(age / 0.45);
+    const bounce = age > 0.45 && age < 0.65 ? Math.sin((Math.PI * (age - 0.45)) / 0.2) * 0.12 : 0;
+    const sink = smooth((age - 0.65) / 0.35);
+    const back = view.side === "hantu" ? -1 : 1;
+    view.rig.root.rotation.set(back * fall * 1.45 * (1 - bounce), view.yaw, 0);
+    view.rig.root.position.set(view.x + view.hurtDx * fall * 0.45, Math.sin(Math.PI * Math.min(1, age / 0.45)) * 0.35 + bounce - sink * 0.6, view.z + view.hurtDz * fall * 0.45);
+    view.rig.root.scale.setScalar(scale * (1 - sink * 0.7));
     view.extras.visible = false;
-    view.blob.visible = age < 0.6;
+    view.blob.position.set(view.rig.root.position.x, 0.025, view.rig.root.position.z);
+    view.blob.visible = age < 0.65;
   }
 
   private follow(view: View, f: Fighter, time: number, dt: number): void {
@@ -545,6 +653,7 @@ export class Stage {
     const frozen = time < f.frozenUntil;
     const stunned = time < f.stunUntil;
     const attacking = this.now - view.attackAt < 0.6;
+    view.style = f.spec.style;
     let goal = view.yaw;
     if (!frozen && !stunned) {
       const from = cellPos({ col: f.fromCol, row: f.fromRow });
@@ -584,7 +693,12 @@ export class Stage {
           view.attackAt = this.now;
           view.attackDx = (to.x - from.x) / length;
           view.attackDz = (to.z - from.z) / length;
-          view.melee = e.style === "pukul" || e.style === "sapu";
+          view.style = e.style;
+          for (const target of this.views.values()) {
+            if (target.stored.col !== e.to.col || target.stored.row !== e.to.row || target.side === view.side) continue;
+            target.hurtDx = view.attackDx;
+            target.hurtDz = view.attackDz;
+          }
         }
         if (e.style === "teriak") this.fx.scream(from, to);
         else if (e.style === "pukul" || e.style === "sapu") {
@@ -593,7 +707,13 @@ export class Stage {
         } else this.fx.projectile(from, to, e.style, 0.24);
       } else if (e.type === "damage") {
         const view = this.views.get(`b:${e.id}`);
-        if (view) view.hitAt = this.now;
+        if (view) {
+          view.hitAt = this.now;
+          const push = e.amount >= 40 ? 3.4 : 1.9;
+          view.recoilX.v += view.hurtDx * push;
+          view.recoilZ.v += view.hurtDz * push;
+          view.nod.v += 2.4;
+        }
         const p = chest(e.at, 1.6);
         this.float({ ...p, x: p.x + Math.random() * 0.5 - 0.25 }, `${e.amount}`, e.amount >= 40 ? "#ffb08a" : "#ffffff", e.amount >= 40 ? 15 : 12, 0.55);
       } else if (e.type === "heal") {
@@ -703,18 +823,40 @@ export class Stage {
     for (const [key, view] of this.views) {
       if (key.startsWith("s:")) view.rig.root.visible = view.blob.visible = view.extras.visible = now >= view.born;
     }
-    this.arena.flames.forEach((f, i) => f.scale.set(1 + Math.sin(now * 11 + i) * 0.12, 1 + Math.sin(now * 9 + i * 1.7) * 0.22, 1));
-    this.arena.lights.forEach((l, i) => (l.intensity = 7 + Math.sin(now * 13 + i * 3) * 1.1));
+    this.arena.tick(now);
     this.fx.update(elapsed);
-    const shake = this.fx.shake * this.fx.shake;
-    this.camera.position.set(
-      this.cameraHome.x + Math.sin(now * 71) * shake * 0.7,
-      this.cameraHome.y + Math.cos(now * 83) * shake * 0.5,
-      this.cameraHome.z + Math.sin(now * 67) * shake * 0.5,
-    );
-    this.camera.lookAt(this.cameraLook);
+    this.moveCamera(elapsed);
     this.renderer.render(this.scene, this.camera);
     this.drawLabels();
+  }
+
+  /**
+   * Pas nyusun kameranya diem. Pas perang: turun dari atas, terus ngayun pelan
+   * biar kerasa dalemnya lapangan.
+   */
+  private moveCamera(dt: number): void {
+    const age = this.battleSince === null ? null : this.now - this.battleSince;
+    const rise = age === null ? 0 : 1 - smooth(age / INTRO_SECONDS);
+    this.sway = damp(this.sway, age !== null && age > INTRO_SECONDS ? 1 : 0, dt, 1.2);
+    const shake = this.fx.shake * this.fx.shake;
+    const goal = this.cameraHome.clone();
+    goal.x += Math.sin(this.now * 0.27) * 0.55 * this.sway * this.flip;
+    goal.y += rise * 4.5 + Math.sin(this.now * 0.19) * 0.25 * this.sway;
+    goal.z += rise * 2.5 * this.flip;
+    const look = this.cameraLook.clone();
+    if (this.closeUp) {
+      goal.set(0, 2.9, 6.6 * this.flip);
+      look.set(0, 0.95, 0);
+    }
+    const follow = dt > 0 ? 1 - Math.exp(-dt * 7) : 0;
+    this.cameraNow.lerp(goal, follow);
+    this.lookNow.lerp(look, follow);
+    this.camera.position.set(
+      this.cameraNow.x + Math.sin(this.now * 71) * shake * 0.7,
+      this.cameraNow.y + Math.cos(this.now * 83) * shake * 0.5,
+      this.cameraNow.z + Math.sin(this.now * 67) * shake * 0.5,
+    );
+    this.camera.lookAt(this.lookNow);
   }
 
   /** Posisi di layar (piksel CSS relatif ke lapangan). */
@@ -744,10 +886,16 @@ export class Stage {
       if (view.hidden) continue;
       const p = this.screen({ x: view.x, y: view.rig.height + view.lift + (view.rig.gait === "melayang" ? 0.3 : 0.12), z: view.z });
       if (hp !== null) {
-        c.fillStyle = "#12092a";
-        c.fillRect(p.x - 19, p.y - 4, 38, 7);
-        c.fillStyle = SIDE_COLOR[view.side];
-        c.fillRect(p.x - 17.5, p.y - 2.5, 35 * Math.max(0, hp), 4);
+        c.fillStyle = "rgba(18,9,42,.85)";
+        c.beginPath();
+        c.roundRect(p.x - 19, p.y - 4, 38, 7, 3.5);
+        c.fill();
+        if (hp > 0) {
+          c.fillStyle = SIDE_COLOR[view.side];
+          c.beginPath();
+          c.roundRect(p.x - 17.5, p.y - 2.5, Math.max(4, 35 * hp), 4, 2);
+          c.fill();
+        }
       }
       if (badge) this.write("★", p.x - (hp === null ? 0 : 27), p.y + 4, "#ffd34d", hp === null ? 17 : 13);
     }
@@ -824,9 +972,11 @@ export class Stage {
     const rig = buildModel(kind, mate, this.mats);
     rig.root.rotation.y = 0.32;
     if (rig.gait === "melayang") rig.root.position.y = 0.08;
-    const sun = new DirectionalLight("#fff1d6", 2.2);
+    scene.environment = this.scene.environment;
+    scene.environmentIntensity = 0.7;
+    const sun = new DirectionalLight("#fff1d6", 2.4);
     sun.position.set(-2, 4, 5);
-    scene.add(rig.root, sun, new HemisphereLight("#d9ccff", "#6a5230", 1.6));
+    scene.add(rig.root, sun, new HemisphereLight("#d9ccff", "#6a5230", 1.1));
     const height = rig.height * 1.04;
     const camera = new PerspectiveCamera(24, 10 / 11, 0.5, 40);
     const distance = (height * 0.62) / Math.tan((camera.fov * Math.PI) / 360);
@@ -838,7 +988,6 @@ export class Stage {
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.render(scene, camera);
     const url = this.gl.toDataURL("image/png");
-    disposeModel(rig);
     this.renderer.setPixelRatio(ratio);
     this.width = 0;
     return url;

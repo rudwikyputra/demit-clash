@@ -7,6 +7,7 @@ Game auto battle 3D di browser HP. TypeScript strict, tanpa framework, three.js.
 - `npm run check` : typecheck, lint, test, build
 - `npm run build` : hasilnya satu file `dist/index.html`
 - `npm run balance` : adu bot lawan bot buat ngecek keseimbangan
+- `npm run preview` : halaman `dist/preview.html` buat nilai tampilan (perang otomatis + lihat karakter)
 
 ## Peta kode
 - `src/engine/` aturan murni tanpa DOM (bisa di-test, siap buat online nanti)
