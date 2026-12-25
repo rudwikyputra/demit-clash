@@ -320,8 +320,8 @@ export function createAdventure(ui: AdventureUi): Adventure {
     };
     document.body.classList.add("in-siege");
     ui.overlay(null);
-    sound.setMood("perang");
     buildHud(session);
+    sound.setMood("perang");
     ui.say(
       level.index === 0
         ? `Musuh dateng dari kanan. Tarik ${PRODUCERS[PRODUCER_OF[side]].name} ke kolom paling kiri dulu.`

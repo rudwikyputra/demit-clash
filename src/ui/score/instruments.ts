@@ -15,9 +15,9 @@ function noiseFrom(seed: number): () => number {
   };
 }
 
-function render(seconds: number, sample: (t: number, i: number) => number): Float32Array {
-  const out = new Float32Array(Math.round(seconds * RATE));
-  for (let i = 0; i < out.length; i++) out[i] = sample(i / RATE, i);
+function render(seconds: number, sample: (t: number, i: number) => number, rate = RATE): Float32Array {
+  const out = new Float32Array(Math.round(seconds * rate));
+  for (let i = 0; i < out.length; i++) out[i] = sample(i / rate, i);
   return out;
 }
 
@@ -35,9 +35,9 @@ function finish(data: Float32Array, peak = 0.9): Float32Array {
 }
 
 /** saringan satu kutub */
-function lowpass(cut: (t: number) => number): (x: number, t: number) => number {
+function lowpass(cut: (t: number) => number, rate = RATE): (x: number, t: number) => number {
   let y = 0;
-  return (x, t) => (y += (1 - Math.exp((-TAU * cut(t)) / RATE)) * (x - y));
+  return (x, t) => (y += (1 - Math.exp((-TAU * cut(t)) / rate)) * (x - y));
 }
 
 /** [kelipatan nada, keras, lama] */
@@ -180,8 +180,8 @@ export function make({ voice, freq }: Recipe): Float32Array {
 }
 
 /** Gema ruangan buat dicampur tipis. */
-export function room(seconds: number, channel: number): Float32Array {
+export function room(seconds: number, channel: number, rate: number): Float32Array {
   const noise = noiseFrom(101 + channel * 37);
-  const soft = lowpass((t) => 5200 * Math.exp(-t / 0.7) + 500);
-  return render(seconds, (t) => soft(noise(), t) * Math.exp(-t / (seconds / 4.5)));
+  const soft = lowpass((t) => 5200 * Math.exp(-t / 0.7) + 500, rate);
+  return render(seconds, (t) => soft(noise(), t) * Math.exp(-t / (seconds / 4.5)), rate);
 }

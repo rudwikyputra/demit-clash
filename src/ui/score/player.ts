@@ -5,6 +5,8 @@ import { make, RATE, RECIPES, room } from "./instruments.ts";
 
 const AHEAD = 0.24;
 const TICK_MS = 70;
+/** panjang gema, detik */
+const ROOM = 1.5;
 /** seberapa banyak masuk ke gema */
 const WET: Partial<Record<Voice, number>> = { bilah: 0.4, petik: 0.34, lonceng: 0.5, suling: 0.55, senar: 0.3, terompet: 0.25, gong: 0.4, simbal: 0.3, tak: 0.12 };
 const PAN: Partial<Record<Voice, number>> = { suling: -0.35, kecrek: 0.4, tak: 0.22, dung: -0.15, gesek: 0.25, terompet: -0.2 };
@@ -28,8 +30,13 @@ export class Player {
     this.ctx = ctx;
     this.bus = ctx.createGain();
     this.wet = ctx.createConvolver();
-    const impulse = ctx.createBuffer(2, Math.round(RATE * 1.5), RATE);
-    for (const channel of [0, 1]) impulse.getChannelData(channel).set(room(1.5, channel).subarray(0, impulse.length));
+    // gemanya harus selaju sama mesin suaranya, kalau beda browser nolak
+    const { sampleRate } = ctx;
+    const impulse = ctx.createBuffer(2, Math.round(sampleRate * ROOM), sampleRate);
+    for (const channel of [0, 1]) {
+      const echo = room(ROOM, channel, sampleRate);
+      impulse.getChannelData(channel).set(echo.subarray(0, impulse.length));
+    }
     this.wet.buffer = impulse;
     const back = ctx.createGain();
     back.gain.value = 0.7;
@@ -115,13 +122,14 @@ export class Player {
     gain.gain.setValueAtTime(note.gain, at);
     const held = note.voice === "suling" || note.voice === "senar" || note.voice === "terompet";
     const end = at + pick.buffer.duration / source.playbackRate.value;
+    // `start` harus duluan: `stop` di bunyi yang belum mulai ditolak browser
+    source.connect(gain).connect(this.lane(note.voice));
+    source.start(at);
     if (held) {
       const off = at + note.length * beat;
       gain.gain.setTargetAtTime(0, off, note.voice === "senar" ? 0.25 : 0.09);
       source.stop(Math.min(end, off + 1.2));
     }
-    source.connect(gain).connect(this.lane(note.voice));
-    source.start(at);
   }
 
   private lane(voice: Voice): AudioNode {

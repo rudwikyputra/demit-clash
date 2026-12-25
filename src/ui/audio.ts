@@ -38,6 +38,8 @@ export class Sound {
   private mood: Mood = "diam";
   private energy: Energy = 1;
   private player: Player | null = null;
+  /** musiknya gagal dirakit di HP ini */
+  private mute = false;
   private nextCricket = 0;
   private timer = 0;
   private lastPlayed = new Map<Sfx, number>();
@@ -96,10 +98,15 @@ export class Sound {
   }
 
   private follow(): void {
-    if (!this.ctx || !this.music) return;
-    // alat musiknya baru dirakit kalau musiknya emang nyala
-    if (this.musicOn) this.player ??= new Player(this.ctx, this.music, world);
-    this.player?.play(!this.musicOn || this.mood === "diam" ? null : this.mood === "santai" ? 0 : this.energy);
+    if (!this.ctx || !this.music || this.mute) return;
+    try {
+      // alat musiknya baru dirakit kalau musiknya emang nyala
+      if (this.musicOn) this.player ??= new Player(this.ctx, this.music, world);
+      this.player?.play(!this.musicOn || this.mood === "diam" ? null : this.mood === "santai" ? 0 : this.energy);
+    } catch {
+      // HP ini nggak sanggup musiknya: gamenya tetep harus jalan
+      this.mute = true;
+    }
   }
 
   private crickets(): void {
