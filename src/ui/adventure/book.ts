@@ -1,11 +1,12 @@
-/** Buku resep: reaksi elemen, resep rahasia, racikan sendiri, dan racikan kiriman temen. */
+/** Buku resep: skill gabungan, resep rahasia, racikan sendiri, dan racikan kiriman temen. */
 import { addBrews, blastOfTile, decodeBrew, encodeBrew, fusionsOf, rate, specOfTile } from "../../engine/adventure/brews.ts";
 import { BLASTS } from "../../engine/adventure/blasts.ts";
-import { type GuardKind, isExtra, MAX_FUSION, nameOf, partsOf, shortOf, sideOf, type Tile } from "../../engine/adventure/guards.ts";
-import { type Element, ELEMENT_NAME, ELEMENT_OF, ELEMENTS, FIND_POINTS, GIFT_TEXT, MILESTONES, mixOf, REACTIONS, type RecipeId, RECIPE_IDS, type Secret, SECRETS, SKILLS } from "../../engine/adventure/recipes.ts";
+import { type GuardKind, isExtra, MAX_FUSION, nameOf, partsOf, PRODUCER_OF, shortOf, sideOf, type Tile } from "../../engine/adventure/guards.ts";
+import { type SkillType, TYPE_NAME, typeOf, SKILL_TYPES, FIND_POINTS, GIFT_TEXT, MILESTONES, mixOf, REACTIONS, type RecipeId, RECIPE_IDS, type Secret, SECRETS, SKILLS, skillWord, TYPE_TEXT } from "../../engine/adventure/recipes.ts";
 import { benchOf, dropBrew, type Profile, saveBrew } from "../../engine/progress.ts";
 import type { Side } from "../../engine/types.ts";
-import { ELEMENT_ICON } from "./icons.ts";
+import { ROSTER } from "../../engine/units.ts";
+import { TYPE_ICON } from "./icons.ts";
 
 export interface BookUi {
   node<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K];
@@ -27,7 +28,7 @@ export interface Book {
   /** satu racikan; `note` buat racikan yang dateng dari temen */
   show(code: string, back: () => void, note?: string): void;
   enter(back: () => void): void;
-  tag(element: Element, label?: boolean): HTMLElement;
+  tag(type: SkillType, label?: boolean): HTMLElement;
 }
 
 export const recipeName = (id: RecipeId): string => REACTIONS.find((r) => r.id === id)?.name ?? SECRETS.find((r) => r.id === id)?.name ?? "";
@@ -41,11 +42,11 @@ export function createBook(ui: BookUi): Book {
   const { node, button } = ui;
   const figures = new Map<string, string>();
 
-  const tag = (element: Element, label = false): HTMLElement => {
-    const chip = node("span", `el ${element}`);
-    chip.innerHTML = ELEMENT_ICON[element];
-    chip.title = ELEMENT_NAME[element];
-    if (label) chip.append(ELEMENT_NAME[element]);
+  const tag = (type: SkillType, label = false): HTMLElement => {
+    const chip = node("span", `el ${type}`);
+    chip.innerHTML = TYPE_ICON[type];
+    chip.title = TYPE_NAME[type];
+    if (label) chip.append(TYPE_NAME[type]);
     return chip;
   };
   const face = (kind: GuardKind, className: string): HTMLImageElement => {
@@ -96,21 +97,57 @@ export function createBook(ui: BookUi): Book {
     return box;
   }
 
+  /** Semua yang bisa dipake pemain di kubu itu sekarang. */
+  const mineOf = (side: Side): readonly GuardKind[] => [...benchOf(ui.profile(), side), ...ui.extras(side), PRODUCER_OF[side]];
+  /** Dua karakter contoh buat satu pasangan skill, sebisanya yang udah dipunya pemain. Beda resep, beda contoh. */
+  function example(pair: readonly [SkillType, SkillType], turn: number): readonly GuardKind[] {
+    const pick = (side: Side, type: SkillType): GuardKind | undefined => {
+      const mine = mineOf(side).filter((k) => typeOf(k) === type);
+      const pool = mine.length > 0 ? mine : ROSTER[side].filter((k) => typeOf(k) === type);
+      return pool[turn % pool.length];
+    };
+    const sides: readonly Side[] = turn % 2 === 0 ? ["penjaga", "hantu"] : ["hantu", "penjaga"];
+    const teams = sides.map((side) => pair.flatMap((type) => pick(side, type) ?? []));
+    return teams.find((t) => t.length === 2) ?? [];
+  }
   function reactionPage(): Node[] {
-    const legend = node("div", "legend");
-    legend.append(...ELEMENTS.map((e) => tag(e, true)));
     const grid = node("div", "recipes");
-    for (const r of REACTIONS) {
+    REACTIONS.forEach((r, turn) => {
       const known = found().includes(r.id);
       const li = node("div", known ? "recipe" : "recipe shut");
-      const top = node("div", "pair");
-      if (known) top.append(tag(r.pair[0]), tag(r.pair[1]), node("b", "", r.name));
-      else top.append(node("span", "el what", "?"), node("span", "el what", "?"), node("b", "", "???"));
-      li.append(top, node("p", "", known ? r.desc : `"${r.hint}"`));
-      if (known) li.append(node("small", "", `Jurus besar: ${BLASTS[r.blast].name}`));
+      const row = node("div", "faces");
+      const pair = example(r.pair, turn);
+      pair.forEach((kind, i) => {
+        if (i > 0) row.append(node("i", "", "+"));
+        row.append(face(kind, "por"), known ? tag(typeOf(kind)) : node("span", "el what", "?"));
+      });
+      li.append(row, node("b", "", known ? r.name : "???"));
+      if (known) {
+        li.append(
+          node("small", "", pair.map((k) => `${shortOf(k)} ${skillWord(k)}`).join(" + ")), node("p", "", r.desc),
+          node("small", "", `Jurus besar: ${BLASTS[r.blast].name}`),
+        );
+      } else li.append(node("p", "", `"${r.hint}"`));
       grid.append(li);
+    });
+    const who = node("div", "who-has");
+    for (const type of SKILL_TYPES) {
+      const row = node("div");
+      const faces = node("div", "crowd");
+      for (const side of ["penjaga", "hantu"] satisfies Side[]) for (const kind of mineOf(side)) if (typeOf(kind) === type) {
+        const img = face(kind, "por");
+        img.title = `${nameOf(kind)}: ${skillWord(kind)}`;
+        faces.append(img);
+      }
+      const words = node("div");
+      words.append(tag(type, true), node("small", "", TYPE_TEXT[type]));
+      row.append(words, faces);
+      who.append(row);
     }
-    return [node("p", "note", "Campur dua karakter yang elemennya beda, nanti ada reaksinya. Yang nyala: dua elemen yang paling banyak di badannya. Mulai evolusi kedua, reaksinya juga nentuin jurus besarnya."), legend, grid];
+    return [
+      node("p", "note", "Tiap karakter punya skill sendiri. Lebur dua karakter yang jenis skillnya beda, dua-duanya nyatu jadi skill gabungan. Yang nyala: dua jenis yang paling banyak di badannya."),
+      grid, node("h3", "", "Karakter lu, menurut skillnya"), who,
+    ];
   }
 
   function secretCard(r: Secret): HTMLElement {
@@ -164,7 +201,7 @@ export function createBook(ui: BookUi): Book {
     top.append(node("h2", "", `Buku Resep ${found().length}/${RECIPE_IDS.length}`), button("act", "Balik", back));
     const tabs = node("div", "tabs");
     const count = (ids: readonly { id: RecipeId }[]): string => `${ids.filter((r) => found().includes(r.id)).length}/${ids.length}`;
-    const names: Record<Tab, string> = { reaksi: `Reaksi ${count(REACTIONS)}`, rahasia: `Rahasia ${count(SECRETS)}`, racikan: "Racikan gua", temen: "Dari temen" };
+    const names: Record<Tab, string> = { reaksi: `Skill gabungan ${count(REACTIONS)}`, rahasia: `Rahasia ${count(SECRETS)}`, racikan: "Racikan gua", temen: "Dari temen" };
     for (const t of ["reaksi", "rahasia", "racikan", "temen"] as const) {
       const b = button("act", names[t], () => {
         ui.click();
@@ -247,7 +284,7 @@ export function createBook(ui: BookUi): Book {
       const lacks = (isExtra(kind) || kind !== "jamu" && kind !== "jenglot") && !owned.includes(kind);
       if (lacks) missing.push(shortOf(kind));
       const item = node("span", lacks ? "lack" : "");
-      item.append(face(kind, "por"), tag(ELEMENT_OF[kind]), node("b", "", n > 1 ? `${shortOf(kind)} x${n}` : shortOf(kind)));
+      item.append(face(kind, "por"), tag(typeOf(kind)), node("b", "", n > 1 ? `${shortOf(kind)} x${n}` : shortOf(kind)));
       bag.append(item);
     }
     right.append(bag);

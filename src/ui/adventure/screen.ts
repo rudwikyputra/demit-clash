@@ -1,10 +1,10 @@
 /** Layar mode adventure: peta level, pilih pasukan, terus jaga markasnya. */
 import {
-  canFight, EXTRA_KINDS, EXTRAS, GUARD_TEXT, type GuardKind, guardSpec, isExtra, isProducer, isTrap, makersIn, MAX_FUSION, nameOf, PRODUCER_OF, PRODUCERS, shortOf, TIER_AT, TIER_NAME, type Tile,
+  canFight, EXTRA_KINDS, EXTRAS, GUARD_TEXT, type GuardKind, guardSpec, isExtra, isProducer, isTrap, makersIn, MAX_FUSION, nameOf, partsOf, PRODUCER_OF, PRODUCERS, shortOf, TIER_AT, TIER_NAME, type Tile,
 } from "../../engine/adventure/guards.ts";
 import { decodeBrew, fusionsOf, rate, specOfTile, worthNoting } from "../../engine/adventure/brews.ts";
 import { type BlastKind, BLASTS, BORN_WITH } from "../../engine/adventure/blasts.ts";
-import { type Discovery, ELEMENT_OF, type Pick, REACTIONS, type ReactionId, type RecipeId, SKILLS } from "../../engine/adventure/recipes.ts";
+import { type Discovery, typeOf, type Pick, REACTIONS, type ReactionId, type RecipeId, SECRETS, SKILLS, skillWord, TYPE_NAME } from "../../engine/adventure/recipes.ts";
 import { LANDS, LEVEL_COUNT, LEVELS_PER_LAND, landName, type Level, levelAt } from "../../engine/adventure/levels.ts";
 import { extraFrom, extrasOpen, frontier, isOpen, starsAt, totalStars } from "../../engine/adventure/saga.ts";
 import {
@@ -18,7 +18,7 @@ import { Pace } from "../pace.ts";
 import { Calm, siegeEnergy } from "../score/energy.ts";
 import CSS from "./adventure.css";
 import { type Book, codesOf, createBook, recipeDesc, recipeName } from "./book.ts";
-import { ELEMENT_ICON, FLAG, LIFT, PAUSE, POT, POWER_ICON } from "./icons.ts";
+import { FLAG, LIFT, PAUSE, POT, POWER_ICON } from "./icons.ts";
 import { xOf, YARD, zOf } from "./place.ts";
 import { type Ghost, type Loan, type Mark, type Quality, SiegeStage } from "./siege-stage.ts";
 
@@ -278,15 +278,15 @@ export function createAdventure(ui: AdventureUi): Adventure {
 
   function cardFace(kind: GuardKind, b: HTMLButtonElement): void {
     b.classList.toggle("maker", isProducer(kind));
-    b.append(portrait(kind), book.tag(ELEMENT_OF[kind]));
+    b.append(portrait(kind), book.tag(typeOf(kind)));
     b.append(drawn("price", POWER_ICON[side], `${guardSpec(kind).cost}`));
   }
 
   const describe = (kind: GuardKind): string => {
     if (isProducer(kind)) return `${PRODUCERS[kind].name}: ${PRODUCERS[kind].desc}`;
-    if (isExtra(kind)) return `${EXTRAS[kind].name}: ${EXTRAS[kind].desc}`;
+    if (isExtra(kind)) return `${EXTRAS[kind].name}: ${EXTRAS[kind].desc} Jenis skill: ${TYPE_NAME[typeOf(kind)]}.`;
     const born = BORN_WITH[kind];
-    return `${UNITS[kind].name}: ${reachText(kind)}, ${GUARD_TEXT[UNITS[kind].ability]}.${born ? ` Jurus besarnya ${BLASTS[born].name}: ${BLASTS[born].desc}.` : ""}`;
+    return `${UNITS[kind].name}: ${reachText(kind)}, ${GUARD_TEXT[UNITS[kind].ability]}.${born ? ` Jurus besarnya ${BLASTS[born].name}: ${BLASTS[born].desc}.` : ""} Jenis skill: ${TYPE_NAME[typeOf(kind)]}.`;
   };
 
   const reachText = (kind: UnitKind): string => {
@@ -373,7 +373,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
         : level.index === 1
           ? `Taruh karakter di atas temennya buat fusion. Tiap fusion ke-${TIER_AT[1]}, ${TIER_AT[2]}, sama ${TIER_AT[3]} dia berevolusi, terus lu pilih jurusnya.`
           : level.index === 2
-            ? "Campur karakter yang elemennya beda, nanti ada reaksinya. Tanda ? artinya resep yang belum pernah lu temuin."
+            ? "Lebur dua karakter yang skillnya beda, jadinya skill gabungan. Tanda ? artinya resep yang belum pernah lu temuin."
             : level.index === 6
                 ? `Penguat ditaruh di depan penembak: peluru yang lewat di atasnya jadi lebih jahat.`
                 : level.index === 3
@@ -769,7 +769,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
       } else if (e.type === "react") {
         const noise = REACT_SOUND[e.id];
         if (noise) sound.sfx(noise);
-      } else if (e.type === "mix") find(s, e.found);
+      } else if (e.type === "mix") find(s, e.found, e.id);
       else if (e.type === "trap") sound.sfx(e.kind === "mercon" ? "ledakan" : e.kind === "pisang" ? "kepleset" : "gaib");
       else if (e.type === "breach") sound.sfx("ledakan");
       const name = SOUNDS[e.type];
@@ -778,33 +778,36 @@ export function createAdventure(ui: AdventureUi): Adventure {
   }
 
   /** Resep yang nyala: yang baru dirayain, yang lama cukup disebut. */
-  function find(s: Session, ids: readonly RecipeId[]): void {
+  function find(s: Session, ids: readonly RecipeId[], id: number): void {
     const { profile, news } = settleRecipes(ui.profile(), ids);
     if (news.fresh.length === 0) {
       const name = ids.map(recipeName).at(-1);
-      const id = ids.at(-1);
-      if (name && id) ui.say(`${name}! ${recipeDesc(id)}`);
+      const last = ids.at(-1);
+      if (name && last) ui.say(`${name}! ${recipeDesc(last)}`);
       return;
     }
     ui.keep(profile);
     s.finds.push(...news.fresh);
     s.guess.key = "";
     sound.sfx("resep");
-    cheer(news);
+    const made = s.siege.guards.find((g) => g.id === id);
+    cheer(news, made ? partsOf(tileOf(made)) : []);
   }
 
-  function cheer({ fresh, points, milestone, recipes }: Discovery): void {
+  function cheer({ fresh, points, milestone, recipes }: Discovery, parts: readonly GuardKind[]): void {
     if (!hud) return;
     hud.root.querySelector(".found")?.remove();
     const banner = node("div", "found");
     const id = fresh.at(-1) ?? "";
+    // yang dipajang karakter yang barusan dilebur, sama skill yang nyumbang
     const pair = REACTIONS.find((r) => r.id === id)?.pair;
-    if (pair) banner.innerHTML = ELEMENT_ICON[pair[0]] + ELEMENT_ICON[pair[1]];
-    else banner.innerHTML = POT;
+    const cast = pair ? pair.flatMap((type) => parts.find((k) => typeOf(k) === type) ?? []) : (SECRETS.find((r) => r.id === id)?.need ?? []);
+    banner.append(...cast.map((kind) => portrait(kind)));
+    const from = pair ? `${cast.map((k) => `${shortOf(k)} ${skillWord(k)}`).join(" + ")}. ` : "";
     const words = node("div");
     words.append(
       node("small", "", `RESEP BARU! +${points} poin`), node("b", "", fresh.map(recipeName).join(" + ")),
-      node("span", "", milestone ? `${recipes.length} resep ketemu, bonus ${milestone.points} poin!` : recipeDesc(id)),
+      node("span", "", milestone ? `${recipes.length} resep ketemu, bonus ${milestone.points} poin!` : `${from}${recipeDesc(id)}`),
     );
     banner.append(words);
     window.setTimeout(() => banner.remove(), 3500);

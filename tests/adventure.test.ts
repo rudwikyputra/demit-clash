@@ -6,7 +6,7 @@ import { autoplay } from "../src/engine/adventure/autoplay.ts";
 import { EXTRA_KINDS, EXTRAS, type GuardKind, guardSpec, makerEvery, makerHp, isMount, MAX_FUSION, merge, partsOf, PRODUCER, PRODUCER_OF, sideOf, type Tile, tile, tierOf, TRAP } from "../src/engine/adventure/guards.ts";
 import { LEVEL_COUNT, levelAt } from "../src/engine/adventure/levels.ts";
 import { addBrews, BREW_SLOTS, decodeBrew, encodeBrew, rate, rebuild } from "../src/engine/adventure/brews.ts";
-import { discover, ELEMENT_OF, ELEMENTS, isRecipe, MILESTONES, mixOf, REACTIONS, reactionBetween, RECIPE_IDS, recipesIn, SECRETS, SKILLS } from "../src/engine/adventure/recipes.ts";
+import { discover, typeOf, SKILL_TYPES, isRecipe, MILESTONES, mixOf, REACTIONS, reactionBetween, RECIPE_IDS, recipesIn, SECRETS, SKILLS } from "../src/engine/adventure/recipes.ts";
 import { extraFrom, extrasOpen, finish, frontier, isOpen, mergeSaga, newSaga, parseSaga } from "../src/engine/adventure/saga.ts";
 import {
   BREACH_X, choosePick, collect, createSiege, dig, DROP_VALUE, forecast, guardAt, LANES, pendingPick, play, type Raider, refusal, rescuesLeft, type Siege, starsNow, step, suggestDeck, TILES,
@@ -324,14 +324,16 @@ test("jebakan yang dibawa karakter aktif sendiri, terus ngisi lagi", () => {
   assert.ok((seconds[1] ?? 0) - (seconds[0] ?? 0) > 5, "tapi ada jedanya");
 });
 
-test("tiap pasangan elemen punya satu reaksi, dan semuanya bisa dibikin di dua kubu", () => {
-  for (const a of ELEMENTS) for (const b of ELEMENTS) assert.equal(reactionBetween(a, b) !== null, a !== b);
+test("tiap pasangan jenis skill punya satu skill gabungan, dan semuanya bisa dibikin di dua kubu", () => {
+  for (const a of SKILL_TYPES) for (const b of SKILL_TYPES) assert.equal(reactionBetween(a, b) !== null, a !== b);
   for (const side of SIDES) {
     const pool = [...ROSTER[side], PRODUCER_OF[side], ...EXTRA_KINDS.filter((k) => EXTRAS[k].side === side)];
-    for (const { pair } of REACTIONS) for (const e of pair) assert.ok(pool.some((k) => ELEMENT_OF[k] === e), `${side} punya ${e}`);
+    for (const { pair } of REACTIONS) for (const e of pair) assert.ok(pool.some((k) => typeOf(k) === e), `${side} punya ${e}`);
   }
-  assert.equal(mixOf(["bocah", "bocah"]).reaction, null, "elemen kembar nggak bereaksi");
-  assert.equal(mixOf(["bocah", "sate", "bakso", "bakso"]).reaction?.id, "lumpur", "dua elemen terbanyak yang nyala");
+  assert.equal(mixOf(["bocah", "bocah"]).reaction, null, "skill sejenis nggak bikin yang baru");
+  assert.equal(mixOf(["bocah", "sate", "bakso", "bakso"]).reaction?.id, "lumpur", "dua jenis terbanyak yang nyala");
+  assert.equal(mixOf(["sate", "emak"]).reaction?.id, "badai-api", "ngebakar + ngedorong");
+  assert.equal(typeOf("emak"), typeOf("sumo"), "yang skill-nya sama jenisnya juga sama");
   assert.ok(mixOf(["sate", "sate", "bakso", "bakso"]).force > mixOf(["sate", "bakso"]).force);
 });
 

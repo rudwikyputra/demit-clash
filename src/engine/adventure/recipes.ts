@@ -1,26 +1,41 @@
 /**
- * Dapur fusion mode petualangan: elemen tiap karakter, reaksi antar elemen, dan resep rahasia.
- * Reaksi yang nyala cuma satu, dari dua elemen yang paling banyak di badannya, jadi campurannya ngaruh.
+ * Dapur fusion mode petualangan. Bahannya skill karakter itu sendiri: tiap skill masuk satu dari enam jenis,
+ * dan dua jenis yang paling banyak di satu badan nyatu jadi satu skill gabungan. Pasangan tertentu punya resep rahasia.
  */
-import type { Side } from "../types.ts";
-import type { Ability } from "../units.ts";
+import type { Side, UnitKind } from "../types.ts";
+import { type Ability, isUnitKind, UNITS } from "../units.ts";
 import type { BlastKind } from "./blasts.ts";
 import type { GuardKind } from "./guards.ts";
 
-export type Element = "api" | "air" | "es" | "angin" | "tanah" | "roh";
-export const ELEMENTS: readonly Element[] = ["api", "air", "es", "angin", "tanah", "roh"];
-export const ELEMENT_NAME: Record<Element, string> = { api: "Api", air: "Air", es: "Es", angin: "Angin", tanah: "Tanah", roh: "Roh" };
-export const ELEMENT_COLOR: Record<Element, string> = { api: "#ff7a2f", air: "#3fb4ff", es: "#a8f0ff", angin: "#8dff9a", tanah: "#d9a35a", roh: "#d08bff" };
-
-export const ELEMENT_OF: Record<GuardKind, Element> = {
-  hansip: "tanah", bocah: "tanah", emak: "angin", ustaz: "roh", bakso: "air", silat: "angin", pakrt: "roh", sate: "api",
-  samurai: "angin", ninja: "es", miko: "roh", sumo: "tanah", ksatria: "tanah", pemanah: "angin", alkemis: "api", pemburu: "es",
-  pocong: "tanah", tuyul: "angin", kunti: "roh", gende: "tanah", banas: "api", sundel: "roh", wewe: "angin", babi: "tanah",
-  oni: "api", kitsune: "api", yuki: "es", kappa: "air", vampir: "air", serigala: "angin", penyihir: "es", tengkorak: "tanah",
-  jamu: "air", jenglot: "roh", tombak: "tanah", leak: "api",
-  pisang: "angin", mercon: "api", akar: "tanah", kubur: "roh", maung: "angin", naga: "api", buaya: "air", siluman: "es",
-  sumpit: "angin", dawet: "es", dalang: "roh", obor: "api", gong: "angin", jerangkong: "tanah", halimun: "es", kuyang: "air", menyan: "roh", cermin: "es",
+export type SkillType = "bakar" | "sebar" | "beku" | "gerak" | "kuat" | "gaib";
+export const SKILL_TYPES: readonly SkillType[] = ["bakar", "sebar", "beku", "gerak", "kuat", "gaib"];
+export const TYPE_NAME: Record<SkillType, string> = { bakar: "Bakar", sebar: "Sebar", beku: "Beku", gerak: "Gerak", kuat: "Kuat", gaib: "Gaib" };
+export const TYPE_TEXT: Record<SkillType, string> = {
+  bakar: "ngebakar musuh", sebar: "sekali serang kena banyak", beku: "bikin lambat atau nggak bisa gerak",
+  gerak: "ngedorong, loncat, ngeles, ngebut", kuat: "badannya tebel atau pukulannya dobel", gaib: "nyembuhin, ngisep, neriakin, ngutuk",
 };
+export const TYPE_COLOR: Record<SkillType, string> = { bakar: "#ff7a2f", sebar: "#3fb4ff", beku: "#a8f0ff", gerak: "#8dff9a", kuat: "#d9a35a", gaib: "#d08bff" };
+
+/** Skill bawaan karakter: jenisnya, dan sebutannya kalau ditaruh di kalimat. */
+const BY_ABILITY: Record<Ability, readonly [SkillType, string]> = {
+  bara: ["bakar", "ngebakar"], dingin: ["beku", "ngedinginin"],
+  kuah: ["sebar", "nyiprat"], sapu: ["sebar", "nyapu"], tebas: ["sebar", "nebas"],
+  dorong: ["gerak", "ngedorong"], lompat: ["gerak", "nginjek"], kelit: ["gerak", "ngeles"], amuk: ["gerak", "ngamuk"], nyolong: ["gerak", "nyolong"],
+  tebal: ["kuat", "badan tebel"], jitu: ["kuat", "nembak dobel"],
+  sembuh: ["gaib", "nyembuhin"], jerit: ["gaib", "neriakin"], komando: ["gaib", "ngomando"], kentongan: ["gaib", "ngagetin"], tembus: ["gaib", "ngisep"], isap: ["gaib", "ngisep darah"],
+};
+const BY_KIND: Record<Exclude<GuardKind, UnitKind>, readonly [SkillType, string]> = {
+  jamu: ["gaib", "ngeracik power"], jenglot: ["gaib", "ngumpulin power"], tombak: ["sebar", "nusuk dua petak"], leak: ["sebar", "ngejilat dua petak"],
+  pisang: ["gerak", "bikin kepleset"], mercon: ["bakar", "meledak"], akar: ["beku", "ngelilit"], kubur: ["gaib", "nelen"],
+  maung: ["gerak", "nerkam"], naga: ["bakar", "nyembur api"], buaya: ["kuat", "kulit tebel"], siluman: ["beku", "napas beku"],
+  sumpit: ["kuat", "nembak dobel"], dawet: ["beku", "ngelempar es"], dalang: ["sebar", "nyerang tiga baris"],
+  jerangkong: ["kuat", "nembak dobel"], halimun: ["beku", "kabut dingin"], kuyang: ["gaib", "ngisep darah"],
+  obor: ["bakar", "nyalain peluru"], gong: ["kuat", "ngedobelin peluru"], menyan: ["gaib", "ngutuk"], cermin: ["sebar", "mantulin peluru"],
+};
+const innate = (kind: GuardKind): readonly [SkillType, string] => (isUnitKind(kind) ? BY_ABILITY[UNITS[kind].ability] : BY_KIND[kind]);
+export const typeOf = (kind: GuardKind): SkillType => innate(kind)[0];
+/** contoh: "ngedorong" buat Emak Sapu */
+export const skillWord = (kind: GuardKind): string => innate(kind)[1];
 
 export type ReactionId =
   | "uap" | "kejut" | "badai-api" | "lahar" | "arwah-api" | "beku" | "petir" | "lumpur" | "berkah"
@@ -28,7 +43,7 @@ export type ReactionId =
 
 export interface Reaction {
   id: ReactionId;
-  pair: readonly [Element, Element];
+  pair: readonly [SkillType, SkillType];
   name: string;
   desc: string;
   /** petunjuk di buku sebelum ketemu */
@@ -38,24 +53,24 @@ export interface Reaction {
 }
 
 export const REACTIONS: readonly Reaction[] = [
-  { id: "uap", blast: "sapu", pair: ["api", "air"], name: "Uap Panas", desc: "Tiap kena, uapnya nyebar ke musuh sekitar dan bikin lambat.", hint: "Yang panas disiram, jadinya ngebul." },
-  { id: "kejut", blast: "laser", pair: ["api", "es"], name: "Kejut Suhu", desc: "Pukulan ke-3 sakitnya lebih dari dobel.", hint: "Panas ketemu dingin mendadak, apa pun bisa retak." },
-  { id: "badai-api", blast: "bakar", pair: ["api", "angin"], name: "Badai Api", desc: "Apinya loncat ke musuh lain di sekitarnya.", hint: "Bara yang dikipasin makin jadi." },
-  { id: "lahar", blast: "meteor", pair: ["api", "tanah"], name: "Lahar", desc: "Pukulan ke-3 ninggalin lahar di tanah.", hint: "Batu yang dipanasin terus lama-lama meleleh." },
-  { id: "arwah-api", blast: "arwah", pair: ["api", "roh"], name: "Api Arwah", desc: "Musuh yang tumbang meledak dan kena temennya.", hint: "Yang udah mati pun masih bisa kebakar." },
-  { id: "beku", blast: "beku", pair: ["air", "es"], name: "Beku Total", desc: "Pukulan ke-4 ngebekuin musuhnya.", hint: "Siram dulu, baru dinginin." },
-  { id: "petir", blast: "petir", pair: ["air", "angin"], name: "Petir Berantai", desc: "Pukulan ke-2 nyetrum dua musuh lain.", hint: "Awan basah yang ketiup kenceng." },
-  { id: "lumpur", blast: "ombak", pair: ["air", "tanah"], name: "Lumpur Isap", desc: "Pukulan ke-3 bikin kubangan yang nahan langkah.", hint: "Sawah abis ujan, susah jalan." },
-  { id: "berkah", blast: "arwah", pair: ["air", "roh"], name: "Air Berkah", desc: "Tiap kena, temen yang paling luka ikut sembuh.", hint: "Air yang udah didoain." },
-  { id: "badai-salju", blast: "beku", pair: ["es", "angin"], name: "Badai Salju", desc: "Pukulan ke-3 bikin semua musuh sebaris kedinginan.", hint: "Dingin yang dateng bareng tiupan." },
-  { id: "bongkah", blast: "meteor", pair: ["es", "tanah"], name: "Bongkah Es", desc: "Pukulan ke-4 nimpuk sampai musuhnya pingsan.", hint: "Keras, berat, dan dingin." },
-  { id: "rapuh", blast: "laser", pair: ["es", "roh"], name: "Kutukan Rapuh", desc: "Musuh yang kena jadi gampang luka 3 detik.", hint: "Bisikan yang bikin merinding sampai tulang." },
-  { id: "pasir", blast: "ombak", pair: ["angin", "tanah"], name: "Badai Pasir", desc: "Pukulan ke-4 ngedorong musuh sebaris mundur.", hint: "Debu yang ketiup rame-rame." },
-  { id: "gema", blast: "laser", pair: ["angin", "roh"], name: "Gema Gaib", desc: "Tiap serangan bergaung, kena dua kali.", hint: "Suara yang balik lagi padahal nggak ada orang." },
-  { id: "batu", blast: "gempa", pair: ["tanah", "roh"], name: "Arca Penjaga", desc: "Badannya sekeras batu, yang mukul ikut luka.", hint: "Patung yang ada isinya." },
+  { id: "uap", blast: "sapu", pair: ["bakar", "sebar"], name: "Uap Panas", desc: "Tiap kena, uapnya nyebar ke musuh sekitar dan bikin lambat.", hint: "Yang satu ngebakar, yang satu nyiprat. Ngebul deh." },
+  { id: "kejut", blast: "laser", pair: ["bakar", "beku"], name: "Kejut Suhu", desc: "Pukulan ke-3 sakitnya lebih dari dobel.", hint: "Dibakar dulu, abis itu didinginin mendadak." },
+  { id: "badai-api", blast: "bakar", pair: ["bakar", "gerak"], name: "Badai Api", desc: "Apinya loncat ke musuh lain di sekitarnya.", hint: "Bara yang didorong-dorong nyampe ke mana-mana." },
+  { id: "lahar", blast: "meteor", pair: ["bakar", "kuat"], name: "Lahar", desc: "Pukulan ke-3 ninggalin lahar di tanah.", hint: "Pukulan berat dari yang badannya panas, tanahnya ikut meleleh." },
+  { id: "arwah-api", blast: "arwah", pair: ["bakar", "gaib"], name: "Api Arwah", desc: "Musuh yang tumbang meledak dan kena temennya.", hint: "Yang ngebakar ketemu yang ngerti urusan arwah." },
+  { id: "beku", blast: "beku", pair: ["sebar", "beku"], name: "Beku Total", desc: "Pukulan ke-4 ngebekuin musuhnya.", hint: "Dinginnya disebar sampai nggak ada yang bisa gerak." },
+  { id: "petir", blast: "petir", pair: ["sebar", "gerak"], name: "Petir Berantai", desc: "Pukulan ke-2 nyetrum dua musuh lain.", hint: "Serangannya kena banyak, geraknya cepet. Nyetrum!" },
+  { id: "lumpur", blast: "ombak", pair: ["sebar", "kuat"], name: "Lumpur Isap", desc: "Pukulan ke-3 bikin kubangan yang nahan langkah.", hint: "Yang nyiprat dan yang berat, tanahnya jadi becek." },
+  { id: "berkah", blast: "arwah", pair: ["sebar", "gaib"], name: "Air Berkah", desc: "Tiap kena, temen yang paling luka ikut sembuh.", hint: "Khasiatnya disebar, temen lu ikut kebagian." },
+  { id: "badai-salju", blast: "beku", pair: ["beku", "gerak"], name: "Badai Salju", desc: "Pukulan ke-3 bikin semua musuh sebaris kedinginan.", hint: "Dingin yang dibawa lari." },
+  { id: "bongkah", blast: "meteor", pair: ["beku", "kuat"], name: "Bongkah Es", desc: "Pukulan ke-4 nimpuk sampai musuhnya pingsan.", hint: "Dingin, keras, dan berat." },
+  { id: "rapuh", blast: "laser", pair: ["beku", "gaib"], name: "Kutukan Rapuh", desc: "Musuh yang kena jadi gampang luka 3 detik.", hint: "Dinginnya sampai ke tulang, terus dikutuk." },
+  { id: "pasir", blast: "ombak", pair: ["gerak", "kuat"], name: "Badai Pasir", desc: "Pukulan ke-4 ngedorong musuh sebaris mundur.", hint: "Yang berat ngedorong rame-rame, debunya terbang." },
+  { id: "gema", blast: "laser", pair: ["gerak", "gaib"], name: "Gema Gaib", desc: "Tiap serangan bergaung, kena dua kali.", hint: "Geraknya cepet, tapi bayangannya ikut mukul." },
+  { id: "batu", blast: "gempa", pair: ["kuat", "gaib"], name: "Arca Penjaga", desc: "Badannya sekeras batu, yang mukul ikut luka.", hint: "Badan keras yang ada penunggunya." },
 ];
 
-export const reactionBetween = (a: Element, b: Element): Reaction | null => REACTIONS.find(({ pair: [x, y] }) => (x === a && y === b) || (x === b && y === a)) ?? null;
+export const reactionBetween = (a: SkillType, b: SkillType): Reaction | null => REACTIONS.find(({ pair: [x, y] }) => (x === a && y === b) || (x === b && y === a)) ?? null;
 
 /** bonus resep rahasia: damage, darah, kecepatan, isi power, atau kuatnya jebakan */
 export type Gift = "kuat" | "alot" | "cepat" | "deres" | "jebak";
@@ -123,15 +138,15 @@ export const isRecipe = (value: unknown): value is RecipeId => typeof value === 
 
 export interface Mix {
   reaction: Reaction | null;
-  /** 1 = pas-pasan; naik kalau dua elemennya sama-sama banyak */
+  /** 1 = pas-pasan; naik kalau dua jenis skillnya sama-sama banyak */
   force: number;
   secrets: readonly Secret[];
 }
 
 /** Hasil racikan dari semua isi satu badan (termasuk tunggangan), urut dari yang pertama. */
 export function mixOf(parts: readonly GuardKind[]): Mix {
-  const count = new Map<Element, number>();
-  for (const part of parts) count.set(ELEMENT_OF[part], (count.get(ELEMENT_OF[part]) ?? 0) + 1);
+  const count = new Map<SkillType, number>();
+  for (const part of parts) count.set(typeOf(part), (count.get(typeOf(part)) ?? 0) + 1);
   // Map nyimpen urutan masuk, dan sort-nya stabil: kalau seri, yang duluan menang
   const [first, second] = [...count.entries()].sort((a, b) => b[1] - a[1]);
   const reaction = first && second ? reactionBetween(first[0], second[0]) : null;

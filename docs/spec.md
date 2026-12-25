@@ -186,3 +186,11 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 - **Penembak baru**, semuanya nyampe ujung baris: Kang Sumpit, Kang Es Dawet, Ki Dalang (tiga baris); Jerangkong, Hantu Halimun, Kuyang (tiga baris). Sama kayak karakter khusus lain: gratis, cuma di petualangan, kebuka abis menang level 4, 6, 8, 9, 11.
 - **Racikan:** 24 racikan terkuat pemain kecatet otomatis dengan nilai kekuatan (dihitung di level 1 semua, biar adil). Dibagiin lewat kode pendek atau link `#racik=`; isinya cuma bahan dan jurus, tanpa akun dan tanpa server. Nama racikan selalu dibikin game, pemain nggak bisa ngetik nama sendiri.
 - Semua level disetel ulang. Di simulasi yang mikir menang kira-kira 65 sampai 100%, yang naruh asal di bawah 40% mulai level 3. Belum dari pemain beneran.
+
+## Versi 10: resep dari skill karakter (permintaan Wik, 25 Des)
+- Elemen di Versi 9 kerasa dobel sama skill karakter yang udah ada. Wik milih elemennya dicopot dan resepnya lahir dari skill.
+
+### Keputusan yang diambil agent (belum dikonfirmasi Wik)
+- Skill bawaan karakter dikelompokin jadi enam jenis: Bakar, Sebar, Beku, Gerak, Kuat, Gaib. Jenisnya diturunin langsung dari kemampuan yang udah ada, jadi yang skill-nya sama pasti sejenis. Jebakan, tunggangan, penguat, dan penghasil ikut kerjanya masing-masing.
+- 15 skill gabungan dari dua jenis yang beda. Nama, efek, dan nomornya tetep, jadi resep yang udah ketemu nggak ilang; bahannya yang berubah.
+- Buku resep, kartu, dan perayaan penemuan nampilin karakter dan skill-nya ("Sate ngebakar + Emak ngedorong"), bukan lambang elemen.

@@ -8,7 +8,7 @@ import {
 } from "three";
 import { type BoostKind, type GuardKind, isBoost, isMount, isTrap, MAX_FUSION, type MountKind, sideOf } from "../../engine/adventure/guards.ts";
 import { type BlastKind, BLASTS } from "../../engine/adventure/blasts.ts";
-import { ELEMENT_COLOR, ELEMENT_OF, type ReactionId } from "../../engine/adventure/recipes.ts";
+import { TYPE_COLOR, typeOf, type ReactionId } from "../../engine/adventure/recipes.ts";
 import type { Level } from "../../engine/adventure/levels.ts";
 import { BREACH_X, type Fighter, LANES, type Siege, type SiegeEvent, type Spot, TICK, TILES } from "../../engine/adventure/siege.ts";
 import type { Side } from "../../engine/types.ts";
@@ -105,7 +105,7 @@ interface View {
   mount: { rig: Rig; scale: number; attackAt: number; seat: number } | null;
   role: "orang" | "tunggangan" | "jebakan" | "penguat";
   fusions: number;
-  /** warna elemen tiap bahan, jadi permata di kakinya */
+  /** warna jenis skill tiap bahan, jadi permata di kakinya */
   gems: readonly string[];
   /** jebakan atau tunggangan yang ikut kelebur, nongol kecil di sebelahnya */
   pals: { rig: Rig; scale: number; x: number; z: number; beast: boolean }[];
@@ -441,7 +441,7 @@ export class SiegeStage {
     const view: View = {
       id: f.id, kind: f.kind, team: f.team, rig, scale: rig.root.scale.x, x: xOf(f.team === "guard" ? f.col : f.x), z: zOf(f.row), lift: 0, walk: 0, speed: 0,
       phase: f.id * 1.7, born: f.team === "guard" ? this.now : -9, attackAt: -9, style: f.spec.style, hitAt: -9, recoil: spring(), nod: spring(), diedAt: 0, aura, mount, role,
-      fusions: f.team === "guard" ? parts.length : 0, gems: parts.map((k) => ELEMENT_COLOR[ELEMENT_OF[k]]), pals, tier: dress.tier, armed: true, ice: null, stars: [], trail: 1, hp: 1, boss,
+      fusions: f.team === "guard" ? parts.length : 0, gems: parts.map((k) => TYPE_COLOR[typeOf(k)]), pals, tier: dress.tier, armed: true, ice: null, stars: [], trail: 1, hp: 1, boss,
     };
     this.views.set(f.id, view);
     return view;

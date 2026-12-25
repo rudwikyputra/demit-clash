@@ -4,7 +4,7 @@
  */
 import { type GuardKind, guardSpec, type GuardSpec, BOOST, isBoost, isMount, isTrap, makersIn, MAX_FUSION, merge, type MountKind, partsOf, sideOf, tile, type Tile } from "./guards.ts";
 import { castOf } from "./blasts.ts";
-import { ELEMENT_OF, type Pick } from "./recipes.ts";
+import { typeOf, type Pick } from "./recipes.ts";
 
 /** Satu huruf per bahan. Urutannya nggak boleh diubah (kode lama rusak); yang baru ditambah di belakang. */
 const KINDS: readonly GuardKind[] = [
@@ -52,7 +52,7 @@ export const steedsOf = (t: Tile): readonly MountKind[] => (t.mount ? [t.mount, 
 export const specOfTile = (t: Tile): GuardSpec => guardSpec(t.kind, t.recipe, steedsOf(t));
 export const blastOfTile = (t: Tile): ReturnType<typeof castOf> => {
   const { tier, mix } = specOfTile(t);
-  return castOf([t.kind, ...t.recipe], tier, ELEMENT_OF[t.kind], mix, tier >= 3 && (t.picks[2] ?? 0) === 0);
+  return castOf([t.kind, ...t.recipe], tier, typeOf(t.kind), mix, tier >= 3 && (t.picks[2] ?? 0) === 0);
 };
 export const fusionsOf = (t: Tile): number => t.recipe.length + t.herd.length + (t.mount ? 1 : 0);
 

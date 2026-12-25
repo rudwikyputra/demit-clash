@@ -3,7 +3,7 @@
  * Jenisnya ngikutin racikan badannya, jadi campuran yang beda jurusnya juga beda.
  */
 import type { GuardKind } from "./guards.ts";
-import { type Element, type Mix } from "./recipes.ts";
+import { type SkillType, type Mix } from "./recipes.ts";
 
 export type BlastKind = "sapu" | "laser" | "bakar" | "beku" | "petir" | "ombak" | "meteor" | "gempa" | "arwah" | "nuklir";
 
@@ -36,7 +36,7 @@ export const BORN_WITH: Partial<Record<GuardKind, BlastKind>> = {
   sate: "bakar", ustaz: "laser", miko: "arwah", alkemis: "meteor", samurai: "sapu",
   banas: "bakar", gende: "gempa", yuki: "beku", kappa: "ombak", penyihir: "petir", kitsune: "arwah",
 };
-const BY_ELEMENT: Record<Element, BlastKind> = { api: "bakar", air: "ombak", es: "beku", angin: "sapu", tanah: "gempa", roh: "laser" };
+const BY_TYPE: Record<SkillType, BlastKind> = { bakar: "bakar", sebar: "ombak", beku: "beku", gerak: "sapu", kuat: "gempa", gaib: "laser" };
 
 export interface Cast {
   kind: BlastKind;
@@ -45,9 +45,9 @@ export interface Cast {
 }
 
 /** Jurus besar satu badan; null = belum punya. `pamungkas` = jurus evolusi ketiga itu yang dipilih. */
-export function castOf(parts: readonly GuardKind[], tier: number, element: Element, mix: Mix, pamungkas: boolean): Cast | null {
+export function castOf(parts: readonly GuardKind[], tier: number, type: SkillType, mix: Mix, pamungkas: boolean): Cast | null {
   if (tier >= 3 && mix.secrets.some((r) => r.nuke)) return { kind: "nuklir", power: pamungkas ? 1.2 : 1, every: pamungkas ? 30 : 42 };
-  if (tier >= 2) return { kind: mix.reaction?.blast ?? BY_ELEMENT[element], power: pamungkas ? 1.2 : 0.85, every: pamungkas ? 9 : 14 };
+  if (tier >= 2) return { kind: mix.reaction?.blast ?? BY_TYPE[type], power: pamungkas ? 1.2 : 0.85, every: pamungkas ? 9 : 14 };
   const born = parts.map((k) => BORN_WITH[k]).find((k) => k !== undefined);
   return born ? { kind: born, power: tier >= 1 ? 0.6 : 0.42, every: 20 } : null;
 }
