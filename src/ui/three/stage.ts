@@ -14,13 +14,13 @@ import { buildModel, disposeModel, type Rig } from "./models.ts";
 const SIDE_COLOR: Record<Side, string> = { hantu: "#c79bff", penjaga: "#ffb347" };
 const FUSION_COLOR: Record<Side, string> = { hantu: "#c07bff", penjaga: "#ffd34d" };
 
-export type Tone = "ok" | "gold" | "selected" | "target" | "hover";
+export type Tone = "ok" | "gold" | "selected" | "target" | "hover" | "range";
 export interface PadMark {
   cell: Cell;
   tone: Tone;
 }
 const PAD: Record<Tone, [string, number]> = {
-  ok: ["#5dffa8", 0.42], gold: ["#ffd34d", 0.6], selected: ["#ffffff", 0.55], target: ["#ff5d5d", 0.5], hover: ["#ffffff", 0.75],
+  ok: ["#5dffa8", 0.42], gold: ["#ffd34d", 0.6], selected: ["#ffffff", 0.55], target: ["#ff5d5d", 0.5], hover: ["#ffffff", 0.75], range: ["#ff8a6a", 0.22],
 };
 
 export type Quality = "tinggi" | "hemat";

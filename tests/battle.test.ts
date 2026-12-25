@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { alive, type Battle, cast, createBattle, fighterAt, step } from "../src/engine/battle.ts";
+import { alive, type Battle, cast, createBattle, distance, fighterAt, step } from "../src/engine/battle.ts";
 import { botArmy, botThink, createBot } from "../src/engine/bot.ts";
 import { specOf } from "../src/engine/units.ts";
 import { champion, createMatch, finishRound, parseMatch } from "../src/engine/match.ts";
@@ -20,20 +20,50 @@ function finish(battle: Battle): void {
   assert.ok(battle.winner, "babak harus kelar");
 }
 
-test("kolom kosong: geser satu kolom ke lawan", () => {
-  const battle = createBattle([u("gende", 2, 2)], [u("hansip", 0, 3)]);
-  step(battle);
-  const cols = alive(battle).map((f) => f.col).sort();
-  assert.ok(Math.abs((cols[0] ?? 0) - (cols[1] ?? 0)) < 2, "jaraknya mengecil");
+/** Bikin satu kubu diem di tempat, biar posisinya pasti. */
+function hold(battle: Battle, side: "hantu" | "penjaga"): void {
+  for (const f of battle.fighters) if (f.side === side) f.frozenUntil = 1000;
+}
+
+test("jarak 1: bisa mukul ke samping", () => {
+  const battle = createBattle([u("gende", 1, 2)], [u("hansip", 0, 3)]);
+  const gende = battle.fighters.find((f) => f.side === "hantu");
+  assert.ok(gende);
+  Object.assign(gende, { row: 3, fromRow: 3, frozenUntil: 1000 });
+  run(battle, 1.5);
+  assert.ok(gende.hp < gende.maxHp, "kena dari samping");
+  assert.ok(fighterAt(battle, { col: 0, row: 3 })?.kind === "hansip", "nggak perlu pindah");
 });
 
-test("petak sebelah keisi temen: nunggu", () => {
-  const battle = createBattle(
-    [u("gende", 1, 2)],
-    [u("hansip", 0, 3), u("hansip", 1, 3)],
-  );
+test("jarak 1: serong belum nyampe, jalan dulu sampai nempel", () => {
+  const battle = createBattle([u("gende", 1, 2)], [u("hansip", 0, 3)]);
+  hold(battle, "hantu");
   step(battle);
-  assert.ok(fighterAt(battle, { col: 0, row: 3 }), "masih di tempat");
+  const hansip = alive(battle, "penjaga")[0];
+  assert.ok(hansip);
+  assert.equal(distance(hansip, { col: 1, row: 2 }), 1, "udah nempel");
+});
+
+test("jarak jauh: nyerang lawan di lajur lain tanpa pindah", () => {
+  const battle = createBattle([u("gende", 2, 2)], [u("bocah", 0, 5)]);
+  hold(battle, "hantu");
+  step(battle);
+  const bocah = alive(battle, "penjaga")[0];
+  assert.ok(bocah);
+  run(battle, 1.5);
+  assert.ok((alive(battle, "hantu")[0]?.hp ?? 0) < specOf("gende").hp);
+});
+
+test("jalan ketutup temen: muter lewat samping", () => {
+  const battle = createBattle([u("gende", 2, 0)], [u("hansip", 2, 3), u("hansip", 2, 4)]);
+  hold(battle, "hantu");
+  const front = battle.fighters.find((f) => f.row === 3);
+  assert.ok(front);
+  front.frozenUntil = 1000;
+  run(battle, 6);
+  const back = alive(battle, "penjaga").find((f) => f !== front);
+  assert.ok(back);
+  assert.equal(distance(back, { col: 2, row: 0 }), 1, "sampai juga, nempel dari sisi lain");
 });
 
 test("nggak pernah ada dua karakter di satu petak", () => {
@@ -177,7 +207,7 @@ test("fusion bawa kemampuan dua bahan", () => {
 
 test("lawan level tinggi darahnya lebih tebel", () => {
   const plain = createBattle([u("pocong", 0, 2)], [u("hansip", 0, 3)]);
-  const boosted = createBattle([u("pocong", 0, 2)], [u("hansip", 0, 3)], { hantu: 1.2 });
+  const boosted = createBattle([u("pocong", 0, 2)], [u("hansip", 0, 3)], { hantu: { might: 1.2 } });
   assert.equal(boosted.fighters.find((f) => f.side === "hantu")?.maxHp, Math.round(specOf("pocong").hp * 1.2));
   assert.equal(boosted.fighters.find((f) => f.side === "penjaga")?.maxHp, plain.fighters.find((f) => f.side === "penjaga")?.maxHp);
 });
@@ -228,6 +258,7 @@ test("ngebut bikin semua temen nyerang lebih cepet", () => {
 
 test("samurai nebas lajur sebelah", () => {
   const battle = createBattle([u("gende", 1, 2), u("gende", 2, 2)], [u("samurai", 1, 3)]);
+  hold(battle, "hantu");
   run(battle, 1.5);
   const beside = battle.fighters.find((f) => f.side === "hantu" && f.hp < f.maxHp && f.col === 2);
   assert.ok(beside, "yang di sebelah kena tebasan");
@@ -245,7 +276,7 @@ test("yuki-onna ngebekuin di serangan ke-3", () => {
 
 test("damage lawan level tinggi ikut naik", () => {
   const first = (might: number): number => {
-    const battle = createBattle([u("pocong", 0, 2)], [u("hansip", 0, 3)], { hantu: might });
+    const battle = createBattle([u("pocong", 0, 2)], [u("hansip", 0, 3)], { hantu: { might } });
     for (let i = 0; i < 100; i++) {
       step(battle);
       for (const e of battle.events.splice(0)) {
@@ -282,4 +313,31 @@ test("vampir dapet darah lagi tiap kena", () => {
     healed = battle.events.splice(0).some((e) => e.type === "heal" && e.id === vampire.id);
   }
   assert.ok(healed);
+});
+
+test("upgrade nambah darah dan damage, fusion pake rata-rata", () => {
+  const battle = createBattle([u("pocong", 0, 2)], [u("hansip", 0, 3)], { penjaga: { ranks: { hansip: 3 } } });
+  const hansip = battle.fighters.find((f) => f.side === "penjaga");
+  assert.equal(hansip?.maxHp, Math.round(specOf("hansip").hp * 1.16));
+  assert.equal(hansip?.rank, 3);
+  const fused = createBattle([u("pocong", 0, 2)], [{ kind: "hansip", mate: "emak", col: 0, row: 3 }], { penjaga: { ranks: { hansip: 5 } } });
+  assert.equal(fused.fighters.find((f) => f.side === "penjaga")?.rank, 3);
+});
+
+test("upgrade bikin kemampuan makin kuat", () => {
+  const healed = (rank: number): number => {
+    const battle = createBattle([u("gende", 4, 0)], [u("hansip", 0, 3), u("ustaz", 0, 4)], { penjaga: { ranks: { ustaz: rank } } });
+    hold(battle, "hantu");
+    const hansip = battle.fighters.find((f) => f.kind === "hansip");
+    assert.ok(hansip);
+    hansip.hp = 50;
+    for (let i = 0; i < 100; i++) {
+      step(battle);
+      const heal = battle.events.splice(0).find((e) => e.type === "heal" && e.id === hansip.id);
+      if (heal?.type === "heal") return heal.amount;
+    }
+    return 0;
+  };
+  assert.equal(healed(1), 26);
+  assert.equal(healed(5), 52);
 });

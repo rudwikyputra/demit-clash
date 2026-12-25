@@ -1,13 +1,13 @@
 import { allowedCell, fuse, move, parseArmy, place, remove, sideOfRow, slotsUsed, unitAt } from "../engine/army.ts";
-import { type Battle, type BattleEvent, canTarget, cast, createBattle, step, TICK } from "../engine/battle.ts";
+import { type Battle, type BattleEvent, canTarget, cast, createBattle, distance, step, TICK } from "../engine/battle.ts";
 import { type Bot, botArmy, botThink, createBot } from "../engine/bot.ts";
 import { champion, createMatch, finishRound, LIVES, type Match, parseMatch } from "../engine/match.ts";
 import {
   benchOf, buy, difficulty, enemyPool, forfeit, type Game, newGame, newProfile, parseGame, priceOf, type Profile, type Report, settle, shopState,
-  SKILL_SLOTS, STARS_PER_LEVEL, toggleSkill, unlockLevel, WORLDS, worldOf,
+  MAX_RANK, rankOf, SKILL_SLOTS, STARS_PER_LEVEL, toggleSkill, unlockLevel, upgrade, upgradeCost, upgradeState, WORLDS, worldOf,
 } from "../engine/progress.ts";
 import { type Army, type Cell, COLS, other, ROWS, type Side, type SkillKind, SLOTS, type UnitKind } from "../engine/types.ts";
-import { ABILITY_TEXT, ENERGY_MAX, ROSTER, SKILL_KINDS, SKILLS, specOf, SPECIALS, UNITS } from "../engine/units.ts";
+import { ABILITY_TEXT, ENERGY_MAX, ROSTER, SKILL_KINDS, SKILLS, specOf, SPECIALS, STARTERS, UNITS } from "../engine/units.ts";
 import { type Sfx, Sound } from "./audio.ts";
 import { SKILL_ICONS, SOUND_OFF, SOUND_ON } from "./icons.ts";
 import { loadMatch, loadProfile, saveMatch, saveProfile, syncProfile } from "./store.ts";
@@ -155,6 +155,8 @@ function lineList(kind: UnitKind, mate: UnitKind | null = null): string {
   return LINE_NAMES.filter((n) => lines.includes(n)).join(" atau ");
 }
 
+const rangeText = (range: number): string => (range === 1 ? "Jarak 1 petak (nempel)" : `Jarak ${range} petak`);
+
 function powers(kind: UnitKind, mate: UnitKind | null): string {
   return specOf(kind, mate).abilities.map((a) => ABILITY_TEXT[a]).join(", ");
 }
@@ -178,7 +180,7 @@ function chooseChip(kind: UnitKind): void {
   sound.sfx("klik");
   renderPanel();
   if (!next) return say(IDLE_HINT);
-  say(`${UNITS[kind].name}: barisan ${lineList(kind)}. ${UNITS[kind].desc}`);
+  say(`${UNITS[kind].name}: ${rangeText(UNITS[kind].range).toLowerCase()}, barisan ${lineList(kind)}. ${UNITS[kind].desc}`);
 }
 
 function select(cell: Cell): void {
@@ -188,7 +190,9 @@ function select(cell: Cell): void {
   sound.sfx("klik");
   renderPanel();
   const unit = unitAt(state.army, cell);
-  if (unit) say(`${specOf(unit.kind, unit.mate).name}: ${powers(unit.kind, unit.mate)}. Tarik buat pindah.`);
+  if (!unit) return;
+  const spec = specOf(unit.kind, unit.mate);
+  say(`${spec.name}, ${rangeText(spec.range).toLowerCase()}: ${powers(unit.kind, unit.mate)}.`);
 }
 
 function placeUnit(kind: UnitKind, cell: Cell): boolean {
@@ -383,6 +387,15 @@ function setupMarks(): PadMark[] {
   const { army, selected, fusing } = state;
   const dragging = drag?.moving ? drag.source : null;
   const picked = selected ? unitAt(army, selected) : undefined;
+  // jangkauan serang bidak yang dipilih, di wilayah lawan
+  if (selected && picked && !dragging) {
+    const { range } = specOf(picked.kind, picked.mate);
+    for (let row = 0; row < ROWS; row++) {
+      for (let col = 0; col < COLS; col++) {
+        if (sideOfRow(row) !== state.match.player && distance(selected, { col, row }) <= range) marks.push({ cell: { col, row }, tone: "range" });
+      }
+    }
+  }
   if (selected) marks.push({ cell: selected, tone: "selected" });
 
   if (fusing) {
@@ -427,6 +440,8 @@ function chip(kind: UnitKind): HTMLButtonElement {
     if (!swallowClick) chooseChip(kind);
   });
   b.append(portrait(kind), node("span", "", UNITS[kind].short));
+  const rank = rankOf(state.profile, kind);
+  if (rank > 1) b.append(node("em", "rank", `Lv${rank}`));
   b.setAttribute("aria-pressed", String(state.tool === kind));
   b.addEventListener("pointerdown", (event) => {
     sound.unlock();
@@ -510,9 +525,9 @@ function startBattle(): void {
   // jurus masih boleh diganti sampai babak pertama mulai
   if (state.match.round === 1) state.game = { ...state.game, skills: state.profile.skills };
   const { level, foeSkills } = state.game;
-  const { might, fusionChance, think } = difficulty(level);
+  const { might, rank, fusionChance, think } = difficulty(level);
   const enemy = botArmy(foe, newSeed(), fusionChance, enemyPool(foe, level));
-  const boost = { [foe]: might };
+  const boost = { [foe]: { might, rank }, [player]: { ranks: state.profile.ranks } };
   state.battle = player === "hantu" ? createBattle(state.army, enemy, boost) : createBattle(enemy, state.army, boost);
   state.bot = createBot(foe, newSeed(), foeSkills, think);
   state.phase = "battle";
@@ -742,11 +757,52 @@ function showPick(): void {
   );
   const menu = node("div", "row");
   menu.append(
-    button("act gold wide", "Toko karakter", () => showShop("penjaga", showPick)),
+    button("act gold wide", "Toko & upgrade", () => showShop("penjaga", showPick)),
     button("act wide", "Jurus", () => showSkills(showPick)),
   );
   renderPanel();
   overlay([title, progressCard(), node("p", "", "Pilih kubu lu. Lawannya bot."), picks, menu, button("act", "Cara main & setelan", showHelp)]);
+}
+
+/** Satu baris karakter di toko: beli dulu, abis itu bisa di-upgrade. */
+function shopRow(kind: UnitKind, again: () => void): HTMLLIElement {
+  const spec = UNITS[kind];
+  const rank = rankOf(state.profile, kind);
+  const li = node("li", spec.side);
+  const text = node("div");
+  const owned = spec.starter || state.profile.owned.includes(kind);
+  text.append(
+    node("b", "", owned ? `${spec.name} · Lv ${rank}` : spec.name),
+    node("span", "", spec.desc),
+    node("small", "", `${rangeText(spec.range)} · barisan ${lineList(kind)}`),
+  );
+
+  let label: string;
+  let hint: string;
+  let next: Profile | null = null;
+  if (owned) {
+    const status = upgradeState(state.profile, kind);
+    label = status === "mentok" ? "MAX" : `Lv ${rank + 1} · ${upgradeCost(rank)}`;
+    hint = status === "mentok" ? `${spec.name} udah level maksimal` : `Upgrade ${spec.name} ke level ${rank + 1}, ${upgradeCost(rank)} poin`;
+    next = upgrade(state.profile, kind);
+  } else {
+    const status = shopState(state.profile, kind);
+    label = status === "terkunci" ? `Buka Lv ${unlockLevel(kind)}` : `Beli ${priceOf(kind)}`;
+    hint = status === "terkunci" ? `${spec.name} kebuka di level ${unlockLevel(kind)}` : `Beli ${spec.name}, ${priceOf(kind)} poin`;
+    next = buy(state.profile, kind);
+  }
+  const act = button(next ? "act go buy" : "act buy", label, () => {
+    if (!next) return;
+    keep(next);
+    sound.sfx("beli");
+    const top = el("card").scrollTop;
+    again();
+    el("card").scrollTop = top;
+  });
+  act.disabled = !next;
+  act.setAttribute("aria-label", hint);
+  li.append(portrait(kind), text, act);
+  return li;
 }
 
 function showShop(side: Side, back: () => void): void {
@@ -757,35 +813,20 @@ function showShop(side: Side, back: () => void): void {
     tab.setAttribute("aria-pressed", String(s === side));
     tabs.append(tab);
   }
-  const parts: Node[] = [node("h2", "", "Toko karakter"), node("p", "coins", `Poin lu: ${state.profile.points}`), tabs];
-  for (const world of WORLDS) {
+  const parts: Node[] = [
+    node("h2", "", "Karakter"),
+    node("p", "coins", `Poin lu: ${state.profile.points}`),
+    node("p", "note", `Upgrade sampai Lv ${MAX_RANK}: darah dan damage naik, kemampuannya makin OP.`),
+    tabs,
+  ];
+  const groups: [string, readonly UnitKind[]][] = [
+    ["Bawaan", STARTERS[side]],
+    ...WORLDS.map((w): [string, readonly UnitKind[]] => [w.name, ROSTER[side].filter((k) => !UNITS[k].starter && UNITS[k].origin === w.id)]),
+  ];
+  for (const [title, kinds] of groups) {
     const list = node("ul", "units shop");
-    for (const kind of ROSTER[side]) {
-      const spec = UNITS[kind];
-      if (spec.starter || spec.origin !== world.id) continue;
-      const li = node("li", side);
-      const text = node("div");
-      text.append(node("b", "", spec.name), node("span", "", spec.desc), node("small", "", `Barisan ${lineList(kind)}`));
-      const status = shopState(state.profile, kind);
-      const label = status === "punya" ? "Punya" : status === "terkunci" ? `Lv ${unlockLevel(kind)}` : `${priceOf(kind)}`;
-      const act = button(status === "bisa" ? "act go buy" : "act buy", label, () => {
-        const next = buy(state.profile, kind);
-        if (!next) return;
-        keep(next);
-        sound.sfx("beli");
-        const top = el("card").scrollTop;
-        showShop(side, back);
-        el("card").scrollTop = top;
-      });
-      act.disabled = status !== "bisa";
-      act.setAttribute(
-        "aria-label",
-        status === "punya" ? `${spec.name} udah punya` : status === "terkunci" ? `${spec.name} kebuka di level ${unlockLevel(kind)}` : `Beli ${spec.name}, ${priceOf(kind)} poin`,
-      );
-      li.append(portrait(kind), text, act);
-      list.append(li);
-    }
-    parts.push(node("h3", "", world.name), list);
+    list.append(...kinds.map((kind) => shopRow(kind, () => showShop(side, back))));
+    parts.push(node("h3", "", title), list);
   }
   parts.push(button("act go", "Balik", back));
   overlay(parts);
@@ -873,12 +914,14 @@ function showHelp(): void {
   for (const text of [
     "Susun pasukan: jatahnya 5 slot, satu petak satu karakter, tiap karakter punya barisan sendiri. Bisa ditarik atau dipencet.",
     "Fusion: dua karakter sekubu apa aja bisa digabung (tarik ke atas temennya). Makan 2 slot, kemampuannya dapet dua-duanya, badan dan barisan ikut yang di bawah.",
-    "Pas perang mereka jalan sendiri. Kalau kolomnya kosong, dia geser ke kolom sebelah.",
+    "Pas perang mereka jalan sendiri: nyerang musuh terdekat ke kanan, kiri, depan, atau belakang (nggak serong) sesuai jarak serangnya. Yang belum nyampe jalan dulu, muter kalau ketutup.",
+    "Fusion dapet jarak serang paling jauh dari dua bahannya.",
+    `Tiap karakter bisa di-upgrade pake poin sampai Lv ${MAX_RANK}. Darah, damage, dan kemampuannya naik; lawan di level tinggi juga udah di-upgrade.`,
     "Lu cuma ngelempar jurus (bawa 3): pencet jurusnya, terus pencet sasarannya.",
     "Pasukan abis = kalah babak. Kalah 3 babak = kalah pertandingan. Lewat 30 detik damage makin sakit, lewat 45 detik darah semua terkuras.",
     `Menang pertandingan dapet 1 bintang (2 kalau nyawa lu utuh), kalah atau nyerah ilang 1. Tiap ${STARS_PER_LEVEL} bintang naik level; kalah waktu bintang kosong turun level.`,
     "Makin tinggi level, lawan makin tebel, makin sering fusion dan lempar jurus. Dunia ganti tiap 3 level.",
-    "Poin: menang dapet 100 (nambah 20 tiap level), kalah 30, nyerah nggak dapet. Dipake beli karakter baru di toko.",
+    "Poin: menang dapet 100 (nambah 20 tiap level), kalah 30, nyerah nggak dapet. Dipake beli dan upgrade karakter.",
   ]) {
     rules.append(node("li", "", text));
   }
@@ -887,7 +930,7 @@ function showHelp(): void {
     for (const kind of ROSTER[side]) {
       const li = node("li", side);
       const text = node("div");
-      text.append(node("b", "", UNITS[kind].name), node("span", "", UNITS[kind].desc), node("small", "", `Barisan ${lineList(kind)}`));
+      text.append(node("b", "", UNITS[kind].name), node("span", "", UNITS[kind].desc), node("small", "", `${rangeText(UNITS[kind].range)} · barisan ${lineList(kind)}`));
       li.append(portrait(kind), text);
       units.append(li);
     }
@@ -922,7 +965,7 @@ function matchEnd(report: Report, winner: Side): Node[] {
     parts.push(node("p", "level-up", `Dunia baru kebuka: ${report.unlocked.name}! Lawannya ganti, karakter barunya bisa dibeli di toko.`));
   }
   const menu = node("div", "row");
-  menu.append(button("act gold wide", "Toko karakter", () => showShop(player, showResult)), button("act wide", "Ganti kubu", showPick));
+  menu.append(button("act gold wide", "Toko & upgrade", () => showShop(player, showResult)), button("act wide", "Ganti kubu", showPick));
   parts.push(button("act go", "Main lagi", () => startMatch(player)), menu);
   return parts;
 }

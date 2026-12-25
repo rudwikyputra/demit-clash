@@ -1,5 +1,6 @@
 /** Nyocokin kemajuan di HP sama yang di akun, biar nggak ada yang ketimpa data lama. */
 import { newProfile, type Profile } from "./progress.ts";
+import { isUnitKind } from "./units.ts";
 
 export interface Saved {
   profile: Profile;
@@ -11,6 +12,14 @@ export interface Saved {
 
 export const emptySave = (): Saved => ({ profile: newProfile(), updated: 0, base: 0 });
 
+function higher(mine: Profile["ranks"], theirs: Profile["ranks"]): Profile["ranks"] {
+  const out: Profile["ranks"] = { ...theirs };
+  for (const [kind, rank] of Object.entries(mine)) {
+    if (isUnitKind(kind)) out[kind] = Math.max(rank, out[kind] ?? 1);
+  }
+  return out;
+}
+
 /** Dua-duanya berubah sendiri-sendiri: ambil yang paling maju, barang belian digabung. */
 function merge(mine: Profile, theirs: Profile): Profile {
   const ahead = mine.level > theirs.level || (mine.level === theirs.level && mine.stars >= theirs.stars) ? mine : theirs;
@@ -20,6 +29,7 @@ function merge(mine: Profile, theirs: Profile): Profile {
     best: Math.max(mine.best, theirs.best),
     points: Math.max(mine.points, theirs.points),
     owned: [...new Set([...theirs.owned, ...mine.owned])],
+    ranks: higher(mine.ranks, theirs.ranks),
     skills: mine.skills,
   };
 }

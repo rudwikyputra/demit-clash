@@ -30,11 +30,13 @@ export interface Profile {
   points: number;
   /** karakter yang udah dibeli, dua kubu jadi satu */
   owned: readonly UnitKind[];
+  /** level upgrade tiap karakter; yang nggak ada = level 1 */
+  ranks: Partial<Record<UnitKind, number>>;
   skills: readonly SkillKind[];
 }
 
 export function newProfile(): Profile {
-  return { level: 1, stars: 0, best: 1, points: 0, owned: [], skills: ["beku", "tameng", "meteor"] };
+  return { level: 1, stars: 0, best: 1, points: 0, owned: [], ranks: {}, skills: ["beku", "tameng", "meteor"] };
 }
 
 export interface Report {
@@ -80,10 +82,33 @@ export function forfeit(profile: Profile): Profile {
   return { ...settle(profile, false, false).profile, points: profile.points };
 }
 
-/** Seberapa galak lawan di level ini. */
-export function difficulty(level: number): { might: number; fusionChance: number; think: number } {
+export const MAX_RANK = 5;
+/** harga naik ke level berikutnya = level sekarang kali segini */
+const UPGRADE_STEP = 150;
+
+export const rankOf = (profile: Profile, kind: UnitKind): number => profile.ranks[kind] ?? 1;
+export const upgradeCost = (rank: number): number => rank * UPGRADE_STEP;
+
+export type UpgradeState = "belum-punya" | "mentok" | "kurang" | "bisa";
+
+export function upgradeState(profile: Profile, kind: UnitKind): UpgradeState {
+  if (!UNITS[kind].starter && !profile.owned.includes(kind)) return "belum-punya";
+  const rank = rankOf(profile, kind);
+  if (rank >= MAX_RANK) return "mentok";
+  return profile.points >= upgradeCost(rank) ? "bisa" : "kurang";
+}
+
+export function upgrade(profile: Profile, kind: UnitKind): Profile | null {
+  if (upgradeState(profile, kind) !== "bisa") return null;
+  const rank = rankOf(profile, kind);
+  return { ...profile, points: profile.points - upgradeCost(rank), ranks: { ...profile.ranks, [kind]: rank + 1 } };
+}
+
+/** Seberapa galak lawan di level ini. `rank` = level upgrade semua bidak bot. */
+export function difficulty(level: number): { might: number; rank: number; fusionChance: number; think: number } {
   return {
-    might: Math.min(1.3, 0.83 + 0.025 * (level - 1)),
+    rank: Math.min(MAX_RANK, 1 + Math.floor((level - 1) / 4)),
+    might: Math.min(1.35, 0.83 + 0.02 * (level - 1)),
     fusionChance: Math.min(0.75, 0.1 + 0.06 * (level - 1)),
     think: Math.max(1.2, 3.2 - 0.18 * (level - 1)),
   };
@@ -132,6 +157,15 @@ const isSkill = (value: unknown): value is SkillKind => SKILL_KINDS.some((s) => 
 
 const whole = (value: unknown, min: number): value is number => typeof value === "number" && Number.isInteger(value) && value >= min;
 
+function parseRanks(value: unknown): Profile["ranks"] {
+  if (typeof value !== "object" || value === null) return {};
+  const ranks: Profile["ranks"] = {};
+  for (const [kind, rank] of Object.entries(value)) {
+    if (isUnitKind(kind) && whole(rank, 2)) ranks[kind] = Math.min(MAX_RANK, rank);
+  }
+  return ranks;
+}
+
 /** Cek data profil yang disimpen sebelum dipake lagi. */
 export function parseProfile(value: unknown): Profile | null {
   if (typeof value !== "object" || value === null) return null;
@@ -140,8 +174,9 @@ export function parseProfile(value: unknown): Profile | null {
   if (!whole(level, 1) || !whole(stars, 0) || stars >= STARS_PER_LEVEL || !whole(best, level) || !whole(points, 0)) return null;
   const owned = "owned" in value && Array.isArray(value.owned) ? value.owned.filter(isUnitKind).filter((k) => !STARTERS[UNITS[k].side].includes(k)) : [];
   const picked = "skills" in value && Array.isArray(value.skills) ? [...new Set(value.skills.filter(isSkill))].slice(0, SKILL_SLOTS) : [];
+  const ranks = "ranks" in value ? parseRanks(value.ranks) : {};
   return {
-    level, stars, best, points,
+    level, stars, best, points, ranks,
     owned: [...new Set(owned)],
     skills: picked.length === SKILL_SLOTS ? picked : newProfile().skills,
   };

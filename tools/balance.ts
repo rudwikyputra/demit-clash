@@ -34,17 +34,18 @@ console.log("penjaga fusion", run(0, 1, true));
 console.log("tanpa fusion  ", run(0, 0, true));
 console.log("fusion dua2nya", run(1, 1, true));
 
-/** Persen menang pasukan bawaan (main ala bot) lawan bot di tiap level. */
-function curve(side: Side): string {
+/** Persen menang pasukan bawaan (main ala bot, upgrade seimbang) lawan bot di tiap level. */
+function curve(side: Side, behind: number): string {
   const foe: Side = side === "hantu" ? "penjaga" : "hantu";
   return [1, 4, 7, 10, 15]
     .map((level) => {
-      const { might, fusionChance, think } = difficulty(level);
+      const { might, rank, fusionChance, think } = difficulty(level);
       let wins = 0;
       for (let i = 0; i < N; i++) {
         const mine = botArmy(side, i * 2 + 1);
         const theirs = botArmy(foe, i * 2 + 2, fusionChance, enemyPool(foe, level));
-        const boost = { [foe]: might };
+        // `behind` = pemain telat upgrade segini level dari bot
+        const boost = { [foe]: { might, rank }, [side]: { rank: Math.max(1, rank - behind) } };
         const battle = side === "hantu" ? createBattle(mine, theirs, boost) : createBattle(theirs, mine, boost);
         const bots = [createBot(side, i + 11), createBot(foe, i + 77, enemySkills(level, makeRng(i)), think)];
         while (!battle.winner) {
@@ -59,5 +60,7 @@ function curve(side: Side): string {
     .join("  ");
 }
 
-console.log("level penjaga ", curve("penjaga"));
-console.log("level hantu   ", curve("hantu"));
+for (const behind of [0, 1]) {
+  console.log(`level penjaga (telat ${behind})`, curve("penjaga", behind));
+  console.log(`level hantu   (telat ${behind})`, curve("hantu", behind));
+}
