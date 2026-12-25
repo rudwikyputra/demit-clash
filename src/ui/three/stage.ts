@@ -130,7 +130,7 @@ export class Stage {
   /** tinggi bidak yang lagi dipajang, buat ngarahin kamera ke mukanya */
   private closeHeight = 1.7;
   /** pake model tanah liat yang lebih realistis */
-  private sculpted = false;
+  private sculpted = true;
   private sway = 0;
   private overlay: CanvasRenderingContext2D;
   private gl: HTMLCanvasElement;
@@ -367,7 +367,7 @@ export class Stage {
     rig.root.rotation.order = "XZY";
     const spec = specOf(kind, mate);
     const side = spec.side;
-    const blob = new Mesh(new CircleGeometry(0.66 * rig.root.scale.x, 24), new MeshBasicMaterial({ map: this.shadowMap, color: "#05020d", transparent: true, opacity: 0.7, depthWrite: false }));
+    const blob = new Mesh(new CircleGeometry(0.36 * rig.height, 24), new MeshBasicMaterial({ map: this.shadowMap, color: "#05020d", transparent: true, opacity: 0.7, depthWrite: false }));
     blob.rotation.x = -Math.PI / 2;
     const extras = new Group();
     const shield = new Mesh(new SphereGeometry(1.05, 16, 12), new MeshBasicMaterial({ color: "#ffd34d", transparent: true, opacity: 0.26, blending: AdditiveBlending, depthWrite: false }));
@@ -997,9 +997,11 @@ export class Stage {
     scene.add(rig.root, sun, new HemisphereLight("#d9ccff", "#6a5230", 1.1));
     const height = rig.height * 1.04;
     const camera = new PerspectiveCamera(24, 10 / 11, 0.5, 40);
-    const distance = (height * 0.62) / Math.tan((camera.fov * Math.PI) / 360);
-    camera.position.set(0, height * 0.62, distance);
-    camera.lookAt(0, height * 0.52, 0);
+    // model baru kepalanya lebih kecil, jadi fotonya dideketin ke muka dan badan atas
+    const [span, eye, focus] = this.sculpted ? [0.44, 0.72, 0.64] : [0.62, 0.62, 0.52];
+    const distance = (height * span) / Math.tan((camera.fov * Math.PI) / 360);
+    camera.position.set(0, height * eye, distance);
+    camera.lookAt(0, height * focus, 0);
     const ratio = this.renderer.getPixelRatio();
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(200, 220, false);

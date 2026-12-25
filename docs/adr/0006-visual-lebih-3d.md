@@ -11,4 +11,4 @@
 - Ringannya: sekitar 7.500 segitiga per karakter, satu jaring bertulang (sekali gambar), bahan `MeshStandardMaterial` (bukan Physical, tanpa bulu berlapis).
 - Harganya: `cast.bin` sekitar 1,8 MB, jadi halaman game nambah sekitar 2,5 MB. Kalau rancangan diubah, wajib `npm run bake` (ada test yang ngingetin).
 - Dependensi baru: `fflate` (buka mampatan) dan `meshoptimizer` (cuma buat memanggang).
-- Contoh pahatan pertama (`sculpt/`) dibuang. Model boneka lama masih ada dan masih jadi bawaan game sampai Wik setuju dipasang (`Stage.setSculpted`).
+- Contoh pahatan pertama (`sculpt/`) dibuang. Wik setuju dipasang (25 Des), jadi ini bawaan game; model boneka lama masih ada buat bandingin di pratinjau (`Stage.setSculpted`).
