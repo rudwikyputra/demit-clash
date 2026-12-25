@@ -90,21 +90,30 @@ function knock(relay: string, code: string, hello: "host" | "join"): Promise<Kno
   });
 }
 
+const isFull = (data: unknown): boolean => typeof data === "object" && data !== null && "full" in data;
+const isHello = (data: unknown): boolean => typeof data === "object" && data !== null && "k" in data && data.k === "hello";
+
 function relayLink(ws: WebSocket, listen: Listener, hosting: boolean): Link {
   let closed = false;
   // relay-nya bisa nampung lebih dari dua; host cuma ngeladenin tamu pertama
+  // tamunya baru dipilih waktu dia nyapa beneran, jadi HP nyasar nggak bisa nempatin kursi
   let partner: number | null = null;
   ws.onmessage = (event) => {
     const message = read(event.data);
     if (!message || closed) return;
     const stranger = hosting && message.who !== partner;
-    if (message.t === "peer") {
-      if (partner !== null) return;
-      partner = message.who;
-      listen({ type: "met" });
-    } else if (message.t === "msg") {
-      if (!stranger) listen({ type: "data", data: message.d });
-    } else if (message.t === "closed" || (message.t === "left" && !stranger)) listen({ type: "gone" });
+    if (message.t === "msg") {
+      if (stranger && isHello(message.d)) {
+        if (partner === null) {
+          partner = message.who;
+          listen({ type: "met" });
+          listen({ type: "data", data: message.d });
+        } else ws.send(JSON.stringify({ t: "msg", to: message.who, d: { full: true } }));
+      } else if (!stranger) {
+        if (isFull(message.d)) listen({ type: "error", why: "full" });
+        else listen({ type: "data", data: message.d });
+      }
+    } else if (message.t === "closed" || (message.t === "left" && hosting && partner !== null && message.who === partner)) listen({ type: "gone" });
   };
   ws.onclose = () => {
     if (!closed) listen({ type: "gone" });
@@ -121,7 +130,7 @@ function relayLink(ws: WebSocket, listen: Listener, hosting: boolean): Link {
   };
 }
 
-function peerLink(listen: Listener, options: Options, start: { host: true } | { host: false; code: string }): Link {
+function peerLink(listen: Listener, options: Options, start: { host: true; wanted?: string } | { host: false; code: string }): Link {
   let peer: Peer | null = null;
   let other: DataConnection | null = null;
   let closed = false;
@@ -141,7 +150,7 @@ function peerLink(listen: Listener, options: Options, start: { host: true } | { 
   const use = (connection: DataConnection): void => {
     connection.on("data", (data) => {
       if (closed) return;
-      if (typeof data === "object" && data !== null && "full" in data) return fail("full");
+      if (isFull(data)) return fail("full");
       listen({ type: "data", data });
     });
     connection.on("close", () => {
@@ -153,8 +162,7 @@ function peerLink(listen: Listener, options: Options, start: { host: true } | { 
   };
   const open = (id: string | null): Peer => (id === null ? new Peer(options.peer ?? {}) : new Peer(id, options.peer ?? {}));
 
-  function host(tries: number): void {
-    const code = newCode();
+  function host(tries: number, code = newCode()): void {
     const me = open(PREFIX + code);
     peer = me;
     let opened = false;
@@ -215,7 +223,7 @@ function peerLink(listen: Listener, options: Options, start: { host: true } | { 
   const bye = (): void => peer?.destroy();
   globalThis.addEventListener?.("pagehide", bye);
 
-  if (start.host) host(5);
+  if (start.host) host(5, start.wanted);
   else join(start.code);
   return {
     route: () => "p2p",
@@ -226,11 +234,19 @@ function peerLink(listen: Listener, options: Options, start: { host: true } | { 
   };
 }
 
-/** Bikin ruang baru. Kodenya dateng lewat event "hosted". */
-export async function hostRoom(listen: Listener, options: Options): Promise<Link> {
+/** socket lama kadang masih megang kodenya sebentar */
+const RETAKE = 4;
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Bikin ruang. Kodenya dateng lewat event "hosted". `wanted` = kode sebelumnya,
+ * dicoba dulu biar link yang udah dikirim tetep bisa dipake.
+ */
+export async function hostRoom(listen: Listener, options: Options, wanted?: string): Promise<Link> {
   if (options.relay) {
-    for (let i = 0; i < 3; i++) {
-      const code = newCode();
+    for (let i = 0; i < RETAKE + 3; i++) {
+      const again = wanted !== undefined && i < RETAKE;
+      const code = again ? wanted : newCode();
       const found = await knock(options.relay, code, "host");
       if (found?.answer.t === "hosted") {
         const link = relayLink(found.ws, listen, true);
@@ -240,9 +256,10 @@ export async function hostRoom(listen: Listener, options: Options): Promise<Link
       }
       found?.ws.close();
       if (found?.answer.why !== "taken") break;
+      if (again) await pause(1500);
     }
   }
-  return peerLink(listen, options, { host: true });
+  return peerLink(listen, options, { host: true, ...(wanted === undefined ? {} : { wanted }) });
 }
 
 /** Masuk ruang temen. `via` diisi "p2p" kalau link undangannya bilang ruangnya langsung. */

@@ -127,3 +127,50 @@ test("kode ruang: 4 huruf tanpa I dan O", () => {
   assert.equal(cleanCode("ABIO"), null);
   assert.equal(cleanCode("ABC"), null);
 });
+
+test("ajakan main lagi yang nyampe duluan nggak ilang", () => {
+  const p = pair();
+  p.guest.greet();
+  p.deliver();
+  for (let round = 0; round < 12 && !champion(p.host.match()); round++) {
+    playRound(p, 20 + round);
+    p.host.closeRound();
+    // tamu belum kelar animasinya di babak terakhir
+    if (!champion(p.host.match())) p.guest.closeRound();
+  }
+  assert.ok(champion(p.host.match()));
+  assert.equal(champion(p.guest.match()), null);
+  p.host.again();
+  p.deliver();
+  p.guest.closeRound();
+  assert.equal(p.guest.wantsAgain().other, true);
+  p.guest.again();
+  p.deliver();
+  assert.equal(champion(p.host.match()), null);
+  assert.equal(champion(p.guest.match()), null);
+});
+
+test("jurus tamu: bidaknya diikutin, nggak bisa dobel, dan ditolaknya dikabarin", () => {
+  const p = pair();
+  p.guest.greet();
+  p.deliver();
+  p.host.ready(kit("penjaga", 1));
+  p.guest.ready(kit("hantu", 2));
+  p.deliver();
+  p.deliver();
+  for (let i = 0; i < 100; i++) p.host.advance(TICK);
+  p.deliver();
+  for (let i = 0; i < 100; i++) p.guest.advance(TICK);
+  const mine = p.guest.battle()?.fighters.find((f) => f.side === "hantu" && f.hp > 0);
+  assert.ok(mine);
+  assert.ok(p.guest.cast("tameng", mine));
+  assert.equal(p.guest.casting(), true);
+  assert.equal(p.guest.cast("tameng", mine), false, "yang pertama belum nyampe");
+  p.deliver();
+  p.deliver();
+  assert.equal(p.guest.casting(), false);
+  assert.ok((p.host.battle()?.fighters.find((f) => f.id === mine.id)?.shield ?? 0) > 0);
+  // sasaran yang udah nggak sah dikabarin balik
+  p.host.receive({ k: "cast", skill: "tameng", cell: { col: 0, row: 5 }, target: null });
+  assert.equal(p.wire.at(-1)?.message.k, "nocast");
+});

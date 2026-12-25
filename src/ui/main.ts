@@ -580,12 +580,16 @@ const lobby = createLobby({
   },
   notice: (notice) => duelNotice(notice),
   lost: (message) => {
+    // lawan keluar pas animasi babak terakhir: hasilnya tetep dihitung
+    if (state.duel && state.phase === "battle" && state.battle?.winner) endRound();
+    const winner = state.duel && state.phase === "result" ? champion(state.match) : null;
+    const title = winner ? (winner === state.match.player ? "Lu menang!" : "Lu kalah") : "Putus";
     state.duel = null;
     cancelDrag();
     sound.setMood("diam");
-    overlay([node("h2", "", "Putus"), node("p", "", message), button("act go", "Balik ke menu", showPick)]);
+    overlay([node("h2", "", title), node("p", "", message), button("act go", "Balik ke menu", backFromOnline)]);
   },
-  back: () => showPick(),
+  back: () => backFromOnline(),
 });
 
 function sendReady(): void {
@@ -636,9 +640,10 @@ function duelNotice(notice: Notice): void {
   if (notice === "version") {
     lobby.leave();
     state.duel = null;
-    overlay([node("h2", "", "Beda versi"), node("p", "", "Versi game lu sama temen beda. Dua-duanya muat ulang halaman, terus coba lagi."), button("act go", "Balik ke menu", showPick)]);
+    overlay([node("h2", "", "Beda versi"), node("p", "", "Versi game lu sama temen beda. Dua-duanya muat ulang halaman, terus coba lagi."), button("act go", "Balik ke menu", backFromOnline)]);
     return;
   }
+  if (notice === "nocast") return say("Meleset, jurusnya nggak jadi.");
   if (notice === "again") {
     if (state.phase === "result") showResult();
     return;
@@ -732,6 +737,7 @@ function tapBattle(cell: Cell): void {
     say(`Energinya kecolongan. ${SKILLS[aiming].name} butuh ${SKILLS[aiming].cost}.`);
     return;
   }
+  if (state.duel?.casting()) return say("Sabar, jurus yang tadi belum nyampe.");
   if (!throwSkill(aiming, cell)) {
     say(`Sasarannya salah. Pencet ${SKILLS[aiming].target}.`);
     return;
@@ -862,7 +868,6 @@ function showPick(): void {
   state.report = null;
   deselect();
   stage?.reset();
-  saveMatch(null);
   dressWorld(state.profile.level);
   sound.setMood("santai");
   hud();
@@ -1033,7 +1038,30 @@ function leave(): void {
   // babaknya udah ada pemenang tapi belum dihitung: hitung dulu
   if (state.phase === "battle" && state.battle?.winner) endRound();
   if (playing()) keep(forfeit(state.profile));
+  if (state.duel) return backFromOnline();
+  saveMatch(null);
   showPick();
+}
+
+/** Lanjutin pertandingan lawan bot yang belum kelar, dari muat ulang atau abis main bareng. */
+function resume(data: unknown): boolean {
+  if (typeof data !== "object" || data === null || !("match" in data) || !("army" in data) || !("game" in data)) return false;
+  const match = parseMatch(data.match);
+  const game = parseGame(data.game);
+  if (!match || !game) return false;
+  startMatch(match.player, game);
+  state.match = match;
+  state.army = parseArmy(data.army, match.player);
+  remember();
+  hud();
+  renderPanel();
+  return true;
+}
+
+function backFromOnline(): void {
+  lobby.leave();
+  state.duel = null;
+  if (!resume(loadMatch())) showPick();
 }
 
 function showHelp(): void {
@@ -1112,7 +1140,7 @@ function duelEnd(duel: Duel, winner: Side): Node[] {
     node("p", "", `${SIDE_NAME[winner]} menang setelah ${state.match.round - 1} babak.`),
     ...(theirs ? [node("p", "level-up", "Lawan ngajak main lagi!")] : []),
     again,
-    button("act", "Keluar", showPick),
+    button("act", "Keluar", backFromOnline),
   ];
 }
 
@@ -1314,20 +1342,6 @@ function main(): void {
 
   const hot = window.claude?.hot;
   hot?.snapshot?.(() => (state.phase === "pick" || state.duel ? null : { match: state.match, army: state.army, game: state.game }));
-  /** Lanjutin pertandingan yang belum kelar, dari muat ulang atau buka lagi. */
-  const resume = (data: unknown): boolean => {
-    if (typeof data !== "object" || data === null || !("match" in data) || !("army" in data) || !("game" in data)) return false;
-    const match = parseMatch(data.match);
-    const game = parseGame(data.game);
-    if (!match || !game) return false;
-    startMatch(match.player, game);
-    state.match = match;
-    state.army = parseArmy(data.army, match.player);
-    remember();
-    hud();
-    renderPanel();
-    return true;
-  };
   const start = (data: unknown): void => {
     hud();
     const stored = loadMatch();

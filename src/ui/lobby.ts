@@ -29,10 +29,12 @@ export interface Lobby {
 /** dua HP saling nyapa tiap segini; diem sebanyak ini kali berarti putus (45 detik) */
 const PING_MS = 3000;
 const LOST_AFTER = 15;
-/** tamu yang segini kali belum disapa balik: ruangnya udah keisi orang lain */
-const WELCOME_AFTER = 4;
+/** tamu nunggu disapa balik selama ini (60 detik): HP temen bisa lagi buka WhatsApp */
+const WELCOME_AFTER = 20;
 
 const SIDE_NAME: Record<Side, string> = { hantu: "Hantu", penjaga: "Penjaga" };
+
+const ASLEEP = "Temen lu belum nyaut. Suruh balik ke halaman game-nya, terus coba lagi.";
 
 const WHY: Record<Why, string> = {
   nocode: "Ruangnya nggak ketemu. Cek kodenya, atau minta temen bikin ruang lagi.",
@@ -75,6 +77,9 @@ export function createLobby(ui: LobbyUi): Lobby {
   let heartbeat: number | undefined;
   /** berapa kali nengok tanpa kabar dari lawan; diitung per nengok, bukan jam, biar tab yang ditidurin nggak asal nuduh */
   let quiet = 0;
+  /** kode ruang yang lagi dipegang host, dan kode lama yang kepaksa diganti */
+  let held: string | undefined;
+  let replaced: string | undefined;
 
   const { node, button, overlay } = ui;
 
@@ -117,6 +122,7 @@ export function createLobby(ui: LobbyUi): Lobby {
     });
     overlay([
       node("h2", "", "Ruang lu"),
+      ...(replaced && replaced !== code ? [node("p", "level-down", "Sambungannya sempet putus dan kodenya ganti. Kirim ulang link-nya.")] : []),
       node("p", "code", code),
       node("p", "", "Temen lu buka link-nya, scan QR, atau ketik kode itu di Main bareng."),
       qrCanvas(invite),
@@ -136,7 +142,7 @@ export function createLobby(ui: LobbyUi): Lobby {
     if (duel.started()) {
       leave();
       ui.lost("Temen lu keluar, atau sambungannya putus.");
-    } else if (duel.host) host();
+    } else if (duel.host) host(held);
     else fail(WHY.nocode);
   }
 
@@ -147,14 +153,18 @@ export function createLobby(ui: LobbyUi): Lobby {
     window.clearInterval(heartbeat);
     heartbeat = window.setInterval(() => {
       link?.send({ k: "ping" });
-      if (duel && !duel.host && !duel.started() && ++waited > WELCOME_AFTER) return fail(WHY.full);
-      if (++quiet > LOST_AFTER) dropped();
+      if (duel && !duel.host && !duel.started()) {
+        if (++waited > WELCOME_AFTER) fail(ASLEEP);
+      } else if (++quiet > LOST_AFTER) dropped();
     }, PING_MS);
   }
 
   function hear(mine: number, event: LinkEvent): void {
     if (mine !== generation || !duel) return;
-    if (event.type === "hosted") waiting(event.code);
+    if (event.type === "hosted") {
+      held = event.code;
+      waiting(event.code);
+    }
     else if (event.type === "met") {
       watch();
       duel.greet();
@@ -190,11 +200,12 @@ export function createLobby(ui: LobbyUi): Lobby {
     ui.opened(duel);
   }
 
-  function host(): void {
+  function host(wanted?: string): void {
+    replaced = wanted;
     begin({ host: true, side, rules: { fair, level: ui.level() } });
     connecting("Lagi bikin ruang…");
     const mine = generation;
-    void connect(mine, (listen) => hostRoom(listen, { relay: RELAY }));
+    void connect(mine, (listen) => hostRoom(listen, { relay: RELAY }, wanted));
   }
 
   function join(text: string, via: string | null): void {
@@ -231,7 +242,7 @@ export function createLobby(ui: LobbyUi): Lobby {
       picks,
       rules,
       node("p", "note", fair ? "Semua karakter kebuka buat dua-duanya, semua Lv 1." : "Masing-masing pake karakter yang udah dibeli dan level upgrade-nya."),
-      button("act go", "Bikin ruang", host),
+      button("act go", "Bikin ruang", () => host()),
       cancel("Balik"),
     ]);
   }

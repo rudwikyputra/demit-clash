@@ -48,6 +48,8 @@ export type Notice =
   /** lawan minta main lagi */
   | "again"
   | "rematch"
+  /** jurus tamu ditolak host (sasarannya udah ilang, misalnya) */
+  | "nocast"
   /** versi game dua HP beda */
   | "version";
 
@@ -57,9 +59,11 @@ export type Message =
   | { k: "ready"; round: number; army: Army; ranks: Profile["ranks"]; skills: readonly SkillKind[] }
   | { k: "waiting"; round: number }
   | { k: "fight"; round: number; hantu: Army; penjaga: Army; ranks: Record<Side, Profile["ranks"]> }
-  | { k: "cast"; skill: SkillKind; cell: Cell }
+  /** `target` = nomor bidak yang dituju, biar tetep kena walau dia udah pindah petak */
+  | { k: "cast"; skill: SkillKind; cell: Cell; target: number | null }
+  | { k: "nocast" }
   | { k: "run"; round: number; to: number; casts: Cast[]; winner: Battle["winner"] }
-  | { k: "again" };
+  | { k: "again"; game: number };
 
 const isSide = (v: unknown): v is Side => v === "hantu" || v === "penjaga";
 const isSkill = (v: unknown): v is SkillKind => SKILL_KINDS.some((k) => k === v);
@@ -114,9 +118,10 @@ export function parseMessage(data: unknown): Message | null {
       };
     }
     case "cast": {
-      if (!("skill" in data) || !("cell" in data) || !isSkill(data.skill)) return null;
+      if (!("skill" in data) || !("cell" in data) || !("target" in data) || !isSkill(data.skill)) return null;
       const cell = parseCell(data.cell);
-      return cell ? { k: "cast", skill: data.skill, cell } : null;
+      const target = count(data.target) ? data.target : null;
+      return cell ? { k: "cast", skill: data.skill, cell, target } : null;
     }
     case "run": {
       if (!("round" in data) || !("to" in data) || !("casts" in data) || !("winner" in data) || !count(data.round) || !count(data.to) || !Array.isArray(data.casts)) return null;
@@ -124,8 +129,10 @@ export function parseMessage(data: unknown): Message | null {
       if (winner !== null && winner !== "seri" && !isSide(winner)) return null;
       return { k: "run", round: data.round, to: data.to, casts: data.casts.map(parseCast).filter((c) => c !== null), winner };
     }
+    case "nocast":
+      return { k: "nocast" };
     case "again":
-      return { k: "again" };
+      return "game" in data && count(data.game) ? { k: "again", game: data.game } : null;
     default:
       return null;
   }
@@ -154,6 +161,8 @@ export interface Duel {
   /** susunan gua buat babak ini udah fix */
   ready(kit: Kit): boolean;
   cast(skill: SkillKind, cell: Cell): boolean;
+  /** jurus tamu masih di jalan */
+  casting(): boolean;
   advance(seconds: number): void;
   /** dipanggil setelah animasi babak kelar: hitung nyawa, balik nyusun */
   closeRound(): void;
@@ -179,9 +188,12 @@ export function createDuel(options: Options, start: { host: true; side: Side; ru
   let target = 0;
   let outcome: Battle["winner"] = null;
   let queue: Cast[] = [];
+  let casting = false;
   let readyRound = 0;
   let theirReadyRound = 0;
   const again = { me: false, other: false };
+  /** pertandingan keberapa di ruang ini, biar ajakan main lagi yang basi nggak kehitung */
+  let game = 1;
 
   function begin(hantu: Army, penjaga: Army, ranks: Record<Side, Profile["ranks"]>): void {
     const boost = rules.fair ? {} : { hantu: { ranks: ranks.hantu }, penjaga: { ranks: ranks.penjaga } };
@@ -194,6 +206,7 @@ export function createDuel(options: Options, start: { host: true; side: Side; ru
     queue = [];
     target = 0;
     outcome = null;
+    casting = false;
     notify("fight");
   }
 
@@ -256,8 +269,10 @@ export function createDuel(options: Options, start: { host: true; side: Side; ru
         theirReadyRound = message.round;
         notify("ready");
         tryFight();
-      } else if (message.k === "cast" && theirSkills.includes(message.skill)) {
-        hostCast(other(match.player), message.skill, message.cell);
+      } else if (message.k === "cast") {
+        const moved = message.target === null ? undefined : battle?.fighters.find((f) => f.id === message.target && f.hp > 0);
+        const cell = moved ? { col: moved.col, row: moved.row } : message.cell;
+        if (!theirSkills.includes(message.skill) || !hostCast(other(match.player), message.skill, cell)) send({ k: "nocast" });
       }
     } else if (message.k === "welcome" && !started) {
       if (message.v !== PROTOCOL) return notify("version");
@@ -274,8 +289,13 @@ export function createDuel(options: Options, start: { host: true; side: Side; ru
       target = Math.max(target, message.to);
       queue.push(...message.casts);
       outcome = message.winner;
+      if (message.casts.some((c) => c.side === match.player)) casting = false;
+    } else if (message.k === "nocast" && casting) {
+      casting = false;
+      notify("nocast");
     }
-    if (message.k === "again" && champion(match)) {
+    // ajakannya bisa nyampe sebelum animasi babak terakhir di HP ini kelar: disimpen dulu
+    if (message.k === "again" && started && message.game === game) {
       again.other = true;
       notify("again");
       tryRematch();
@@ -283,7 +303,8 @@ export function createDuel(options: Options, start: { host: true; side: Side; ru
   }
 
   function tryRematch(): void {
-    if (!again.me || !again.other) return;
+    if (!again.me || !again.other || !champion(match)) return;
+    game++;
     again.me = false;
     again.other = false;
     match = createMatch(match.player);
@@ -325,10 +346,14 @@ export function createDuel(options: Options, start: { host: true; side: Side; ru
     cast(skill, cell) {
       if (!battle || battle.winner) return false;
       if (start.host) return hostCast(match.player, skill, cell);
-      if (battle.energy[match.player] < SKILLS[skill].cost || !canTarget(battle, match.player, skill, cell)) return false;
-      send({ k: "cast", skill, cell });
+      if (casting || battle.energy[match.player] < SKILLS[skill].cost || !canTarget(battle, match.player, skill, cell)) return false;
+      const aimsUnit = SKILLS[skill].target === "bidak sendiri" || SKILLS[skill].target === "bidak musuh";
+      const target = aimsUnit ? (battle.fighters.find((f) => f.hp > 0 && f.col === cell.col && f.row === cell.row)?.id ?? null) : null;
+      casting = true;
+      send({ k: "cast", skill, cell, target });
       return true;
     },
+    casting: () => casting,
     advance(seconds) {
       if (!battle) return;
       pending += Math.min(seconds, 2);
@@ -365,7 +390,7 @@ export function createDuel(options: Options, start: { host: true; side: Side; ru
     again() {
       if (!champion(match) || again.me) return;
       again.me = true;
-      send({ k: "again" });
+      send({ k: "again", game });
       tryRematch();
     },
   };
