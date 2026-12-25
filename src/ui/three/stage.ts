@@ -8,7 +8,7 @@ import { type Army, type Cell, COLS, type Origin, ROWS, type Side, type UnitKind
 import { type AttackStyle, specOf } from "../../engine/units.ts";
 import { type Arena, buildArena, disposeArena } from "./arena.ts";
 import { createMaterials, type Materials } from "./builder.ts";
-import { Effects, type Point } from "./fx.ts";
+import { Effects, type Point, type Melee } from "./fx.ts";
 import { BOARD, cellPos, cellX, cellZ } from "./layout.ts";
 import { buildModel, type Rig } from "./models.ts";
 import { ATTACK_SECONDS, damp, drop, smooth, type Spring, spring, springStep } from "./motion.ts";
@@ -30,7 +30,20 @@ export type Quality = "tinggi" | "hemat";
 export type Demo = "diam" | "jalan" | "serang";
 export type PickMode = "petak" | "badan" | "campur";
 
+/** Gaya sabetan ngikutin senjata atau cakar si karakter. */
+const MELEE_LOOK: Partial<Record<UnitKind, Melee>> = {
+  samurai: "tebas", ninja: "tebas", ksatria: "tebas",
+  gende: "cakar", babi: "cakar", vampir: "cakar", serigala: "cakar", tuyul: "cakar", sundel: "cakar", wewe: "cakar", kunti: "cakar",
+  hansip: "gebuk", sumo: "gebuk", oni: "gebuk", pocong: "gebuk",
+};
+
+function meleeLook(kind: UnitKind | undefined, style: "pukul" | "sapu"): Melee {
+  if (style === "sapu") return "sapu";
+  return (kind && MELEE_LOOK[kind]) ?? "pukul";
+}
+
 interface View {
+  kind: UnitKind;
   rig: Rig;
   side: Side;
   x: number;
@@ -404,7 +417,7 @@ export class Stage {
     extras.position.set(x, 0, z);
     this.scene.add(rig.root, blob, extras);
     return {
-      rig, side, x, z, lift: 0, yaw: this.facing(side, 0, 0, x), walk: 0, speed: 0, born, attackAt: -9, attackDx: 0, attackDz: 0,
+      kind, rig, side, x, z, lift: 0, yaw: this.facing(side, 0, 0, x), walk: 0, speed: 0, born, attackAt: -9, attackDx: 0, attackDz: 0,
       style: spec.style, hitAt: -9, hurtDx: 0, hurtDz: 0, recoilX: spring(), recoilZ: spring(), nod: spring(), phase: x * 1.9 + z * 0.7,
       diedAt: 0, blob, extras, shield, ice, stars, auraRing, motes,
       stored: { col: 0, row: 0 }, hidden: false,
@@ -536,9 +549,9 @@ export class Stage {
       view.attackDz = Math.cos(facing);
       const from = { x: 0, y: 1, z: 0 };
       const to = { x: view.attackDx * 2.3, y: 0.7, z: view.attackDz * 2.3 };
-      if (view.style === "teriak") this.fx.scream(from, to);
-      else if (view.style === "pukul" || view.style === "sapu") this.fx.slash({ x: view.attackDx * 0.9, y: 1, z: view.attackDz * 0.9 }, view.style === "sapu" ? "#ffe27a" : "#ffffff");
-      else this.fx.projectile(from, to, view.style, 0.34);
+      if (view.style === "teriak") this.fx.scream(from, to, 0.08);
+      else if (view.style === "pukul" || view.style === "sapu") this.fx.melee(from, { x: view.attackDx * 1.35, y: 0.95, z: view.attackDz * 1.35 }, meleeLook(view.kind, view.style));
+      else this.fx.projectile(from, to, view.style, 0.34, 0.1);
     }
     this.animate(view, dt, facing, false);
   }
@@ -712,11 +725,10 @@ export class Stage {
             target.hurtDz = view.attackDz;
           }
         }
-        if (e.style === "teriak") this.fx.scream(from, to);
-        else if (e.style === "pukul" || e.style === "sapu") {
-          this.fx.slash(chest(e.to, 1), e.style === "sapu" ? "#ffe27a" : "#ffffff");
-          this.fx.burst(to, "#ffffff", 4, 1.6);
-        } else this.fx.projectile(from, to, e.style, 0.24);
+        // nunggu ayunannya nyampe dulu baru efeknya keluar
+        if (e.style === "teriak") this.fx.scream(from, to, 0.08);
+        else if (e.style === "pukul" || e.style === "sapu") this.fx.melee(from, to, meleeLook(view?.kind, e.style));
+        else this.fx.projectile(from, to, e.style, 0.24, 0.1);
       } else if (e.type === "damage") {
         const view = this.views.get(`b:${e.id}`);
         if (view) {
@@ -726,6 +738,7 @@ export class Stage {
           view.recoilZ.v += view.hurtDz * push;
           view.nod.v += 2.4;
         }
+        if (e.amount >= 40) this.fx.shake = Math.max(this.fx.shake, 0.3);
         const p = chest(e.at, 1.6);
         this.float({ ...p, x: p.x + Math.random() * 0.5 - 0.25 }, `${e.amount}`, e.amount >= 40 ? "#ffb08a" : "#ffffff", e.amount >= 40 ? 15 : 12, 0.55);
       } else if (e.type === "heal") {
