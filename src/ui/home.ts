@@ -12,6 +12,7 @@ export interface HomeOptions {
   logo: string;
   /** ada pertandingan lawan bot yang belum kelar: keterangan buat tombol lanjutinnya */
   unfinished: string | null;
+  adventure(): void;
   duel(): void;
   resume(): void;
   together(): void;
@@ -43,9 +44,7 @@ export function homeScreen({ node, button }: HomeUi, options: HomeOptions): Node
     art("act", UI_ICONS.buku, ["Cara main"], options.help),
   );
 
-  // mode petualangan belum ada: tempatnya disiapin, tombolnya mati
-  const adventure = art("act mode adventure", UI_ICONS.peta, ["Petualangan", "segera"], () => {});
-  adventure.disabled = true;
+  const adventure = art("act mode adventure", UI_ICONS.peta, ["Petualangan", "jaga markas"], options.adventure);
   const together = art("act gold mode together", UI_ICONS.bareng, ["Main bareng", "lawan temen"], options.together);
   const duel = options.unfinished
     ? art("act go mode duel", UI_ICONS.lanjut, ["Lanjutin duel", options.unfinished], options.resume)

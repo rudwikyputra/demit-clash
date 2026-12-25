@@ -1,0 +1,703 @@
+/** Layar mode adventure: peta level, pilih pasukan, terus jaga markasnya. */
+import { canMerge, GUARD_TEXT, type GuardKind, guardSpec, isProducer, nameOf, PRODUCER_OF, PRODUCERS, shortOf } from "../../engine/adventure/guards.ts";
+import { LANDS, LEVEL_COUNT, LEVELS_PER_LAND, landName, type Level, levelAt } from "../../engine/adventure/levels.ts";
+import { frontier, isOpen, starsAt, totalStars } from "../../engine/adventure/saga.ts";
+import {
+  bossOf, collect, createSiege, dig, guardAt, LANES, play, progress, refundOf, refusal, type Refusal, type Siege, type SiegeEvent, starsNow, step, suggestDeck, TICK, TILES,
+} from "../../engine/adventure/siege.ts";
+import { benchOf, type Profile, settleSaga } from "../../engine/progress.ts";
+import type { Origin, Side, UnitKind } from "../../engine/types.ts";
+import { isUnitKind, UNITS } from "../../engine/units.ts";
+import type { Sfx, Sound } from "../audio.ts";
+import CSS from "./adventure.css";
+import { FLAG, LIFT, PAUSE, POWER_ICON } from "./icons.ts";
+import { type Loan, type Mark, type Quality, SiegeStage } from "./siege-stage.ts";
+
+export interface AdventureUi {
+  node<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K];
+  button(className: string, text: string, onClick: () => void): HTMLButtonElement;
+  overlay(children: Node[] | null): void;
+  say(message: string): void;
+  sound: Sound;
+  /** tempat tombol selama main */
+  panel(): HTMLElement;
+  profile(): Profile;
+  keep(profile: Profile): void;
+  /** pinjem mesin gambar, langit dan cahayanya udah disetel ke dunia ini */
+  loan(land: Origin): Loan;
+  portrait(kind: GuardKind): string;
+  quality(): Quality;
+  turned(): boolean;
+  shop(side: Side, back: () => void): void;
+  settings(): HTMLElement;
+  back(): void;
+}
+
+export interface Adventure {
+  open(): void;
+  /** lagi jaga markas: gambar dan sentuhan dipegang layar ini */
+  active(): boolean;
+  frame(dt: number, now: number): void;
+  down(event: PointerEvent): void;
+}
+
+const DECK_KEY = "demit-pasukan";
+const REFUSED: Record<Refusal, string> = {
+  "belum-siap": "Kartunya belum siap, tunggu bentar.",
+  kurang: "Power lu kurang. Ambil yang jatuh di lapangan.",
+  penuh: "Petaknya keisi, dan yang itu nggak bisa digabung.",
+  luar: "Taruh di dalem lapangan.",
+  selesai: "Levelnya udah kelar.",
+};
+/** keterangan di toko ditulis buat mode perang babak, jadi yang nggak pas diganti */
+const RAID_NOTE: Partial<Record<UnitKind, string>> = { pocong: "Sekali doang, bisa lompat ngelewatin karakter lu." };
+/** jari nutupin petaknya, jadi sasaran tarikan digeser ke atas segini */
+const FINGER = 24;
+
+interface Session {
+  level: Level;
+  deck: readonly GuardKind[];
+  siege: Siege;
+  stage: SiegeStage;
+  speed: 1 | 2;
+  /** kartu yang lagi dipegang */
+  held: number | null;
+  digging: boolean;
+  drag: { pointer: number; x0: number; y0: number; moving: boolean } | null;
+  hover: { col: number; row: number } | null;
+  pending: number;
+  paused: boolean;
+  endingAt: number;
+  told: Set<string>;
+}
+
+interface Hud {
+  purse: HTMLElement;
+  power: HTMLElement;
+  cards: HTMLButtonElement[];
+  dig: HTMLButtonElement;
+  fill: HTMLElement;
+  flags: HTMLElement[];
+  title: HTMLElement;
+  root: HTMLElement;
+}
+
+export function createAdventure(ui: AdventureUi): Adventure {
+  const { node, button, sound } = ui;
+  const style = node("style");
+  style.textContent = CSS;
+  document.head.append(style);
+
+  let side: Side = "penjaga";
+  let picked = 0;
+  let session: Session | null = null;
+  let hud: Hud | null = null;
+  let everything = false;
+
+  const saga = (): Profile["saga"] => ui.profile().saga;
+  const open = (index: number): boolean => everything || isOpen(saga(), side, index);
+  const owned = (): readonly UnitKind[] => benchOf(ui.profile(), side);
+  const portrait = (kind: GuardKind, className = "por"): HTMLImageElement => {
+    const img = node("img", className);
+    img.src = ui.portrait(kind);
+    img.alt = "";
+    img.draggable = false;
+    return img;
+  };
+  const drawn = (className: string, icon: string, text = ""): HTMLElement => {
+    const span = node("span", className);
+    span.innerHTML = icon;
+    if (text) span.append(text);
+    return span;
+  };
+
+  /* ---------------------------------------------------------------- peta */
+
+  function showMap(): void {
+    sound.setMood("santai");
+    const land = Math.floor(picked / LEVELS_PER_LAND);
+    const level = levelAt(side, picked);
+    const top = node("div", "atlas-top");
+    const back = button("act", "Balik", ui.back);
+    top.append(node("h2", "", "Petualangan"), node("span", "coins", `★ ${totalStars(saga(), side)} · ${ui.profile().points} poin`), back);
+
+    const sides = node("div", "tabs");
+    for (const s of ["penjaga", "hantu"] as const) {
+      const tab = button("act", s === "penjaga" ? "Jaga kampung" : "Jaga markas hantu", () => {
+        side = s;
+        picked = frontier(saga(), s);
+        sound.sfx("klik");
+        showMap();
+      });
+      tab.setAttribute("aria-pressed", String(s === side));
+      sides.append(tab);
+    }
+    const lands = node("div", "tabs");
+    LANDS.forEach((origin, i) => {
+      const first = i * LEVELS_PER_LAND;
+      const tab = button("act", landName(side, origin), () => {
+        picked = Math.max(first, Math.min(first + LEVELS_PER_LAND - 1, frontier(saga(), side)));
+        sound.sfx("klik");
+        showMap();
+      });
+      tab.disabled = !open(first);
+      if (tab.disabled) tab.title = "Kalahin bos dunia sebelumnya dulu";
+      tab.setAttribute("aria-pressed", String(i === land));
+      lands.append(tab);
+    });
+
+    const path = node("div", "path");
+    path.dataset["land"] = level.land;
+    path.dataset["side"] = side;
+    for (let n = 0; n < LEVELS_PER_LAND; n++) {
+      const index = land * LEVELS_PER_LAND + n;
+      const free = open(index);
+      const stars = starsAt(saga(), side, index);
+      const boss = n === LEVELS_PER_LAND - 1;
+      const stop = button(`stop${boss ? " boss" : ""}${free ? "" : " shut"}${free && stars === 0 ? " here" : ""}`, "", () => {
+        picked = index;
+        sound.sfx("klik");
+        showMap();
+      });
+      stop.disabled = !free;
+      stop.setAttribute("aria-pressed", String(index === picked));
+      stop.setAttribute("aria-label", `Level ${n + 1}${boss ? ", bos" : ""}, ${free ? `${stars} bintang` : "belum kebuka"}`);
+      stop.append(node("i", "", boss ? "Bos" : `${n + 1}`), node("span", "", free ? "★".repeat(stars) + "☆".repeat(3 - stars) : ""));
+      const badge = stop.querySelector("i");
+      if (boss && badge) badge.style.fontSize = "15px";
+      path.append(stop);
+    }
+    const left = node("div");
+    left.append(sides, node("div", "", ""), lands, path);
+    lands.style.marginTop = "6px";
+
+    const brief = node("div", "brief");
+    const foes = node("div", "foes");
+    if (level.boss) {
+      const chief = portrait(level.boss.kind, "por chief");
+      chief.alt = level.boss.name;
+      foes.append(chief);
+    }
+    for (const kind of level.raiders) {
+      const face = portrait(kind, kind === level.fresh ? "por new" : "por");
+      face.alt = UNITS[kind].name;
+      face.title = UNITS[kind].name;
+      foes.append(face);
+    }
+    const about = level.boss
+      ? `Bosnya ${level.boss.name}: tebel, suka pindah baris, dan manggil bantuan.`
+      : level.fresh
+        ? `Musuh baru: ${UNITS[level.fresh].name}. ${RAID_NOTE[level.fresh] ?? UNITS[level.fresh].desc}`
+        : `${level.waves} gelombang.`;
+    brief.append(
+      node("small", "", `${level.landName} · Level ${level.number}`), node("h3", "", level.title), foes, node("small", "", about),
+      button("act go", "Pilih pasukan", () => showDeck(level)),
+    );
+    if (__PREVIEW__) {
+      const all = button("act", everything ? "Kunci lagi levelnya" : "Buka semua level (pratinjau)", () => {
+        everything = !everything;
+        if (!open(picked)) picked = frontier(saga(), side);
+        showMap();
+      });
+      all.style.fontSize = "12px";
+      brief.append(all);
+    }
+    const atlas = node("div", "atlas");
+    atlas.append(left, brief);
+    ui.overlay([top, atlas]);
+  }
+
+  /* ---------------------------------------------------------------- pilih pasukan */
+
+  function lastDeck(level: Level): readonly UnitKind[] {
+    const mine = owned();
+    try {
+      const raw: unknown = JSON.parse(localStorage.getItem(`${DECK_KEY}-${side}`) ?? "null");
+      if (Array.isArray(raw)) {
+        const deck = raw.filter(isUnitKind).filter((k) => mine.includes(k)).slice(0, level.deck);
+        // jatahnya nambah tiap level: sisanya diisiin
+        return [...deck, ...suggestDeck(level, mine).filter((k) => !deck.includes(k))].slice(0, level.deck);
+      }
+    } catch {
+      // penyimpanan diblokir: pake saran
+    }
+    return suggestDeck(level, mine);
+  }
+
+  function cardFace(kind: GuardKind, b: HTMLButtonElement): void {
+    b.classList.toggle("maker", isProducer(kind));
+    b.append(portrait(kind));
+    b.append(drawn("price", POWER_ICON[side], `${guardSpec(kind).cost}`));
+  }
+
+  const reachText = (kind: UnitKind): string => {
+    const { reach } = guardSpec(kind);
+    return reach >= 8 ? "nembak satu baris penuh" : reach >= 4 ? "nembak setengah baris" : reach >= 2 ? "jangkauan 2 petak" : "jarak deket";
+  };
+
+  function showDeck(level: Level, chosen: readonly UnitKind[] = lastDeck(level), note = ""): void {
+    const grid = node("div", "squad");
+    const maker = PRODUCER_OF[side];
+    const fixed = button("card", "", () => showDeck(level, chosen, `${PRODUCERS[maker].name}: ${PRODUCERS[maker].desc} Selalu ikut.`));
+    fixed.append(node("span", "nm", shortOf(maker)));
+    cardFace(maker, fixed);
+    fixed.setAttribute("aria-pressed", "true");
+    fixed.setAttribute("aria-label", `${PRODUCERS[maker].name}, selalu ikut`);
+    grid.append(fixed);
+    for (const kind of owned()) {
+      const on = chosen.includes(kind);
+      const info = `${UNITS[kind].name}: ${reachText(kind)}, ${GUARD_TEXT[UNITS[kind].ability]}.`;
+      const b = button("card", "", () => {
+        sound.sfx("klik");
+        const at = grid.parentElement?.scrollTop ?? 0;
+        if (on) showDeck(level, chosen.filter((k) => k !== kind), info);
+        else if (chosen.length < level.deck) showDeck(level, [...chosen, kind], info);
+        else showDeck(level, chosen, `Jatahnya ${level.deck}. Copot satu dulu. ${info}`);
+        const card = document.getElementById("card");
+        if (card) card.scrollTop = at;
+      });
+      b.append(node("span", "nm", UNITS[kind].short));
+      cardFace(kind, b);
+      const rank = ui.profile().ranks[kind] ?? 1;
+      if (rank > 1) b.append(node("em", "rank", `Lv${rank}`));
+      b.setAttribute("aria-pressed", String(on));
+      b.setAttribute("aria-label", `${UNITS[kind].name}, ${guardSpec(kind).cost} power`);
+      grid.append(b);
+    }
+    const top = node("div", "squad-top");
+    const go = button("act go", chosen.length > 0 ? "Jaga markas!" : "Pilih minimal satu", () => {
+      try {
+        localStorage.setItem(`${DECK_KEY}-${side}`, JSON.stringify(chosen));
+      } catch {
+        // cuma nggak kesimpen
+      }
+      start(level, [maker, ...chosen]);
+    });
+    go.disabled = chosen.length === 0;
+    top.append(button("act", "Balik", showMap), node("h2", "", `Pasukan ${chosen.length}/${level.deck}`), go);
+    ui.overlay([top, node("p", "squad-info", note || "Pencet buat masukin atau copot. Angkanya harga power tiap kali naruh."), grid]);
+  }
+
+  /* ---------------------------------------------------------------- main */
+
+  function start(level: Level, deck: readonly GuardKind[]): void {
+    stop();
+    const stage = new SiegeStage(ui.loan(level.land), level);
+    stage.setQuality(ui.quality());
+    session = {
+      level, deck, stage, siege: createSiege(level, deck, Math.floor(Math.random() * 2 ** 31), ui.profile().ranks),
+      speed: 1, held: null, digging: false, drag: null, hover: null, pending: 0, paused: false, endingAt: 0, told: new Set(),
+    };
+    document.body.classList.add("in-siege");
+    ui.overlay(null);
+    sound.setMood("perang");
+    buildHud(session);
+    ui.say(
+      level.index === 0
+        ? `Musuh dateng dari kanan. Tarik ${PRODUCERS[PRODUCER_OF[side]].name} ke kolom paling kiri dulu.`
+        : level.index === 1
+          ? "Taruh karakter di atas temennya buat fusion. Makin kuat, tapi bayar dua-duanya."
+          : `${level.landName}, level ${level.number}: ${level.title}.`,
+    );
+  }
+
+  function stop(): void {
+    if (!session) return;
+    session.stage.dispose();
+    session = null;
+    hud = null;
+    document.body.classList.remove("in-siege");
+    ui.panel().replaceChildren();
+  }
+
+  function buildHud(s: Session): void {
+    const root = ui.panel();
+    const purse = node("div", "purse");
+    purse.dataset["side"] = side;
+    purse.innerHTML = POWER_ICON[side];
+    const power = node("b", "", "0");
+    purse.append(power);
+    purse.setAttribute("role", "status");
+
+    const hand = node("div", "hand");
+    const cards = s.siege.cards.map((card, index) => {
+      const b = button("card", "", () => {});
+      cardFace(card.kind, b);
+      b.append(node("span", "key", `${index + 1}`));
+      b.setAttribute("aria-label", `${nameOf(card.kind)}, ${card.cost} power`);
+      b.addEventListener("pointerdown", (event) => grab(event, index));
+      // lewat keyboard nggak ada pointerdown
+      b.addEventListener("click", (event) => {
+        if (event.detail === 0) hold(index);
+      });
+      return b;
+    });
+    hand.append(...cards);
+
+    const lift = button("act dig", "", () => {
+      if (!session) return;
+      session.digging = !session.digging;
+      session.held = null;
+      sound.sfx("klik");
+      if (session.digging) ui.say("Pencet karakter lu buat diangkat. Sebagian powernya balik.");
+      refresh(true);
+    });
+    lift.append(drawn("art", LIFT), node("span", "", "Angkat"));
+    lift.setAttribute("aria-label", "Angkat karakter dari lapangan");
+
+    const trail = node("div", "trail");
+    const title = node("span", "", "");
+    const road = node("div", "road");
+    const fill = node("div", "fill");
+    road.append(fill);
+    const flags = s.level.big.map((wave) => {
+      const flag = drawn("flag", FLAG);
+      flag.style.right = `${((wave + 0.5) / s.level.waves) * 100}%`;
+      flag.style.marginRight = "-8px";
+      flag.dataset["wave"] = String(wave);
+      road.append(flag);
+      return flag;
+    });
+    trail.append(road, title);
+
+    const pace = node("div", "pace");
+    const pause = button("act", "", () => showPause());
+    pause.innerHTML = PAUSE;
+    pause.setAttribute("aria-label", "Jeda");
+    const fast = button("act", "1x", () => {
+      if (!session) return;
+      session.speed = session.speed === 1 ? 2 : 1;
+      fast.textContent = `${session.speed}x`;
+      fast.setAttribute("aria-pressed", String(session.speed === 2));
+      sound.sfx("klik");
+    });
+    fast.setAttribute("aria-label", "Kecepatan main");
+    pace.append(pause, fast);
+
+    root.replaceChildren(trail, pace, purse, hand, lift);
+    hud = { purse, power, cards, dig: lift, fill, flags, title, root };
+    refresh(true);
+  }
+
+  let refreshed = 0;
+  function refresh(now = false): void {
+    if (!session || !hud) return;
+    const t = performance.now();
+    if (!now && t - refreshed < 90) return;
+    refreshed = t;
+    const { siege, held, digging, stage, level } = session;
+    hud.power.textContent = `${Math.floor(siege.power)}`;
+    stage.purse = { x: hud.purse.offsetLeft + hud.purse.offsetWidth / 2, y: hud.purse.offsetTop + 22 };
+    hud.cards.forEach((b, i) => {
+      const card = siege.cards[i];
+      if (!card) return;
+      const wait = Math.max(0, Math.min(1, (card.readyAt - siege.time) / card.recharge));
+      b.style.setProperty("--wait", wait.toFixed(3));
+      b.classList.toggle("poor", siege.power < card.cost);
+      b.setAttribute("aria-pressed", String(held === i));
+      b.setAttribute("aria-disabled", String(wait > 0 || siege.power < card.cost));
+    });
+    hud.dig.setAttribute("aria-pressed", String(digging));
+    hud.fill.style.width = `${(progress(siege) * 100).toFixed(1)}%`;
+    for (const flag of hud.flags) flag.classList.toggle("done", siege.wave > Number(flag.dataset["wave"]));
+    const boss = bossOf(siege);
+    hud.title.textContent = boss ? (level.boss?.name ?? "") : `${level.landName} ${level.number} · Gelombang ${Math.max(1, siege.wave)}/${level.waves}`;
+  }
+
+  function shout(text: string): void {
+    if (!hud) return;
+    hud.root.querySelector(".shout")?.remove();
+    const banner = node("div", "shout", text);
+    banner.addEventListener("animationend", () => banner.remove());
+    // tanpa animasi pun tetep ilang
+    window.setTimeout(() => banner.remove(), 2600);
+    hud.root.append(banner);
+  }
+
+  function bump(element: HTMLElement, name: string): void {
+    element.classList.remove(name);
+    void element.offsetWidth;
+    element.classList.add(name);
+  }
+
+  function hold(index: number): void {
+    if (!session) return;
+    const card = session.siege.cards[index];
+    if (!card) return;
+    session.digging = false;
+    session.held = session.held === index ? null : index;
+    session.hover = null;
+    sound.sfx("klik");
+    if (session.held !== null) {
+      if (session.siege.power < card.cost && hud) bump(hud.purse, "short");
+      const kind = card.kind;
+      ui.say(isProducer(kind) ? `${PRODUCERS[kind].name}: ${PRODUCERS[kind].desc}` : `${UNITS[kind].name}: ${reachText(kind)}, ${GUARD_TEXT[UNITS[kind].ability]}.`);
+    }
+    refresh(true);
+  }
+
+  function put(col: number, row: number): boolean {
+    if (!session || session.held === null) return false;
+    const { siege, held } = session;
+    const card = siege.cards[held];
+    if (!card) return false;
+    const why = refusal(siege, card, col, row);
+    if (why) {
+      ui.say(REFUSED[why]);
+      if (why === "kurang" && hud) bump(hud.purse, "short");
+      return false;
+    }
+    play(siege, held, col, row);
+    session.held = null;
+    session.hover = null;
+    refresh(true);
+    return true;
+  }
+
+  function takePower(event: PointerEvent): boolean {
+    if (!session) return false;
+    const id = session.stage.pickPower(session.siege, event.clientX, event.clientY);
+    if (id === null) return false;
+    session.stage.take(id);
+    if (!collect(session.siege, id)) return false;
+    if (hud) bump(hud.purse, "gain");
+    refresh(true);
+    return true;
+  }
+
+  const locked = (): boolean => !session || session.paused || session.siege.result !== null;
+
+  function grab(event: PointerEvent, index: number): void {
+    sound.unlock();
+    if (locked() || !session || !event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    hold(index);
+    // pencet lagi kartu yang sama = batal, tapi masih boleh ditarik
+    session.drag = { pointer: event.pointerId, x0: event.clientX, y0: event.clientY, moving: false };
+    dragged = index;
+  }
+  let dragged = 0;
+
+  function move(event: PointerEvent): void {
+    if (locked() || !session) return;
+    const { drag, stage } = session;
+    if (drag && event.pointerId === drag.pointer) {
+      if (!drag.moving && Math.hypot(event.clientX - drag.x0, event.clientY - drag.y0) > 9) {
+        drag.moving = true;
+        session.held = dragged;
+        refresh(true);
+      }
+      if (drag.moving) session.hover = stage.pick(event.clientX, event.clientY, event.pointerType === "mouse" ? 0 : FINGER);
+      return;
+    }
+    // power bisa disapu: tinggal geser jari (atau lewatin mouse) di atasnya
+    if (event.target instanceof HTMLCanvasElement) {
+      if (event.pointerType === "mouse" || event.buttons > 0) takePower(event);
+      if (event.pointerType === "mouse") session.hover = stage.pick(event.clientX, event.clientY);
+    }
+  }
+
+  function up(event: PointerEvent, cancelled: boolean): void {
+    if (!session?.drag || event.pointerId !== session.drag.pointer) return;
+    const { moving } = session.drag;
+    session.drag = null;
+    if (!moving || locked()) return;
+    const cell = cancelled ? null : session.stage.pick(event.clientX, event.clientY, event.pointerType === "mouse" ? 0 : FINGER);
+    if (!cell || !put(cell.col, cell.row)) session.held = null;
+    session.hover = null;
+    refresh(true);
+  }
+
+  function down(event: PointerEvent): void {
+    sound.unlock();
+    if (locked() || !session || event.button !== 0) return;
+    const got = takePower(event);
+    const cell = session.stage.pick(event.clientX, event.clientY);
+    if (!cell) return;
+    if (session.held !== null) {
+      put(cell.col, cell.row);
+      return;
+    }
+    const there = guardAt(session.siege, cell.col, cell.row);
+    if (session.digging) {
+      if (!there) return ui.say("Pencet karakter lu yang mau diangkat.");
+      const back = refundOf(there);
+      if (dig(session.siege, cell.col, cell.row)) {
+        session.digging = false;
+        ui.say(`Diangkat. Power balik ${back}.`);
+        refresh(true);
+      }
+      return;
+    }
+    if (there && !got) ui.say(`${there.spec.name}: ${there.spec.abilities.map((a) => GUARD_TEXT[a]).join(", ") || PRODUCERS[PRODUCER_OF[side]].desc}`);
+  }
+
+  function key(event: KeyboardEvent): void {
+    if (!session || locked()) return;
+    const n = Number(event.key);
+    if (n >= 1 && n <= session.siege.cards.length) hold(n - 1);
+    else if (event.key === "Escape") {
+      session.held = null;
+      session.digging = false;
+      refresh(true);
+    } else if (event.key === "p" || event.key === "P") showPause();
+  }
+
+  function marks(s: Session): Mark[] {
+    const { siege, held, digging, hover } = s;
+    const out: Mark[] = [];
+    if (digging) for (const g of siege.guards) out.push({ col: g.col, row: g.row, tone: "angkat" });
+    const card = held === null ? undefined : siege.cards[held];
+    if (!card) return out;
+    for (let row = 0; row < LANES; row++) {
+      for (let col = 0; col < TILES; col++) {
+        const there = guardAt(siege, col, row);
+        if (there) {
+          if (canMerge(there.kind, there.mate, card.kind)) out.push({ col, row, tone: "fusion" });
+        } else if (hover && (hover.col === col || hover.row === row)) out.push({ col, row, tone: hover.col === col && hover.row === row ? "boleh" : "jangkauan" });
+        else out.push({ col, row, tone: "jangkauan" });
+      }
+    }
+    return out;
+  }
+
+  /* ---------------------------------------------------------------- kejadian */
+
+  const SOUNDS: Partial<Record<SiegeEvent["type"], Sfx>> = {
+    heal: "heal", die: "mati", scream: "teriak", drum: "kentongan", stomp: "pukul", leap: "loncat", vanish: "gaib", place: "taruh", fuse: "fusion", dig: "buang", collect: "doa", rescue: "ngebut",
+  };
+
+  function hear(s: Session, events: readonly SiegeEvent[]): void {
+    for (const e of events) {
+      if (e.type === "attack") sound.sfx(e.style);
+      else if (e.type === "warn") {
+        sound.sfx("kentongan");
+        shout(e.boss ? `${s.level.boss?.name ?? "Bos"} dateng!` : "Gelombang besar!");
+      } else if (e.type === "wave" && s.siege.wave === 1) ui.say("Mereka dateng!");
+      else if (e.type === "drop" && s.level.index === 0) tell(s, "power", side === "penjaga" ? "Pencet kendi yang nyala buat ngambil power." : "Pencet bola arwahnya buat ngambil power.");
+      else if (e.type === "rescue") tell(s, `jaga-${e.row}`, side === "penjaga" ? "Gerobak sayur nyelametin baris itu. Cuma sekali!" : "Keranda terbang nyelametin baris itu. Cuma sekali!");
+      else if (e.type === "fuse") ui.say(`Fusion jadi ${e.name}!`);
+      else if (e.type === "breach") sound.sfx("ledakan");
+      const name = SOUNDS[e.type];
+      if (name) sound.sfx(name);
+    }
+  }
+
+  function tell(s: Session, id: string, text: string): void {
+    if (s.told.has(id)) return;
+    s.told.add(id);
+    ui.say(text);
+  }
+
+  /* ---------------------------------------------------------------- jeda dan akhir */
+
+  function leave(): void {
+    stop();
+    showMap();
+  }
+
+  function showPause(): void {
+    if (!session || session.siege.result) return;
+    session.paused = true;
+    session.held = null;
+    session.drag = null;
+    const { level, deck } = session;
+    const resume = button("act go", "Lanjut", () => {
+      if (!session) return;
+      session.paused = false;
+      ui.overlay(null);
+    });
+    const row = node("div", "row");
+    row.append(button("act wide", "Ulang level", () => start(level, deck)), button("act wide", "Keluar ke peta", leave));
+    ui.overlay([node("h2", "", "Jeda"), node("p", "", `${level.landName}, level ${level.number}: ${level.title}`), resume, row, ui.settings()]);
+  }
+
+  function finishLevel(s: Session): void {
+    const won = s.siege.result === "menang";
+    const stars = won ? starsNow(s.siege) : 0;
+    const { profile, prize, opened } = settleSaga(ui.profile(), side, s.level.index, stars);
+    ui.keep(profile);
+    sound.setMood("diam");
+    sound.sfx(won ? "menang" : "kalah");
+    s.paused = true;
+    const { level, deck } = s;
+    const parts: Node[] = [node("h2", "", won ? (level.boss ? `${level.boss.name} tumbang!` : "Markas aman!") : "Markas jebol")];
+    if (won) {
+      const row = node("p", "won", "★".repeat(stars) + "☆".repeat(3 - stars));
+      row.setAttribute("aria-label", `${stars} dari 3 bintang`);
+      parts.push(row);
+      if (stars < 3) parts.push(node("p", "note", side === "penjaga" ? "Tiga bintang kalau semua gerobak masih utuh." : "Tiga bintang kalau semua keranda masih utuh."));
+    } else parts.push(node("p", "", "Ada yang lolos sampai markas. Coba tahan pake karakter tebel di depan, penembak di belakang."));
+    parts.push(node("p", "reward", `+${prize.points} poin`));
+    if (opened) parts.push(node("p", "level-up", `Karakter ${opened.name} sekarang bisa dibeli di toko!`));
+    const next = level.index + 1;
+    const menu = node("div", "row");
+    const again = button(won ? "act wide" : "act go wide", won ? "Ulang" : "Coba lagi", () => start(level, deck));
+    menu.append(again, button("act gold wide", "Toko & upgrade", () => ui.shop(side, () => finishCard(parts))), button("act wide", "Peta", leave));
+    if (won && next < LEVEL_COUNT) {
+      parts.push(
+        button("act go", next % LEVELS_PER_LAND === 0 ? "Ke dunia berikutnya" : "Level berikutnya", () => {
+          picked = next;
+          stop();
+          showDeck(levelAt(side, next));
+        }),
+      );
+    }
+    parts.push(menu);
+    finishCard(parts);
+  }
+
+  const finishCard = (parts: Node[]): void => ui.overlay(parts);
+
+  /* ---------------------------------------------------------------- jalan */
+
+  function frame(dt: number, now: number): void {
+    const s = session;
+    if (!s) return;
+    const { siege, stage } = s;
+    if (stage.quality !== ui.quality()) stage.setQuality(ui.quality());
+    stage.turned = ui.turned();
+    stage.resize();
+    const running = !s.paused && !siege.result;
+    if (running) {
+      s.pending += dt * s.speed;
+      while (s.pending >= TICK) {
+        s.pending -= TICK;
+        step(siege);
+      }
+    }
+    const events = siege.events.splice(0);
+    hear(s, events);
+    const card = s.held === null ? undefined : siege.cards[s.held];
+    const ghost = card && s.hover && !refusal(siege, card, s.hover.col, s.hover.row) ? { kind: card.kind, ...s.hover } : null;
+    const flow = s.paused ? 0 : dt * s.speed;
+    stage.show(siege, s.pending, s.paused ? [] : marks(s), flow, ghost);
+    stage.consume(events);
+    stage.render(flow, now);
+    refresh();
+    if (siege.result && !s.paused) {
+      if (!s.endingAt) {
+        s.endingAt = now + 1.6;
+        shout(siege.result === "menang" ? "Markas aman!" : "Jebol!");
+      } else if (now >= s.endingAt) finishLevel(s);
+    }
+  }
+
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", (e) => up(e, false));
+  window.addEventListener("pointercancel", (e) => up(e, true));
+  window.addEventListener("keydown", key);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) showPause();
+  });
+
+  return {
+    open: () => {
+      picked = frontier(saga(), side);
+      showMap();
+    },
+    active: () => session !== null,
+    frame,
+    down,
+  };
+}

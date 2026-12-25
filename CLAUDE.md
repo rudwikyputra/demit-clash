@@ -11,11 +11,16 @@ Game auto battle 3D di browser HP. TypeScript strict, tanpa framework, three.js.
 
 ## Peta kode
 - `src/engine/` aturan murni tanpa DOM (bisa di-test)
+- `src/engine/adventure/` aturan mode adventure (jaga markas lima baris), kepisah dari mode perang babak
 - `src/online/` main bareng: aturan sinkron dua HP (`duel.ts`, bisa di-test) dan sambungannya (`link.ts`)
 - `src/ui/` layar, input, suara
 - `src/ui/three/` model, lapangan, efek, kamera
+- `src/ui/adventure/` layar, lapangan, dan karakter khusus mode adventure
 - `tools/` build, balance
 
 ## Dokumen
 [CONTEXT.md](CONTEXT.md) · [docs/spec.md](docs/spec.md) · [docs/adr](docs/adr) · [docs/coding-standards.md](docs/coding-standards.md)
 - `npm run bake`: panggang ulang model karakter (`src/ui/three/clay/cast.bin`) tiap rancangan di `clay/` diubah.
+- `npm run bake:adventure`: panggang ulang karakter versi ringan (`src/ui/adventure/cast-ringan.bin`), tiap `clay/` atau `adventure/cast-power.ts` diubah.
+- `npm run balance:adventure`: pemain otomatis nyoba semua level adventure, buat nyetel susahnya.
+- `PREVIEW=1 npm run build`: `dist/pratinjau.html`, sama kayak game tapi semua level adventure boleh dibuka.

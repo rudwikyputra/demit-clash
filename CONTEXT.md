@@ -23,3 +23,13 @@
 | Main bareng | `Duel` | Pertandingan dua pemain dari dua HP |
 | Ruang | `code` | 4 huruf buat nyambungin dua HP |
 | Relay | `RELAY` | Server Cloudflare yang cuma nerusin pesan antar dua HP |
+| Adventure | `src/engine/adventure`, `Saga` | Mode jaga markas. `Saga` = bintang per level, per kubu |
+| Jaga markas | `Siege` | Satu kali main satu level adventure |
+| Penjaga lapangan | `Guard` | Karakter pemain yang ditaruh di lapangan (kubunya bisa hantu atau penjaga) |
+| Penyerang | `Raider` | Musuh yang dateng dari kanan |
+| Power | `power`, `Drop` | Duit di lapangan buat naruh karakter. Jatuh sendiri (kendi / bola arwah) atau dari penghasil |
+| Penghasil power | `ProducerKind` (`jamu`, `jenglot`) | Mbok Jamu dan Jenglot, cuma ada di adventure |
+| Penyelamat | `Rescue` | Gerobak sayur / keranda terbang di ujung tiap baris, sekali pake |
+| Gelombang | `waves`, `big` | Rombongan penyerang; yang besar ditandain bendera |
+| Markas | `Base` | Bangunan yang dijaga di kiri |
+| Pasukan | `deck` | Kartu karakter yang dibawa ke satu level |

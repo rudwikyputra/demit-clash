@@ -1,16 +1,17 @@
 import {
   AdditiveBlending, BackSide, BufferAttribute, CanvasTexture, CircleGeometry, Color, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator,
-  RingGeometry, Scene, SphereGeometry, Sprite, SRGBColorSpace, Vector3, WebGLRenderer, type WebGLRenderTarget,
+  RingGeometry, Scene, SphereGeometry, Sprite, SRGBColorSpace, type Texture, Vector3, WebGLRenderer, type WebGLRenderTarget,
 } from "three";
 import { type Battle, type BattleEvent, type Fighter, FREEZE_SECONDS, METEOR_FALL, TICK } from "../../engine/battle.ts";
 import { type Army, type Cell, COLS, type Origin, ROWS, type Side, type UnitKind } from "../../engine/types.ts";
 import { type AttackStyle, specOf } from "../../engine/units.ts";
+import { isProducer, PRODUCERS, type ProducerKind } from "../../engine/adventure/guards.ts";
 import { type Arena, buildArena, disposeScenery, fogColor } from "./arena.ts";
 import { createMaterials, type Materials } from "./builder.ts";
 import { Effects, type Point, type Melee } from "./fx.ts";
 import { BOARD, cellPos, cellX, cellZ } from "./layout.ts";
-import { buildModel, type Rig } from "./models.ts";
+import { buildModel, clayModel, type Rig } from "./models.ts";
 import { ATTACK_SECONDS, damp, drop, smooth, type Spring, spring, springStep } from "./motion.ts";
 import { applyPose } from "./pose.ts";
 
@@ -285,6 +286,13 @@ export class Stage {
     panel.dispose();
     this.scene.environment = this.env.texture;
     this.scene.environmentIntensity = 0.55;
+  }
+
+  /** Pinjemin mesin gambarnya ke mode adventure: satu WebGL buat dua mode. */
+  lend(): { renderer: WebGLRenderer; mats: Materials; host: HTMLElement; gl: HTMLCanvasElement; labels: HTMLCanvasElement; environment: Texture | null } {
+    // abis dipinjem ukurannya bisa berubah, jadi diitung ulang waktu balik
+    this.width = 0;
+    return { renderer: this.renderer, mats: this.mats, host: this.host, gl: this.gl, labels: this.labels, environment: this.scene.environment };
   }
 
   /** Kubu pemain selalu di bawah: kameranya yang pindah ke belakang dia. */
@@ -1104,9 +1112,9 @@ export class Stage {
   }
 
   /** Foto kecil karakter buat tombol, dirender pake model yang sama. */
-  portrait(kind: UnitKind, mate: UnitKind | null = null): string {
+  portrait(kind: UnitKind | ProducerKind, mate: UnitKind | null = null): string {
     const scene = new Scene();
-    const rig = buildModel(kind, mate, this.mats, this.sculpted);
+    const rig = isProducer(kind) ? clayModel(kind, null, PRODUCERS[kind].side, this.mats, "ringan") : buildModel(kind, mate, this.mats, this.sculpted);
     rig.root.rotation.y = 0.32;
     if (rig.gait === "melayang") rig.root.position.y = 0.08;
     scene.environment = this.scene.environment;

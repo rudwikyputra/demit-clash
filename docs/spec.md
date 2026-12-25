@@ -99,5 +99,27 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 
 ### Keputusan yang diambil agent (belum dikonfirmasi Wik)
 - Splash pake logo Demit Clash, sekalian nama di judul halaman. "Ketuk buat mulai" (sekalian ngebuka izin suara).
-- Lobi nimpa lapangan kampung: tiga karakter tiap kubu mejeng, tombol Duel, Main bareng, Petualangan (belum aktif), Toko, Jurus, Cara main.
+- Lobi nimpa lapangan kampung: tiga karakter tiap kubu mejeng, tombol Duel, Main bareng, Petualangan, Toko, Jurus, Cara main.
 - Pertandingan lawan bot yang belum kelar nggak langsung kebuka lagi: lobi nawarin "Lanjutin duel".
+
+## Versi 6: mode adventure (permintaan Wik, 25 Des)
+- Mode baru di samping perang babak. Pemain di kiri, nahan musuh biar nggak masuk ke kampung, candi, kuil, atau kastil. Lima baris, musuh dateng dari depan di baris acak.
+- Naruh karakter kapan aja selama power-nya cukup. Bisa fusion.
+- Power jatuh di lapangan dan tinggal dipencet, plus ada satu karakter penghasil power.
+- Fusion: taruh karakter di atas karakter yang cocok.
+- Satu musuh masuk = kalah, tapi tiap baris punya satu penyelamat sekali pake.
+- 10 level tiap dunia, bosnya di akhir. Poinnya dipake di toko yang udah ada.
+- Pemain juga bisa jadi hantu, gantian orang-orang yang nyerang markas hantu.
+- Mainnya boleh mirip game jaga-baris yang udah ada, tapi karakter, gambar, nama, dan suaranya punya sendiri.
+
+### Angka dan keputusan yang diambil agent (belum dikonfirmasi Wik)
+- Dua kubu kebuka dari awal, bintangnya kepisah. Tiga dunia, jadi 60 level.
+- Penghasil power: Mbok Jamu (penjaga) dan Jenglot (hantu), harga 50, selalu ikut di luar jatah pasukan.
+- Penyelamat: gerobak sayur (penjaga) dan keranda terbang (hantu). Bos cuma kena sebagian.
+- Fusion dibayar per kartu; karakter pertama harus udah di lapangan. Pasangannya bebas, sama kayak mode perang.
+- Bintang 3 kalau semua penyelamat utuh, 2 kalau sisa minimal 3, sisanya 1.
+- Ngalahin bos dunia ikut ngebuka karakter dunia berikutnya di toko, sama kayak naik level.
+- Upgrade karakter kepake. Delapan jurus pemain nggak ada di mode ini.
+- Lapangan 9 petak. Ada tombol angkat karakter (sebagian power balik), kecepatan 2x, dan jeda.
+- Kesulitan disetel lewat `npm run balance:adventure`, belum dari pemain beneran.
+- Pintu masuknya tombol "Petualangan" di lobi.
