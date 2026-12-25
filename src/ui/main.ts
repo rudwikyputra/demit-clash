@@ -944,7 +944,7 @@ function showHelp(): void {
     else if (state.phase === "result") showResult();
     else overlay(null);
   };
-  const parts: Node[] = [node("h2", "", "Cara main"), settingsRow(), rules, node("h3", "", "Fusion khusus"), specials, node("h3", "", "Karakter"), units, button("act go", "Balik", back)];
+  const parts: Node[] = [node("h2", "", "Cara main"), settingsRow(), rules, node("h3", "", "Fusion khusus"), specials, node("h3", "", "Karakter"), units, node("p", "note", "Musik: \u201cFamiliar Roads\u201d dan \u201cAssault on Mist Castle\u201d karya Tanner Helland (CC BY 4.0, github.com/tannerhelland/free-music), dipotong dan dikompres."), button("act go", "Balik", back)];
   if (state.phase !== "pick") parts.push(button("act", playing() ? "Nyerah dan keluar (ilang 1 bintang)" : "Balik ke menu", leave));
   overlay(parts);
 }

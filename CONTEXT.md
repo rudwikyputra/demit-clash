@@ -10,7 +10,7 @@
 | Slot | `slots` | Jatah pasukan, total 5 |
 | Fusion | `fuse`, `mate`, `specOf` | Gabung dua karakter sekubu jadi satu yang makan 2 slot. `kind` badannya, `mate` bahan keduanya |
 | Kemampuan | `Ability` | Jurus bawaan karakter, kebawa waktu fusion |
-| Geser | `shiftColumn` | Pindah kolom kalau kolomnya nggak ada lawan |
+| Jarak serang | `range`, `distance` | Petak lurus (nggak serong) dari bidak ke sasaran |
 | Jurus | `SkillKind` | Skill pemain, 8 macam, dibawa 3 |
 | Babak | `round` | Satu kali perang sampai salah satu kubu abis |
 | Nyawa | `lives` | 3 per kubu |
@@ -19,3 +19,4 @@
 | Bintang | `stars` | 3 bintang naik satu level |
 | Dunia | `World`, `Origin` | Peta + penghuni: Nusantara, Jepang, Eropa |
 | Karakter bawaan | `STARTERS` | 6 per kubu yang udah dipunya; sisanya dibeli |
+| Upgrade | `ranks`, `rank` | Level karakter 1-5 yang dibeli pake poin |

@@ -1,8 +1,10 @@
 /**
- * Musik, suara latar, dan efek suara. Semuanya dibikin langsung pake WebAudio,
- * jadi nggak ada file yang perlu diunduh.
+ * Musik, suara latar, dan efek suara. Musiknya dua lagu karya Tanner Helland
+ * (CC BY 4.0, lihat src/ui/music/CREDITS.md); efek dan jangkrik dibikin WebAudio.
  */
 import type { Origin } from "../engine/types.ts";
+import PERANG from "./music/perang.mp3";
+import SANTAI from "./music/santai.mp3";
 
 export type Mood = "santai" | "perang" | "diam";
 
@@ -10,6 +12,12 @@ export type Sfx =
   | "taruh" | "buang" | "fusion" | "pukul" | "sapu" | "batu" | "orb" | "teriak" | "doa" | "bakso" | "api"
   | "heal" | "mati" | "beku" | "tameng" | "meteor" | "ledakan" | "kentongan" | "loncat" | "gaib" | "menang" | "kalah" | "klik"
   | "panah" | "es" | "petir" | "obat" | "ngebut" | "kobaran" | "angin" | "beli";
+
+type Track = Exclude<Mood, "diam">;
+
+const TRACKS: Record<Track, string> = { santai: SANTAI, perang: PERANG };
+/** lagu nyusun sedikit lebih pelan dari lagu perang */
+const TRACK_GAIN: Record<Track, number> = { santai: 0.75, perang: 0.85 };
 
 /** tangga nada tiap dunia: slendro, pentatonik Jepang, minor */
 const SCALES: Record<Origin, readonly number[]> = {
@@ -40,8 +48,10 @@ export class Sound {
   private effects: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private mood: Mood = "diam";
-  private beat = 0;
-  private nextBeat = 0;
+  private buffers = new Map<Track, AudioBuffer>();
+  private playing: { track: Track; source: AudioBufferSourceNode; gain: GainNode; startedAt: number; offset: number } | null = null;
+  /** posisi terakhir tiap lagu, biar nggak selalu mulai dari awal */
+  private resumeAt: Partial<Record<Track, number>> = {};
   private nextCricket = 0;
   private timer = 0;
   private lastPlayed = new Map<Sfx, number>();
@@ -70,9 +80,8 @@ export class Sound {
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    this.wind();
-    this.nextBeat = ctx.currentTime + 0.1;
-    this.timer = window.setInterval(() => this.schedule(), 40);
+    for (const track of ["santai", "perang"] as const) void this.load(track);
+    this.timer = window.setInterval(() => this.crickets(), 200);
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) void ctx.suspend();
       else void ctx.resume();
@@ -81,15 +90,67 @@ export class Sound {
 
   apply(): void {
     if (!this.ctx) return;
-    this.music?.gain.setTargetAtTime(this.musicOn ? 0.5 : 0, this.ctx.currentTime, 0.05);
+    this.music?.gain.setTargetAtTime(this.musicOn ? 0.7 : 0, this.ctx.currentTime, 0.05);
     this.effects?.gain.setTargetAtTime(this.sfxOn ? 0.8 : 0, this.ctx.currentTime, 0.02);
   }
 
   setMood(mood: Mood): void {
     if (mood === this.mood) return;
     this.mood = mood;
-    this.beat = 0;
-    if (this.ctx) this.nextBeat = this.ctx.currentTime + 0.15;
+    this.follow();
+  }
+
+  private async load(track: Track): Promise<void> {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    try {
+      const bytes = Uint8Array.from(atob(TRACKS[track]), (c) => c.charCodeAt(0));
+      this.buffers.set(track, await ctx.decodeAudioData(bytes.buffer));
+    } catch {
+      // HP nggak bisa baca lagunya: efek suara tetep jalan
+      return;
+    }
+    this.follow();
+  }
+
+  /** Samain lagu yang bunyi sama suasana sekarang, pindahnya halus. */
+  private follow(): void {
+    const ctx = this.ctx;
+    const out = this.music;
+    if (!ctx || !out) return;
+    const want = this.mood === "diam" ? null : this.mood;
+    if (this.playing?.track === want) return;
+    const now = ctx.currentTime;
+    const old = this.playing;
+    if (old) {
+      this.resumeAt[old.track] = (old.offset + now - old.startedAt) % (old.source.buffer?.duration ?? 1);
+      old.gain.gain.setTargetAtTime(0, now, 0.15);
+      old.source.stop(now + 0.8);
+      this.playing = null;
+    }
+    const buffer = want ? this.buffers.get(want) : undefined;
+    if (!want || !buffer) return;
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = buffer;
+    source.loop = true;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.setTargetAtTime(TRACK_GAIN[want], now, 0.25);
+    source.connect(gain).connect(out);
+    // lagu perang selalu dari awal, lagu santai nyambung
+    const offset = want === "santai" ? (this.resumeAt.santai ?? 0) : 0;
+    source.start(now, offset);
+    this.playing = { track: want, source, gain, startedAt: now, offset };
+  }
+
+  private crickets(): void {
+    const ctx = this.ctx;
+    const out = this.music;
+    if (!ctx || !out || ctx.state !== "running") return;
+    const now = ctx.currentTime;
+    if (now < this.nextCricket) return;
+    for (let i = 0; i < 4; i++) this.tone(out, { freq: 4300 + Math.random() * 200, gain: 0.008, length: 0.03, at: now + i * 0.055 });
+    this.nextCricket = now + 1.4 + Math.random() * 3;
   }
 
   dispose(): void {
@@ -139,66 +200,6 @@ export class Sound {
     this.tone(out, { freq, gain, length, at });
     this.tone(out, { freq: freq * 2.76, gain: gain * 0.28, length: length * 0.4, at });
     this.tone(out, { freq: freq * 5.4, gain: gain * 0.09, length: length * 0.15, at });
-  }
-
-  private wind(): void {
-    const ctx = this.ctx;
-    if (!ctx || !this.noise || !this.music) return;
-    const source = ctx.createBufferSource();
-    const filter = ctx.createBiquadFilter();
-    const gain = ctx.createGain();
-    const lfo = ctx.createOscillator();
-    const depth = ctx.createGain();
-    source.buffer = this.noise;
-    source.loop = true;
-    filter.type = "lowpass";
-    filter.frequency.value = 340;
-    gain.gain.value = 0.07;
-    lfo.frequency.value = 0.09;
-    depth.gain.value = 190;
-    lfo.connect(depth).connect(filter.frequency);
-    source.connect(filter).connect(gain).connect(this.music);
-    source.start();
-    lfo.start();
-  }
-
-  private schedule(): void {
-    const ctx = this.ctx;
-    const out = this.music;
-    if (!ctx || !out || ctx.state !== "running") return;
-    const now = ctx.currentTime;
-    // jangkrik
-    if (now >= this.nextCricket) {
-      for (let i = 0; i < 4; i++) this.tone(out, { freq: 4300 + Math.random() * 200, gain: 0.018, length: 0.03, at: now + i * 0.055 });
-      this.nextCricket = now + 0.7 + Math.random() * 1.6;
-    }
-    if (this.mood === "diam") return;
-    const war = this.mood === "perang";
-    const length = war ? 60 / 132 / 2 : 60 / 84 / 2;
-    if (this.nextBeat < now) this.nextBeat = now + 0.05;
-    while (this.nextBeat < now + 0.25) {
-      this.play16(out, this.beat, this.nextBeat, war);
-      this.beat = (this.beat + 1) % 64;
-      this.nextBeat += length;
-    }
-  }
-
-  private play16(out: GainNode, beat: number, at: number, war: boolean): void {
-    const calm = [0, -1, 2, -1, 3, -1, 2, -1, 4, -1, 3, -1, 1, -1, 2, -1, 5, -1, 4, -1, 2, -1, 3, -1, 1, -1, 0, -1, 2, -1, -1, -1];
-    const fight = [0, 2, 3, 2, 4, 3, 5, 3, 0, 2, 3, 5, 6, 5, 4, 3, 1, 3, 4, 3, 5, 4, 6, 4, 7, 6, 5, 4, 3, 2, 1, 2];
-    const melody = war ? fight : calm;
-    const step = melody[beat % melody.length] ?? -1;
-    if (step >= 0) this.metal(out, note(step) * (war ? 2 : 1.5), war ? 0.085 : 0.1, war ? 0.35 : 0.9, at);
-    // bonang pelan di belakang
-    if (!war && beat % 8 === 4) this.metal(out, note((beat / 8) % 5) * 3, 0.035, 0.8, at);
-    // gong dan kenong
-    if (beat % 16 === 0) this.tone(out, { freq: 73, to: 70, gain: 0.28, length: 1.8, at });
-    if (beat % 8 === 0) this.metal(out, note(beat % 32 === 0 ? 0 : 3) / 2, 0.12, 1.1, at);
-    if (!war) return;
-    // kendang
-    if (beat % 4 === 0 || beat % 16 === 10) this.tone(out, { freq: 150, to: 55, gain: 0.3, length: 0.16, at });
-    if (beat % 4 === 2 || beat % 16 === 13 || beat % 16 === 15) this.hiss(out, 0.16, 0.07, 1500, 900, at);
-    this.hiss(out, beat % 2 ? 0.03 : 0.05, 0.03, 7000, 6000, at);
   }
 
   sfx(name: Sfx): void {
