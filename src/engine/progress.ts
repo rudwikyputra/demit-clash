@@ -1,4 +1,5 @@
 import type { Origin, Side, SkillKind, UnitKind } from "./types.ts";
+import { finish, landsBeaten, newSaga, parseSaga, type Prize, type Saga, type Stars } from "./adventure/saga.ts";
 import { isUnitKind, PRICE, ROSTER, SKILL_KINDS, STARTERS, UNITS } from "./units.ts";
 
 export const STARS_PER_LEVEL = 3;
@@ -33,10 +34,12 @@ export interface Profile {
   /** level upgrade tiap karakter; yang nggak ada = level 1 */
   ranks: Partial<Record<UnitKind, number>>;
   skills: readonly SkillKind[];
+  /** bintang mode adventure */
+  saga: Saga;
 }
 
 export function newProfile(): Profile {
-  return { level: 1, stars: 0, best: 1, points: 0, owned: [], ranks: {}, skills: ["beku", "tameng", "meteor"] };
+  return { level: 1, stars: 0, best: 1, points: 0, owned: [], ranks: {}, skills: ["beku", "tameng", "meteor"], saga: newSaga() };
 }
 
 export interface Report {
@@ -74,6 +77,21 @@ export function settle(profile: Profile, won: boolean, perfect: boolean): Report
     points,
     level: level - profile.level,
     unlocked,
+  };
+}
+
+/**
+ * Hasil satu level adventure. Poinnya masuk ke dompet yang sama, dan ngalahin bos satu dunia
+ * ikut ngebuka karakter dunia berikutnya di toko.
+ */
+export function settleSaga(profile: Profile, side: Side, index: number, stars: Stars): { profile: Profile; prize: Prize; opened: World | null } {
+  const prize = finish(profile.saga, side, index, stars);
+  const reached = WORLDS[Math.min(WORLDS.length - 1, landsBeaten(prize.saga))] ?? WORLDS[0];
+  const best = Math.max(profile.best, reached.from);
+  return {
+    profile: { ...profile, saga: prize.saga, points: profile.points + prize.points, best },
+    prize,
+    opened: worldOf(best) === worldOf(profile.best) ? null : worldOf(best),
   };
 }
 
@@ -177,6 +195,7 @@ export function parseProfile(value: unknown): Profile | null {
   const ranks = "ranks" in value ? parseRanks(value.ranks) : {};
   return {
     level, stars, best, points, ranks,
+    saga: "saga" in value ? parseSaga(value.saga) : newSaga(),
     owned: [...new Set(owned)],
     skills: picked.length === SKILL_SLOTS ? picked : newProfile().skills,
   };

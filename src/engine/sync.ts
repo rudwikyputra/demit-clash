@@ -1,4 +1,5 @@
 /** Nyocokin kemajuan di HP sama yang di akun, biar nggak ada yang ketimpa data lama. */
+import { mergeSaga } from "./adventure/saga.ts";
 import { newProfile, priceOf, type Profile, upgradeCost } from "./progress.ts";
 import { isUnitKind } from "./units.ts";
 
@@ -44,6 +45,7 @@ function merge(mine: Profile, theirs: Profile): Profile {
     owned,
     ranks,
     skills: mine.skills,
+    saga: mergeSaga(mine.saga, theirs.saga),
   };
 }
 
