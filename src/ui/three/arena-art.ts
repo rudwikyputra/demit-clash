@@ -29,7 +29,7 @@ export const GROUNDS: Record<Origin, GroundLook> = {
   eropa: { land: "#35503f", speck: ["#4f7256", "#243a30", "#5a5a66"], path: "#6a6a72", field: ["#6c739a", "#98948c"], grain: ["#d8dce8", "#2e3244"], line: "#f2f4ff" },
 };
 
-function canvas2d(width: number, height: number): { canvas: HTMLCanvasElement; c: CanvasRenderingContext2D } {
+export function canvas2d(width: number, height: number): { canvas: HTMLCanvasElement; c: CanvasRenderingContext2D } {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -38,14 +38,14 @@ function canvas2d(width: number, height: number): { canvas: HTMLCanvasElement; c
   return { canvas, c };
 }
 
-function texture(canvas: HTMLCanvasElement): CanvasTexture {
+export function texture(canvas: HTMLCanvasElement): CanvasTexture {
   const made = new CanvasTexture(canvas);
   made.colorSpace = SRGBColorSpace;
   made.anisotropy = 4;
   return made;
 }
 
-function blob(c: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, turn: number, color: string, alpha: number): void {
+export function blob(c: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, turn: number, color: string, alpha: number): void {
   c.globalAlpha = alpha;
   c.fillStyle = color;
   c.beginPath();

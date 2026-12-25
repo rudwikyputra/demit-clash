@@ -55,7 +55,7 @@ export function disposeScenery(root: Group, mats: Materials): void {
 }
 
 /** Satu hiasan: dibangun di titik nol, terus ditaruh, diputar, dan digedein. */
-interface Prop {
+export interface Prop {
   build: (b: Bag, windows: Bag) => void;
   x: number;
   z: number;
@@ -78,7 +78,7 @@ interface Theme {
 }
 
 /** Candi bentar: gapura belah kembar dari bata, berundak, bertopi emas. */
-function candiBentar(b: Bag): void {
+export function candiBentar(b: Bag): void {
   for (const s of [-1, 1]) {
     const tiers: readonly (readonly [number, number, number])[] = [[1.35, 0.34, 0.8], [1.05, 0.72, 0.62], [0.82, 0.5, 0.54], [0.6, 0.42, 0.46], [0.42, 0.34, 0.4], [0.25, 0.28, 0.34]];
     let y = 0;
@@ -96,7 +96,7 @@ function candiBentar(b: Bag): void {
 }
 
 /** Gerbang batu lancip dengan jendela mawar. */
-function gothicArch(b: Bag, windows: Bag): void {
+export function gothicArch(b: Bag, windows: Bag): void {
   for (const s of [-1, 1]) tower(b, windows, s * 1.35, 0, 0.42, 2.2);
   b.add(box(2.2, 0.55, 0.45), { c: "#8a90b8", tex: "batu", at: [0, 2.05, 0] });
   for (const s of [-1, 1]) b.add(box(1.25, 0.22, 0.45), { c: "#9aa0c4", tex: "batu", at: [s * 0.45, 2.62, 0], rot: [0, 0, s * -0.55] });
@@ -105,7 +105,7 @@ function gothicArch(b: Bag, windows: Bag): void {
 }
 
 /** Warung kopi: meja, bangku, atap seng, toples. */
-function warung(b: Bag, windows: Bag): void {
+export function warung(b: Bag, windows: Bag): void {
   for (const x of [-0.95, 0.95]) for (const z of [-0.45, 0.45]) b.add(tube(0.05, 0.05, 1.5, 6), { tex: "kayu", at: [x, 0.75, z] });
   b.add(box(2.35, 0.08, 1.35), { c: "#4f8f8a", tex: "genteng", at: [0, 1.56, 0], rot: [0.16, 0, 0] });
   b.add(box(2, 0.62, 0.34), { c: "#b5793f", tex: "kayu", at: [0, 0.31, 0.36] });
@@ -121,7 +121,7 @@ function warung(b: Bag, windows: Bag): void {
 }
 
 /** Pos ronda: panggung kecil beratap, kentongan digantung. */
-function posRonda(b: Bag, windows: Bag): void {
+export function posRonda(b: Bag, windows: Bag): void {
   for (const x of [-0.7, 0.7]) for (const z of [-0.55, 0.55]) b.add(tube(0.07, 0.07, 1.7, 8), { tex: "kayu", at: [x, 0.85, z] });
   b.add(box(1.6, 0.14, 1.3), { tex: "anyam", at: [0, 0.45, 0] });
   b.add(box(1.6, 0.6, 0.08), { c: "#c99458", tex: "anyam", at: [0, 0.8, -0.6] });
@@ -132,7 +132,7 @@ function posRonda(b: Bag, windows: Bag): void {
 }
 
 /** Ayam kampung yang lagi nonton. */
-function chicken(b: Bag): void {
+export function chicken(b: Bag): void {
   b.add(sphere(0.16, 10, 8), { c: "#f2e8d8", at: [0, 0.2, 0], size: [1, 0.85, 1.25] });
   b.add(sphere(0.09), { c: "#f2e8d8", at: [0, 0.38, 0.16] });
   b.add(cone(0.035, 0.09, 6), { c: "#ffb020", at: [0, 0.37, 0.27], rot: [PI / 2, 0, 0] });
@@ -141,11 +141,11 @@ function chicken(b: Bag): void {
   for (const x of [-0.05, 0.05]) b.add(tube(0.012, 0.012, 0.12, 5), { c: "#ffb020", at: [x, 0.06, 0] });
 }
 
-const bush = (b: Bag): void => {
+export const bush = (b: Bag): void => {
   for (const [x, z, r, c] of [[0, 0, 0.36, "#ffffff"], [0.34, 0.12, 0.26, "#cfe8c0"], [-0.3, 0.1, 0.24, "#e8f4d0"]] as const) b.add(dome(r), { c, tex: "daun", at: [x, -0.02, z], size: [1, 0.85, 1] });
 };
 
-const graves = (b: Bag): void => {
+export const graves = (b: Bag): void => {
   grave(b, -0.8, 0, 0.1, 0.9);
   grave(b, 0.1, -0.5, -0.12, 0.75);
   grave(b, 0.9, 0.15, 0.06, 0.85);
@@ -291,7 +291,7 @@ const THEMES: Record<Origin, Theme> = {
 };
 
 /** Semua hiasan satu kelompok digabung jadi dua jaring: badan dan jendela nyala. */
-function plant(props: readonly Prop[], mats: Materials, windowMat: MeshBasicMaterial): Group {
+export function plant(props: readonly Prop[], mats: Materials, windowMat: MeshBasicMaterial): Group {
   const body = new Bag();
   const lit = new Bag();
   for (const prop of props) {
@@ -351,7 +351,7 @@ function stringLights(body: Bag, theme: Theme, root: Group, halo: ReturnType<typ
   return { glow };
 }
 
-function flat(width: number, depth: number, y: number, material: MeshStandardMaterial): Mesh {
+export function flat(width: number, depth: number, y: number, material: MeshStandardMaterial): Mesh {
   const geo = new PlaneGeometry(width, depth);
   geo.rotateX(-PI / 2);
   geo.translate(0, y, 0);

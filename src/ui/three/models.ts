@@ -1,9 +1,9 @@
 import { Group, Mesh, type Object3D } from "three";
-import type { UnitKind } from "../../engine/types.ts";
+import type { Side, UnitKind } from "../../engine/types.ts";
 import { specOf } from "../../engine/units.ts";
 import { Bag, box, capsule, cone, dome, lathe, meshOf, ring, sphere, tube, type Materials, type V3 } from "./builder.ts";
 import { EXTRA } from "./models-extra.ts";
-import { buildClay, CLAY_SCALE } from "./clay/rig.ts";
+import { buildClay, CLAY_SCALE, type Detail } from "./clay/rig.ts";
 import { arm, bigEars, blush, bowl, broom, brows, cap, curlers, eyes, flame, FUR, GHOUL, grin, headband, helmet, horns, leg, longHair, PALE, peci, PI, potLid, shroudKnot, SKIN, SKIN_DARK, SKIN_LIGHT, tasbih, torso, towel, type Bags, type Design, type Rig } from "./parts.ts";
 
 export type { Rig } from "./parts.ts";
@@ -360,9 +360,9 @@ function release(): void {
 const CHIBI_HEAD = 1.32;
 const CHIBI_ARM = 1.16;
 
-function clayModel(kind: UnitKind, mate: UnitKind | null, mats: Materials): Rig {
-  const { side } = specOf(kind, mate);
-  const { root, bones, meta } = buildClay(kind, mate, mats.clay[side], mats.outline[side]);
+/** `kind` boleh karakter tambahan mode adventure, asal ada di file model `detail` itu. */
+export function clayModel(kind: string, mate: string | null, side: Side, mats: Materials, detail: Detail = "penuh"): Rig {
+  const { root, bones, meta } = buildClay(kind, mate, mats.clay[side], detail === "penuh" ? mats.outline[side] : null, detail);
   const scale = CLAY_SCALE * meta.scale * (mate ? 1.16 : 1);
   root.scale.setScalar(scale);
   const { body, head, eyes, armL, armR, legL, legR } = bones;
@@ -384,7 +384,7 @@ function clayModel(kind: UnitKind, mate: UnitKind | null, mats: Materials): Rig 
  * `clay` = model baru yang lebih realistis; selain itu model boneka lama.
  */
 export function buildModel(kind: UnitKind, mate: UnitKind | null, mats: Materials, clay = false): Rig {
-  if (clay) return clayModel(kind, mate, mats);
+  if (clay) return clayModel(kind, mate, specOf(kind, mate).side, mats);
   const key = `${kind}+${mate ?? ""}`;
   let made = cache.get(key);
   if (!made) {
