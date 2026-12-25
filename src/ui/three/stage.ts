@@ -68,9 +68,9 @@ interface Status {
   badge: boolean;
 }
 
-const TILT = 0.16;
-/** bidak digedein dikit biar jelas di layar HP */
-const UNIT_SCALE = 1.22;
+const TILT = 0.1;
+/** ukuran bidak di papan: cukup jelas tapi nggak saling nutupin */
+const UNIT_SCALE = 0.94;
 
 const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (current: number, goal: number, dt: number, rate: number): number => current + (goal - current) * (1 - Math.exp(-dt * rate));
@@ -294,7 +294,7 @@ export class Stage {
     extras.position.set(x, 0, z);
     this.scene.add(rig.root, blob, extras);
     return {
-      rig, side, x, z, lift: 0, yaw: this.cameraYaw(), walk: 0, speed: 0, born, attackAt: -9, attackDx: 0, attackDz: 0,
+      rig, side, x, z, lift: 0, yaw: this.facing(side, 0, 0, x), walk: 0, speed: 0, born, attackAt: -9, attackDx: 0, attackDz: 0,
       melee: spec.style === "pukul" || spec.style === "sapu", hitAt: -9, diedAt: 0, blob, extras, shield, ice, stars, auraRing, motes,
       stored: { col: 0, row: 0 }, hidden: false,
     };
@@ -323,17 +323,15 @@ export class Stage {
     this.texts = [];
   }
 
-  private cameraYaw(): number {
-    return this.flip > 0 ? 0 : Math.PI;
-  }
-
-  /** Hadap ke arah tujuan, tapi muka tetep keliatan dari kamera. */
-  private facing(dx: number, dz: number, x: number): number {
-    const base = this.cameraYaw();
-    if (Math.abs(dx) < 0.01 && Math.abs(dz) < 0.01) return base - x * 0.06 * this.flip;
-    let delta = wrapAngle(Math.atan2(dx, dz) - base);
-    if (Math.abs(delta) > 2.8) delta = (x * this.flip > 0 ? -1 : 1) * 2.8;
-    return base + Math.max(-1.15, Math.min(1.15, delta));
+  /**
+   * Arah hadap. Tanpa sasaran, bidak ngadep wilayah lawan (dengan sedikit serong
+   * ke tengah); kalau lagi nyerang atau jalan, ngadep ke arah itu.
+   */
+  private facing(side: Side, dx: number, dz: number, x: number): number {
+    // hantu ada di z negatif jadi ngadep +z, penjaga sebaliknya
+    const front = side === "hantu" ? 0 : Math.PI;
+    if (Math.abs(dx) < 0.01 && Math.abs(dz) < 0.01) return front + (side === "hantu" ? -1 : 1) * x * 0.07;
+    return Math.atan2(dx, dz);
   }
 
   private animate(view: View, dt: number, goalYaw: number, frozen: boolean): void {
@@ -378,7 +376,7 @@ export class Stage {
     rig.armR.rotation.x = -legs * 0.8 - attack * 2.1 - (floating ? 0.35 * amp : 0);
     rig.armL.rotation.x = legs * 0.8 - (view.melee ? 0 : attack * 1.5) - (floating ? 0.35 * amp : 0);
     rig.head.rotation.z = Math.sin(t * 1.7 + view.x) * 0.045;
-    rig.head.rotation.x = -0.2 - lean * 0.6;
+    rig.head.rotation.x = -0.1 - lean * 0.6;
     rig.flames.forEach((f, i) => f.scale.set(1 + Math.sin(this.now * 17 + i) * 0.14, 1 + Math.sin(this.now * 13 + i * 2) * 0.26, 1 + Math.sin(this.now * 19 + i) * 0.14));
 
     const height = y + view.lift + dropIn;
@@ -428,7 +426,7 @@ export class Stage {
         this.fx.ring({ x: at.x, y: 0.08, z: at.z }, "#ffffff", 0.95, 0.45, 0.22);
       }
       view.speed = 0;
-      this.animate(view, dt, this.facing(0, 0, view.x), false);
+      this.animate(view, dt, this.facing(view.side, 0, 0, view.x), false);
       if (p.mate) this.statuses.push({ view, hp: null, badge: true });
     }
     this.setMarks(marks);
@@ -524,9 +522,10 @@ export class Stage {
     const attacking = this.now - view.attackAt < 0.6;
     let goal = view.yaw;
     if (!frozen && !stunned) {
-      if (attacking) goal = this.facing(view.attackDx, view.attackDz, view.x);
-      else if (view.speed > 0.25) goal = this.facing(x - view.x || to.x - cellPos({ col: f.fromCol, row: f.fromRow }).x, z - view.z || to.z - cellPos({ col: f.fromCol, row: f.fromRow }).z, view.x);
-      else goal = this.facing(0, f.side === "hantu" ? 1 : -1, view.x);
+      const from = cellPos({ col: f.fromCol, row: f.fromRow });
+      if (attacking) goal = this.facing(view.side, view.attackDx, view.attackDz, view.x);
+      else if (view.speed > 0.25) goal = this.facing(view.side, x - view.x || to.x - from.x, z - view.z || to.z - from.z, view.x);
+      else goal = this.facing(view.side, 0, 0, view.x);
     }
     this.animate(view, dt, goal, frozen);
     view.ice.visible = frozen;
@@ -571,7 +570,7 @@ export class Stage {
         const view = this.views.get(`b:${e.id}`);
         if (view) view.hitAt = this.now;
         const p = chest(e.at, 1.6);
-        this.float({ ...p, x: p.x + Math.random() * 0.5 - 0.25 }, `${e.amount}`, e.amount >= 40 ? "#ffb08a" : "#ffffff", e.amount >= 40 ? 19 : 14, 0.65);
+        this.float({ ...p, x: p.x + Math.random() * 0.5 - 0.25 }, `${e.amount}`, e.amount >= 40 ? "#ffb08a" : "#ffffff", e.amount >= 40 ? 15 : 12, 0.55);
       } else if (e.type === "heal") {
         this.fx.plus(chest(e.at, 1.1));
         this.float(chest(e.at, 1.8), `+${e.amount}`, "#7dffb4", 14, 0.8);
