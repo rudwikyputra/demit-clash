@@ -2,6 +2,8 @@
 import type { Origin, Side, UnitKind } from "../types.ts";
 import { other } from "../types.ts";
 import { specOf } from "../units.ts";
+import { MAX_FUSION } from "./guards.ts";
+import type { WorldRule } from "./rules.ts";
 
 export const LEVELS_PER_LAND = 10;
 export const LANDS: readonly [Origin, Origin, Origin] = ["nusantara", "jepang", "eropa"];
@@ -85,6 +87,14 @@ export interface Level {
   power: number;
   /** kartu karakter yang boleh dibawa, di luar penghasil power */
   deck: number;
+  /** paling banyak fusion di satu badan di level ini */
+  fusionCap: number;
+  /** berapa karakter yang bisa nyatu ke satu musuh; 0 = musuh belum bisa fusion */
+  foeFusions: number;
+  /** detik antar musuh nyoba gabung */
+  foeEvery: number;
+  /** aturan khusus dunianya; null = level belajar */
+  rule: WorldRule | null;
 }
 
 export function landName(side: Side, land: Origin): string {
@@ -110,11 +120,23 @@ const EASE: Record<Side, readonly [number, number, number]> = { penjaga: [0, 0.0
  * Dunia 2 dan 3 diambil di tengah antara penghasil power yang di-upgrade dan yang nggak, biar upgrade itu untung tapi nggak wajib.
  */
 const TUNED: Record<Side, readonly number[]> = {
-  penjaga: [1.83, 1.64, 1.85, 1.58, 1.43, 0.98, 0.74, 0.99, 1.02, 0.95, 2.92, 1.75, 1.6, 1.36, 1.31, 1.24, 0.88, 0.76, 0.68, 0.71, 1.38, 1.38, 1.31, 1.24, 1.3, 0.99, 0.84, 1.01, 0.84, 0.83],
-  hantu: [1.47, 1.25, 1.89, 1.18, 1.57, 0.79, 1.03, 0.89, 1, 1.03, 1.83, 1.39, 1.12, 1.06, 1.35, 1.38, 1, 0.81, 0.9, 0.85, 1.78, 1.92, 1.38, 1.26, 1.44, 1.2, 1.07, 1.05, 1.4, 1],
+  penjaga: [1.83, 1.64, 1.85, 1.57, 1.12, 0.77, 0.71, 0.59, 0.62, 0.52, 3.93, 2.23, 1.82, 1.54, 1.48, 1.16, 1.18, 0.94, 0.77, 0.69, 1.5, 1.2, 1.22, 0.92, 0.86, 0.94, 0.77, 0.64, 0.48, 0.37],
+  hantu: [1.47, 1.25, 1.89, 1.68, 1.45, 1.47, 0.48, 0.39, 0.39, 0.36, 2.1, 2.17, 0.97, 1.02, 1.27, 1.12, 0.99, 0.82, 0.87, 0.37, 4.16, 3.62, 3.28, 2.39, 2.73, 2.25, 2.04, 1.99, 1.97, 1.48],
 };
 
 export const tunedAt = (side: Side, index: number): number => TUNED[side][index] ?? 1;
+
+/** batas fusion naik pelan-pelan: 2 di level 1, 5 di level 10, 8 di level 20, 12 di level 30 */
+export const fusionCap = (index: number): number => 2 + Math.floor((index * (MAX_FUSION - 2)) / (LEVEL_COUNT - 1));
+/** musuh mulai bisa gabung dari level ini (0 = level 1) */
+const FOE_FROM = 3;
+/** aturan dunia mulai dari level 7, abis lampu pertama (Obor Bambu) kebuka */
+const RULE_FROM = 6;
+const FOE_EVERY = [12, 9, 7] as const;
+/** tambahan kuatnya musuh di level terakhir */
+const LATE_MIGHT = 0.15;
+
+const RULE_OF: Record<Origin, WorldRule> = { nusantara: "gelap", jepang: "salju", eropa: "purnama" };
 
 export function levelAt(side: Side, index: number, tuned?: number): Level {
   const at = Math.max(0, Math.min(LEVEL_COUNT - 1, Math.floor(index)));
@@ -143,9 +165,14 @@ export function levelAt(side: Side, index: number, tuned?: number): Level {
     waves,
     big: waves >= 7 ? [Math.floor(waves / 2), waves - 1] : [waves - 1],
     budget: (wave) => scale * crowd * (0.8 + world * 0.9 + heat * 0.16) * (1 + wave * (0.3 + heat * 0.016)),
-    might: (LAND_MIGHT[world] ?? 1) + (LAND_STEP[world] ?? 0.03) * (heat - 1),
+    // dari level 7 musuhnya makin tebel dan sakit, ngimbangin pasukan yang udah berkali-kali fusion
+    might: ((LAND_MIGHT[world] ?? 1) + (LAND_STEP[world] ?? 0.03) * (heat - 1)) * (1 + LATE_MIGHT * Math.max(0, (at - 5) / (LEVEL_COUNT - 6))),
     power: 150 + world * 25,
     deck: Math.min(7, world > 0 ? 7 : 2 + number),
+    fusionCap: fusionCap(at),
+    foeFusions: at < FOE_FROM ? 0 : 1 + world,
+    foeEvery: FOE_EVERY[world] ?? 10,
+    rule: at < RULE_FROM ? null : RULE_OF[land],
   };
 }
 

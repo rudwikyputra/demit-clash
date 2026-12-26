@@ -18,6 +18,8 @@ const [first = 1, last = LEVEL_COUNT] = (args[2] ?? "").split("-").filter(Boolea
 const SMART: Skill = { think: 0.9, catch: 0.88 };
 /** suka ngeracik, tapi secepet orang beneran: mikir dua detik, kadang powernya kelewat */
 const BREWER: Skill = { think: 2, catch: 0.75, brew: true };
+/** pemain yang udah jago: cepet, jarang kelewat power, dan ngeracik dari awal */
+const AHLI: Skill = { think: 0.6, catch: 0.95, brew: true };
 const CARELESS: Skill = { think: 2, catch: 0.75, careless: true };
 
 function rate(side: Side, level: Level, skill: Skill): number {
@@ -25,16 +27,17 @@ function rate(side: Side, level: Level, skill: Skill): number {
   // anggapannya pemain udah beli karakter dunia sebelumnya, dan upgrade seperlunya
   const units = ROSTER[side].filter((k) => UNITS[k].starter || LANDS.indexOf(UNITS[k].origin) < world);
   const owned: GuardKind[] = [...units, ...EXTRA_KINDS.filter((k) => EXTRAS[k].side === side && EXTRAS[k].after < level.index)];
-  const ranks: Ranks = Object.fromEntries([...units, PRODUCER_OF[side]].map((k) => [k, 1 + world]));
+  // dari level 6 pemain dianggep udah rajin upgrade
+  const ranks: Ranks = Object.fromEntries([...units, PRODUCER_OF[side]].map((k) => [k, Math.min(5, (level.index < 5 ? 1 : 2) + world)]));
   let wins = 0;
   for (let seed = 0; seed < runs; seed++) if (autoplay(level, owned, seed * 7919 + level.index, ranks, skill).result === "menang") wins++;
   return wins / runs;
 }
 
-const clever = (side: Side, level: Level): number => (rate(side, level, SMART) + rate(side, level, BREWER)) / 2;
+const clever = (side: Side, level: Level): number => (rate(side, level, SMART) + rate(side, level, AHLI)) / 2;
 
-/** seberapa sering yang mikir harus menang: longgar di awal, mepet di belakang */
-const goal = (index: number): number => 0.97 - 0.2 * (index / (LEVEL_COUNT - 1));
+/** seberapa sering yang mikir harus menang: level 1-3 longgar buat belajar, abis itu makin mepet */
+const goal = (index: number): number => (index < 3 ? 0.97 : 0.9 - 0.28 * ((index - 3) / (LEVEL_COUNT - 4)));
 
 const percent = (n: number): string => `${Math.round(n * 100)}%`.padStart(4);
 for (const side of ["penjaga", "hantu"] satisfies Side[]) {
@@ -54,7 +57,7 @@ for (const side of ["penjaga", "hantu"] satisfies Side[]) {
       found.push(scale);
     }
     const level = levelAt(side, index, scale);
-    console.log(side, `${index + 1}`.padStart(2), level.land.padEnd(9), level.title.padEnd(24), `mikir ${percent(rate(side, level, SMART))}`, `racik ${percent(rate(side, level, BREWER))}`, `asal ${percent(rate(side, level, CARELESS))}`, scale === undefined ? "" : `x${scale}`);
+    console.log(side, `${index + 1}`.padStart(2), level.land.padEnd(9), level.title.padEnd(24), `mikir ${percent(rate(side, level, SMART))}`, `ahli ${percent(rate(side, level, AHLI))}`, `racik ${percent(rate(side, level, BREWER))}`, `asal ${percent(rate(side, level, CARELESS))}`, scale === undefined ? "" : `x${scale}`);
   }
   if (tune) console.log(`${side}: [${found.join(", ")}],`);
 }

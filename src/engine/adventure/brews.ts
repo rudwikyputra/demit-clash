@@ -12,6 +12,7 @@ const KINDS: readonly GuardKind[] = [
   "pocong", "tuyul", "kunti", "gende", "banas", "sundel", "wewe", "babi", "oni", "kitsune", "yuki", "kappa", "vampir", "serigala", "penyihir", "tengkorak",
   "jamu", "jenglot", "tombak", "leak", "pisang", "mercon", "akar", "kubur", "maung", "naga", "buaya", "siluman",
   "sumpit", "dawet", "dalang", "obor", "gong", "jerangkong", "halimun", "kuyang", "menyan", "cermin",
+  "bedug", "suster", "layangan", "gayung", "jaring", "tawon", "sumur", "paku", "kebo", "garuda", "celeng", "gagak",
 ];
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 const HEAD = "DC";

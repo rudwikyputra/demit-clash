@@ -2,9 +2,10 @@
  * Dua pemain otomatis buat nyetel susahnya level dan test: yang mikir (`choose`) dan yang naruh asal (`scatter`).
  * Targetnya: yang mikir menang, yang asal kalah.
  */
-import { BOOST, canFight, type GuardKind, guardSpec, isBoost, isMeld, isMount, isProducer, isTrap, makersIn, MAX_FUSION, PRODUCER_OF, type Ranks, sideOf } from "./guards.ts";
+import { BOOST, canFight, type GuardKind, guardSpec, isBoost, isMeld, isMount, isProducer, isTrap, makersIn, PRODUCER_OF, type Ranks, sideOf } from "./guards.ts";
 import type { Level } from "./levels.ts";
 import type { Pick } from "./recipes.ts";
+import { affinity, helps, type WorldRule } from "./rules.ts";
 import { canMerge, type Card, choosePick, collect, createSiege, type Guard, guardAt, LANES, pendingPick, play, refusal, type Siege, step, suggestDeck, TILES } from "./siege.ts";
 
 export interface Skill {
@@ -25,7 +26,7 @@ const lift = (s: Siege, g: Guard): number => {
   const ahead = new Set(s.guards.filter((o) => o.row === g.row && o.col >= g.col).flatMap((o) => [o.kind, ...o.recipe].filter(isBoost)));
   return g.spec.reach > 3 ? [...ahead].reduce((n, k) => n * (BOOST[k].more + BOOST[k].copy + BOOST[k].split * 0.8), 1) : 1;
 };
-const dps = (g: Guard): number => (g.spec.dmg / g.spec.cooldown) * (g.spec.reach > 3 ? 1 + 0.35 * g.spec.tier : 0.5) + (g.mount ? (g.mount.spec.dmg / g.mount.spec.cooldown) * 0.8 : 0);
+const dps = (s: Siege, g: Guard): number => affinity(s.level.rule, [g.kind, ...g.recipe]) * (g.spec.dmg / g.spec.cooldown) * (g.spec.reach > 3 ? 1 + 0.35 * g.spec.tier : 0.5) + (g.mount ? (g.mount.spec.dmg / g.mount.spec.cooldown) * 0.8 : 0);
 
 function choose(s: Siege, brew: boolean): void {
   const cards = s.cards.map((card, index) => ({ card, index, spec: guardSpec(card.kind) }));
@@ -34,7 +35,8 @@ function choose(s: Siege, brew: boolean): void {
   const producers = s.guards.reduce((n, g) => n + makersIn(g.kind, g.recipe), 0);
   const maker = cards.find((c) => isProducer(c.card.kind));
   const fighters = cards.filter((c) => isMeld(c.card.kind));
-  const shooters = fighters.filter((c) => c.spec.reach > 3).sort((a, b) => b.spec.dmg / b.spec.cooldown - a.spec.dmg / a.spec.cooldown);
+  const bite = (c: (typeof cards)[number]): number => (c.spec.dmg / c.spec.cooldown) * affinity(s.level.rule, [c.card.kind]);
+  const shooters = fighters.filter((c) => c.spec.reach > 3).sort((a, b) => bite(b) - bite(a));
   const walls = fighters.filter((c) => c.spec.hp > 550);
   const melee = fighters.filter((c) => c.spec.reach <= 3 && c.spec.hp <= 550);
   const traps = cards.filter((c) => isTrap(c.card.kind)).sort((a, b) => b.card.cost - a.card.cost);
@@ -45,7 +47,7 @@ function choose(s: Siege, brew: boolean): void {
     const foes = s.raiders.filter((r) => r.row === row);
     const mine = s.guards.filter((g) => g.row === row && canFight(g.kind, g.recipe));
     const threat = foes.reduce((n, r) => n + r.hp * (r.x < 5 ? 1.6 : 1), 0);
-    return { row, foes, mine, threat, power: mine.reduce((n, g) => n + dps(g) * lift(s, g), 0), nearest: Math.min(99, ...foes.map((r) => r.x)) };
+    return { row, foes, mine, threat, power: mine.reduce((n, g) => n + dps(s, g) * lift(s, g), 0), nearest: Math.min(99, ...foes.map((r) => r.x)) };
   });
   const place = (list: typeof cards, cols: readonly number[], row: number): boolean => {
     const col = free(cols, row);
@@ -54,8 +56,8 @@ function choose(s: Siege, brew: boolean): void {
     return pick ? play(s, pick.index, col, row) : false;
   };
   const stack = (row: number, list: typeof cards): boolean => {
-    const hosts = s.guards.filter((g) => g.row === row && canFight(g.kind, g.recipe) && !isMount(g.kind) && g.spec.reach > 3 && g.recipe.length < MAX_FUSION).sort((a, b) => b.recipe.length - a.recipe.length);
-    for (const host of hosts) for (const c of list) if (can(c.card) && canMerge(host, c.card.kind) && refusal(s, c.card, host.col, row) === null) return play(s, c.index, host.col, row);
+    const hosts = s.guards.filter((g) => g.row === row && canFight(g.kind, g.recipe) && !isMount(g.kind) && g.spec.reach > 3 && g.recipe.length < s.level.fusionCap).sort((a, b) => b.recipe.length - a.recipe.length);
+    for (const host of hosts) for (const c of list) if (can(c.card) && canMerge(host, c.card.kind, s.level.fusionCap) && refusal(s, c.card, host.col, row) === null) return play(s, c.index, host.col, row);
     return false;
   };
 
@@ -70,13 +72,14 @@ function choose(s: Siege, brew: boolean): void {
     if (stack(urgent.row, shooters)) return;
     if (producers >= 3) return;
   }
+  if (s.level.rule && answer(s, cards, s.level.rule)) return;
   const want = brew ? Math.min(30, 2 + Math.floor(s.time / 9)) : Math.min(10, 2 + Math.floor(s.time / 11));
   if (maker && producers < want) {
     if (!can(maker.card)) return;
     const back = (): boolean => [0, 1].some((col) => [2, 1, 3, 0, 4].some((row) => !guardAt(s, col, row) && play(s, maker.index, col, row)));
     if (!brew && back()) return;
     // belakangnya penuh (atau emang sukanya gitu): dilebur ke penembak, powernya tetep keluar
-    const host = s.guards.filter((g) => isMeld(g.kind) && g.spec.reach > 3 && g.recipe.length < MAX_FUSION).sort((a, b) => b.recipe.length - a.recipe.length)[0];
+    const host = s.guards.filter((g) => isMeld(g.kind) && g.spec.reach > 3 && g.recipe.length < s.level.fusionCap).sort((a, b) => b.recipe.length - a.recipe.length)[0];
     if (host && play(s, maker.index, host.col, host.row)) return;
     if (brew && back()) return;
   }
@@ -102,7 +105,23 @@ function choose(s: Siege, brew: boolean): void {
   if (place(shooters, [2, 3], weakest.row)) return;
   if (stack(weakest.row, shooters)) return;
   const softest = rows.flatMap((r) => r.mine.filter((g) => g.maxHp > 550 && g.hp < g.maxHp * 0.4))[0];
-  if (softest) for (const c of walls) if (can(c.card) && canMerge(softest, c.card.kind) && play(s, c.index, softest.col, softest.row)) return;
+  if (softest) for (const c of walls) if (can(c.card) && canMerge(softest, c.card.kind, s.level.fusionCap) && play(s, c.index, softest.col, softest.row)) return;
+}
+
+/** Ngelawan aturan dunianya: lampu atau penjaga purnama di tiap baris, atau semua penembak dibikin tahan dingin. */
+function answer(s: Siege, cards: readonly { card: Card; index: number }[], rule: WorldRule): boolean {
+  const aids = cards.filter((c) => !isProducer(c.card.kind) && !isTrap(c.card.kind) && helps(rule, [c.card.kind]) && s.time >= c.card.readyAt && s.power >= c.card.cost);
+  if (aids.length === 0) return false;
+  const mine = s.guards.filter((g) => canFight(g.kind, g.recipe));
+  const warded = (g: Guard): boolean => helps(rule, [g.kind, ...g.recipe]);
+  // salju: tiap badan harus tahan sendiri; dua lainnya cukup satu per baris
+  const needy = mine.filter((g) => g.spec.reach > 3 && !warded(g) && (rule === "salju" || !mine.some((o) => o.row === g.row && warded(o))));
+  const host = needy.sort((a, b) => b.recipe.length - a.recipe.length)[0];
+  if (!host) return false;
+  for (const c of aids) if (canMerge(host, c.card.kind, s.level.fusionCap) && play(s, c.index, host.col, host.row)) return true;
+  if (rule === "salju") return false;
+  for (const c of aids) for (const col of [1, 2, 3, 4]) if (!guardAt(s, col, host.row) && play(s, c.index, col, host.row)) return true;
+  return false;
 }
 
 /** Kartu apa aja yang siap, ditaruh di petak mana aja. */
