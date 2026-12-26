@@ -195,7 +195,7 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 - 15 skill gabungan dari dua jenis yang beda. Nama, efek, dan nomornya tetep, jadi resep yang udah ketemu nggak ilang; bahannya yang berubah.
 - Buku resep, kartu, dan perayaan penemuan nampilin karakter dan skill-nya ("Sate ngebakar + Emak ngedorong"), bukan lambang elemen.
 
-## Versi 11: wujud fusion (pratinjau)
+## Versi 11: wujud fusion (permintaan Wik, 26 Des)
 
 Fusion ngubah badannya, bukan cuma nambah hiasan.
 
