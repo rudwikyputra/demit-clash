@@ -79,7 +79,6 @@ const layangan: Figure = figure({
     head({ skin: "#d0976a", mouth: "nyengir", freckles: true }),
     brows("#2a1a1e", -0.3),
     hair("jambul", "#3a2418"),
-    p.ikat("#2f86c8", { tail: true }),
     torso({ shirt: "#f2b21e", pants: "#3a4a78", belt: null }),
     fine(lay("body", "cloth", 0.008, tor([0, 0.6, 0], 0.096, 0.012, "#e8463c"))),
     arms({ skin: "#d0976a", sleeve: "#f2b21e" }),
