@@ -14,7 +14,6 @@ import { homeScreen } from "./home.ts";
 import { SKILL_ICONS, SOUND_OFF, SOUND_ON, UI_ICONS } from "./icons.ts";
 import { specOfTile } from "../engine/adventure/brews.ts";
 import { createAdventure } from "./adventure/screen.ts";
-import { dressOf } from "./adventure/siege-stage.ts";
 import { Pace } from "./pace.ts";
 import { battleEnergy, Calm } from "./score/energy.ts";
 import { createLobby } from "./lobby.ts";
@@ -647,7 +646,7 @@ const adventure = createAdventure({
     return stage.lend();
   },
   portrait: (kind) => portraits.get(kind) ?? "",
-  figure: (tile) => stage?.portrait(tile.kind, 1, true, dressOf(tile.kind, tile.recipe, specOfTile(tile).tier, 1)) ?? portraits.get(tile.kind) ?? "",
+  figure: (tile) => stage?.figure({ kind: tile.kind, recipe: tile.recipe, mount: tile.mount, herd: tile.herd, tier: specOfTile(tile).tier, rank: 1 }) ?? portraits.get(tile.kind) ?? "",
   quality: () => quality,
   turned,
   shop: (side, back) => showShop(side, back),

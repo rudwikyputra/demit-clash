@@ -194,3 +194,12 @@ Online multiplayer, akun. (Level dan progres masuk di versi 3.)
 - Skill bawaan karakter dikelompokin jadi enam jenis: Bakar, Sebar, Beku, Gerak, Kuat, Gaib. Jenisnya diturunin langsung dari kemampuan yang udah ada, jadi yang skill-nya sama pasti sejenis. Jebakan, tunggangan, penguat, dan penghasil ikut kerjanya masing-masing.
 - 15 skill gabungan dari dua jenis yang beda. Nama, efek, dan nomornya tetep, jadi resep yang udah ketemu nggak ilang; bahannya yang berubah.
 - Buku resep, kartu, dan perayaan penemuan nampilin karakter dan skill-nya ("Sate ngebakar + Emak ngedorong"), bukan lambang elemen.
+
+## Versi 11: wujud fusion (permintaan Wik, 26 Des)
+
+Fusion ngubah badannya, bukan cuma nambah hiasan.
+
+- Orang: fusion 1 pinjem tangan dan kaki temen yang paling baru dilebur, fusion 2 ke atas pinjem seluruh badannya (kepalanya tetep). Warna dan atribut ikut jenis skill bahan yang paling banyak: mahkota (fusion 2), zirah dan sayap (fusion 4), melayang di atas pusaran (fusion 6), bola yang ngelilingin (fusion 8).
+- Tunggangan gabungan: kepalanya nambah (paling banyak tiga), tumbuh sayap, dari dua gabungan bulunya ganti warna.
+- Jebakan dan penguat gabungan: bendanya numpuk, plus atribut jenisnya mencuat dari tengah.
+- Buku resep difoto pake susunan yang sama kayak di papan (`src/ui/adventure/wujud.ts`).

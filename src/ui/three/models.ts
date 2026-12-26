@@ -4,7 +4,7 @@ import { specOf } from "../../engine/units.ts";
 import { Bag, box, capsule, cone, dome, lathe, meshOf, ring, sphere, tube, type Materials, type V3 } from "./builder.ts";
 import { EXTRA } from "./models-extra.ts";
 import { buildClay, CLAY_SCALE, type Detail } from "./clay/rig.ts";
-import { type Dress, duelDress, growth, trimFor } from "./clay/trim.ts";
+import { type Dress, duelDress, gearFor, growth } from "./clay/trim.ts";
 import { arm, bigEars, blush, bowl, broom, brows, cap, curlers, eyes, flame, FUR, GHOUL, grin, headband, helmet, horns, leg, longHair, PALE, peci, PI, potLid, shroudKnot, SKIN, SKIN_DARK, SKIN_LIGHT, tasbih, torso, towel, type Bags, type Design, type Rig } from "./parts.ts";
 
 export type { Rig } from "./parts.ts";
@@ -364,8 +364,9 @@ const CHIBI_ARM = 1.16;
 /** `kind` boleh karakter tambahan mode adventure, asal ada di file model `detail` itu. */
 export function clayModel(kind: string, dress: Dress, side: Side, mats: Materials, detail: Detail = "penuh"): Rig {
   // kembar dapet mahkota, yang lain dapet ciri khas bahannya
-  const gear = [...dress.mates.map((mate) => (mate === kind ? "crown" : mate)), ...trimFor(side, dress.rank, dress.tier)];
-  const shine = dress.tier >= 2 || Math.round(dress.rank) >= 5;
+  const gear = gearFor(kind, side, dress);
+  // yang udah punya warna jenis nggak dikasih kilau tepi, biar warnanya tetep pekat
+  const shine = !dress.element && (dress.tier >= 2 || Math.round(dress.rank) >= 5);
   const { root, bones, meta } = buildClay(kind, gear, (shine ? mats.radiant : mats.clay)[side], detail === "penuh" ? mats.outline[side] : null, detail);
   const scale = CLAY_SCALE * meta.scale * growth(dress.rank, dress.fusions);
   root.scale.setScalar(scale);
