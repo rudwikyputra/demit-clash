@@ -54,7 +54,8 @@ const suster: Figure = figure({
     topiSuster(),
     robe("#eef4f6", 0.06, { sash: "#d8333f", torn: 0.06, flare: 0.25 }),
     arms({ skin: "#d8e6dc", sleeve: "#eef4f6", long: "panjang", claws: "#7fdcff" }),
-    fine(lay("body", "cloth", 0.008, [0.1, 0.17].map((y, i) => paint(ell([i ? -0.08 : 0.07, y, 0.19], [0.045, 0.03, 0.06], "#b8323a"), 0.01)))),
+    // kantong dan palang kecil di dada
+    fine(lay("body", "gloss", 0.006, box([0.055, 0.63, 0.094], [0.009, 0.026, 0.006], 0.003, "#d8333f"), box([0.055, 0.63, 0.094], [0.026, 0.009, 0.006], 0.003, "#d8333f"))),
   ],
   gear: topiSuster(),
   eyes: eyes({ iris: "#0f3a6a", iris2: "#4fc0ff", white: "#f4fbff", open: 0.55, tilt: -0.08 }),

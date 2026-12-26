@@ -1225,7 +1225,8 @@ function bossTurn(s: Siege, r: Raider): void {
   const info = bossInfo(r.kind, r.mate);
   if (!info) return;
   // babaknya cuma maju: sembuh nggak ngebalikin ke babak lama
-  const reached = Math.max(r.phase, phaseFor(r.hp / r.maxHp)) as Raider["phase"];
+  const now = phaseFor(r.hp / r.maxHp);
+  const reached = now > r.phase ? now : r.phase;
   if (reached > r.phase) {
     r.phase = reached;
     r.nextSkill = s.time + BOSS.turn;
