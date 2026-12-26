@@ -7,6 +7,7 @@ import { type Battle, type BattleEvent, type Fighter, FREEZE_SECONDS, METEOR_FAL
 import { type Army, type Cell, COLS, type Origin, ROWS, type Side, type UnitKind } from "../../engine/types.ts";
 import { type AttackStyle, isUnitKind, specOf } from "../../engine/units.ts";
 import { type GuardKind, isMeld, isProducer, isTrap, sideOf } from "../../engine/adventure/guards.ts";
+import { type Stack, standFigure } from "../adventure/wujud.ts";
 import { type Arena, buildArena, disposeScenery, fogColor } from "./arena.ts";
 import { createMaterials, type Materials } from "./builder.ts";
 import { Effects, type Point, type Melee } from "./fx.ts";
@@ -1124,6 +1125,38 @@ export class Stage {
     return empty ?? body ?? nearest;
   }
 
+  /** Foto satu petak utuh (orang, tunggangan, barang yang ikut kelebur) buat buku resep. */
+  figure(stack: Stack): string {
+    const scene = new Scene();
+    const group = standFigure(stack, this.mats);
+    scene.environment = this.scene.environment;
+    scene.environmentIntensity = 0.7;
+    const sun = new DirectionalLight("#fff1d6", 2.4);
+    sun.position.set(-2, 4, 5);
+    scene.add(group, sun, new HemisphereLight("#d9ccff", "#6a5230", 1.1));
+    group.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(group);
+    const middle = box.getCenter(new Vector3());
+    const size = box.getSize(new Vector3());
+    const camera = new PerspectiveCamera(24, 10 / 11, 0.5, 40);
+    const room = Math.max(size.y * 1.08, (size.x * 1.08) / camera.aspect) / 2 / Math.tan((camera.fov * Math.PI) / 360) + size.z / 2;
+    camera.position.set(middle.x, middle.y + room * 0.16, middle.z + room);
+    camera.lookAt(middle);
+    return this.snapshot(scene, camera, 320, 352);
+  }
+
+  private snapshot(scene: Scene, camera: PerspectiveCamera, width: number, height: number): string {
+    const ratio = this.renderer.getPixelRatio();
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(width, height, false);
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.render(scene, camera);
+    const url = this.gl.toDataURL("image/png");
+    this.renderer.setPixelRatio(ratio);
+    this.width = 0;
+    return url;
+  }
+
   /** Foto kecil karakter buat tombol, dirender pake model yang sama. */
   portrait(kind: GuardKind, rank = 1, full = false, dress: Dress | null = null): string {
     const scene = new Scene();
@@ -1154,14 +1187,6 @@ export class Stage {
       camera.position.set(middle.x, middle.y + room * (isTrap(kind) ? 0.5 : 0.2), middle.z + room);
       camera.lookAt(middle);
     }
-    const ratio = this.renderer.getPixelRatio();
-    this.renderer.setPixelRatio(1);
-    this.renderer.setSize(200, 220, false);
-    this.renderer.setClearColor(0x000000, 0);
-    this.renderer.render(scene, camera);
-    const url = this.gl.toDataURL("image/png");
-    this.renderer.setPixelRatio(ratio);
-    this.width = 0;
-    return url;
+    return this.snapshot(scene, camera, 200, 220);
   }
 }

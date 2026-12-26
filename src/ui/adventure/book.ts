@@ -265,7 +265,6 @@ export function createBook(ui: BookUi): Book {
     const sheet = node("div", "sheet");
     const left = node("div", "hero");
     left.append(photo(code, made));
-    if (made.mount) left.append(face(made.mount, "steed"));
     const right = node("div");
     right.append(node("small", "", note || (mine ? "Racikan lu" : "Racikan temen")), node("h2", "", spec.name));
     const score = node("div", "score");

@@ -6,7 +6,7 @@ import {
   AdditiveBlending, type CanvasTexture, CircleGeometry, Color, DirectionalLight, DoubleSide, Fog, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   OctahedronGeometry, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, Sprite, Vector3, type WebGLRenderer, type Texture,
 } from "three";
-import { type BoostKind, type GuardKind, isBoost, isMount, isTrap, MAX_FUSION, type MountKind, sideOf } from "../../engine/adventure/guards.ts";
+import { type BoostKind, type GuardKind, isBoost, isMount, isTrap, MAX_FUSION, sideOf } from "../../engine/adventure/guards.ts";
 import { type BlastKind, BLASTS } from "../../engine/adventure/blasts.ts";
 import { TYPE_COLOR, typeOf, type ReactionId } from "../../engine/adventure/recipes.ts";
 import type { Level } from "../../engine/adventure/levels.ts";
@@ -19,10 +19,10 @@ import type { Materials } from "../three/builder.ts";
 import { Effects, type Melee, type Point, type Projectile } from "../three/fx.ts";
 import { clayModel, type Rig } from "../three/models.ts";
 import { ATTACK_SECONDS, damp, drop as dropIn, smooth, type Spring, spring, springStep } from "../three/motion.ts";
-import { CLAY_SCALE } from "../three/clay/rig.ts";
 import { type Dress, growth, PLAIN } from "../three/clay/trim.ts";
 import { applyPose, poseBeast, sit } from "../three/pose.ts";
 import { RESCUE_AT, TILE, xOf, YARD, zOf } from "./place.ts";
+import { buildFigure, buildPals, buildSteed, dressOf, SIZE, TURN } from "./wujud.ts";
 import { buildPower, buildRescue, POWER_COLOR, type PowerLook } from "./props.ts";
 import { buildYard, moodOf, type Yard } from "./scenery.ts";
 
@@ -54,17 +54,8 @@ const FUSION_COLOR: Record<Side, string> = { hantu: "#c07bff", penjaga: "#ffd34d
 const TIER_COLOR: Record<Side, readonly [string, string, string, string]> = {
   penjaga: ["#fff0b0", "#ffd34d", "#ff9a2a", "#ff4f3a"], hantu: ["#e6d0ff", "#c07bff", "#5dffd0", "#ff5fd0"],
 };
-/** tinggi pelana (satuan rancangan) */
-const SADDLE: Record<MountKind, number> = { maung: 0.6, buaya: 0.42, naga: 0.49, siluman: 0.49 };
-const STEED = 1.3;
-/** tinggi pinggul penunggang */
-const HIPS = 0.4;
 const THRUST: Partial<Record<GuardKind, string>> = { tombak: "#ffe9b0", leak: "#ff4f5a" };
-/** ukuran karakter di lapangan */
-const SIZE = 0.69;
 const BOSS_SIZE = 1.55;
-/** badan serong ke kamera, biar mukanya keliatan */
-const TURN = 0.62;
 /** bagian layar yang disisain buat tombol */
 const SAFE = { top: 0.15, bottom: 0.2, left: 0.17, right: 0.055 };
 /** teks yang nongol pas reaksinya nyala; yang nyala terus-terusan nggak ditulis */
@@ -143,16 +134,6 @@ const MELEE: Partial<Record<GuardKind, Melee>> = {
   samurai: "tebas", ninja: "tebas", ksatria: "tebas", gende: "cakar", babi: "cakar", vampir: "cakar", serigala: "cakar", sundel: "cakar",
   maung: "cakar", buaya: "cakar", hansip: "gebuk", sumo: "gebuk", oni: "gebuk", pocong: "gebuk",
 };
-
-/** Yang nempel di badan hasil fusion; dipake di lapangan dan di foto buku resep. */
-export function dressOf(kind: GuardKind, recipe: readonly GuardKind[], tier: number, rank: number): Dress {
-  // jebakan dan tunggangan nggak punya tempat buat aksesoris: yang keliatan badannya makin gede
-  if (isTrap(kind) || isMount(kind) || isBoost(kind)) return { ...PLAIN, tier, fusions: recipe.length };
-  // dua bahan pertama yang beda ikut nempel di badan; kembar semua dapet mahkota
-  const others = [...new Set(recipe.filter((k) => k !== kind && !isTrap(k) && !isMount(k) && !isBoost(k)))].slice(0, 2);
-  const twins = recipe.includes(kind) && others.length === 0 && tier < 3;
-  return { mates: twins ? [kind] : others, rank, tier, fusions: recipe.length };
-}
 
 export class SiegeStage {
   private scene = new Scene();
@@ -390,19 +371,7 @@ export class SiegeStage {
 
   private dress(f: Fighter): Dress {
     if (f.team === "raider") return f.boss ? { mates: f.mate ? [f.mate] : [], rank: 4, tier: 2, fusions: 3 } : PLAIN;
-    return dressOf(f.kind, f.recipe, f.spec.tier, f.rank);
-  }
-
-  private build(kind: GuardKind, wanted: Dress, side: Side, wide: number): Rig {
-    const bare = isTrap(kind) || isMount(kind) || isBoost(kind);
-    const size = bare ? wide * growth(1, wanted.fusions) : wide;
-    const rig = clayModel(kind, bare ? PLAIN : wanted, side, this.loan.mats, "ringan");
-    rig.root.scale.multiplyScalar(size);
-    rig.height *= size;
-    rig.root.traverse((o) => {
-      if (o instanceof Mesh) o.castShadow = o.receiveShadow = false;
-    });
-    return rig;
+    return dressOf(f.kind, f.recipe, f.spec.tier, f.rank, f.mount ? [f.mount.kind, ...f.mount.herd] : []);
   }
 
   private make(f: Fighter): View {
@@ -410,15 +379,14 @@ export class SiegeStage {
     const boss = f.team === "raider" && f.boss;
     const dress = this.dress(f);
     const saddle = f.team === "guard" ? f.mount : null;
-    const herd = saddle?.herd.length ?? 0;
+    const recipe = f.team === "guard" ? f.recipe : [];
     // penunggang dikecilin dan tunggangannya digedein, biar dua-duanya keliatan
-    const rig = this.build(f.kind, dress, side, SIZE * (boss ? BOSS_SIZE : saddle ? 0.84 : 1));
+    const rig = buildFigure(f.kind, dress, recipe, side, this.loan.mats, SIZE * (boss ? BOSS_SIZE : saddle ? 0.84 : 1));
     let mount: View["mount"] = null;
-    if (saddle) {
-      const beast = this.build(saddle.kind, { ...PLAIN, fusions: herd }, side, SIZE * STEED);
-      const seat = SADDLE[saddle.kind] * CLAY_SCALE * SIZE * STEED * growth(1, herd) - HIPS * rig.root.scale.y;
-      mount = { rig: beast, scale: beast.root.scale.x, attackAt: -9, seat };
-      this.scene.add(beast.root);
+    const steed = saddle ? buildSteed({ mount: saddle.kind, herd: saddle.herd }, rig.root.scale.y, side, this.loan.mats) : null;
+    if (steed) {
+      mount = { rig: steed.rig, scale: steed.rig.root.scale.x, attackAt: -9, seat: steed.seat };
+      this.scene.add(steed.rig.root);
     }
     const role = f.team === "guard" && isBoost(f.kind) ? "penguat" : f.team === "guard" && isTrap(f.kind) ? "jebakan" : f.team === "guard" && isMount(f.kind) ? "tunggangan" : "orang";
     let aura: Mesh | null = null;
@@ -430,12 +398,9 @@ export class SiegeStage {
       this.scene.add(aura);
     }
     this.scene.add(rig.root);
-    const extras = f.team === "guard" ? [...new Set([...f.recipe.filter((k) => k !== f.kind && (isTrap(k) || isMount(k) || isBoost(k))), ...(f.mount?.herd.filter((k) => k !== f.mount?.kind) ?? [])])].slice(0, 2) : [];
-    const pals = extras.map((kind, i): View["pals"][number] => {
-      const beast = isMount(kind);
-      const pal = this.build(kind, PLAIN, side, SIZE * (beast ? 0.62 : 0.72));
-      this.scene.add(pal.root);
-      return { rig: pal, scale: pal.root.scale.x, x: beast ? -0.42 : 0.34 - i * 0.12, z: i === 0 ? 0.36 : -0.34, beast };
+    const pals = (f.team === "guard" ? buildPals({ kind: f.kind, recipe: f.recipe }, side, this.loan.mats) : []).map((pal): View["pals"][number] => {
+      this.scene.add(pal.rig.root);
+      return { ...pal, scale: pal.rig.root.scale.x };
     });
     const parts = f.team === "guard" ? [...f.recipe, ...(f.mount?.herd ?? [])] : [];
     const view: View = {
@@ -793,7 +758,7 @@ export class SiegeStage {
     }
     if (!want) return;
     if (!this.ghost) {
-      const rig = this.build(want.kind, PLAIN, this.side, SIZE);
+      const rig = buildFigure(want.kind, PLAIN, [], this.side, this.loan.mats, SIZE);
       this.ghost = { key: want.kind, rig, x: want.x, z: want.z, sway: 0, scale: rig.root.scale.x, fit: 1 };
       this.scene.add(rig.root);
     }
