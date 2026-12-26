@@ -61,6 +61,8 @@ export interface Dress {
   back?: number;
   /** lagi nunggang, jadi kakinya nggak boleh diilangin */
   riding?: boolean;
+  /** tanda khas resep bernama: atribut dan warna yang nggak dipunya fusion biasa */
+  signature?: { aspect: Aspect; element: SkillType };
   /** potongan tambahan yang langsung ditempel, buat jebakan dan penguat gabungan */
   extra?: readonly string[];
 }
@@ -91,12 +93,14 @@ export function gearFor(kind: string, side: Side, dress: Dress): readonly string
     return gear;
   }
   gear.push(...trimFor(side, dress.rank, element ? 0 : tier));
+  const { signature } = dress;
+  const mark = signature ? [aspectName(signature.aspect, signature.element), `!tint:${signature.element}:2`] : [];
   if (donor) {
     gear.push(`=${tier >= 1 ? "body" : "limbs"}:${donor}`);
     // barang bawaan aslinya tetep dibawa, biar masih kenal siapa orangnya
     if (tier >= 1) gear.push(kind);
   }
-  if (!element) return gear;
+  if (!element) return [...gear, ...mark];
   if (tier >= 1) gear.push(aspectName("mahkota", element));
   if (tier >= 2) gear.push(aspectName("zirah", element), aspectName("sayap", element), `!tint:${element}:${tier}`);
   if (tier >= 3) {
@@ -104,5 +108,6 @@ export function gearFor(kind: string, side: Side, dress: Dress): readonly string
     if (!dress.riding) gear.push("-legs", aspectName("pusaran", element));
   }
   if (fusions >= 8) gear.push(`@-0.16,-0.02,0.95:${aspectName("sayap", dress.second ?? element)}`, aspectName("orbit", dress.second ?? element));
-  return gear;
+  // warnanya punya resep menang dari warna evolusi biasa
+  return [...new Set(mark.length > 0 ? [...gear.filter((piece) => !piece.startsWith("!tint")), ...mark] : gear)];
 }

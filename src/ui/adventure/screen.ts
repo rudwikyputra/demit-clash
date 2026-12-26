@@ -1,14 +1,15 @@
 /** Layar mode adventure: peta level, pilih pasukan, terus jaga markasnya. */
 import {
-  canFight, EXTRA_KINDS, EXTRAS, GUARD_TEXT, type GuardKind, guardSpec, isExtra, isProducer, isTrap, makersIn, MAX_FUSION, nameOf, partsOf, PRODUCER_OF, PRODUCERS, shortOf, TIER_AT, TIER_NAME, type Tile,
+  canFight, EXTRA_KINDS, EXTRAS, GUARD_TEXT, type GuardKind, guardSpec, isExtra, isProducer, isTrap, makersIn, nameOf, partsOf, PRODUCER_OF, PRODUCERS, shortOf, TIER_AT, TIER_NAME, type Tile,
 } from "../../engine/adventure/guards.ts";
 import { decodeBrew, fusionsOf, rate, specOfTile, worthNoting } from "../../engine/adventure/brews.ts";
 import { type BlastKind, BLASTS, BORN_WITH } from "../../engine/adventure/blasts.ts";
 import { type Discovery, typeOf, type Pick, REACTIONS, type ReactionId, type RecipeId, SECRETS, SKILLS, skillWord, TYPE_NAME } from "../../engine/adventure/recipes.ts";
 import { LANDS, LEVEL_COUNT, LEVELS_PER_LAND, landName, type Level, levelAt } from "../../engine/adventure/levels.ts";
+import { affinity, RULES, typeList } from "../../engine/adventure/rules.ts";
 import { extraFrom, extrasOpen, frontier, isOpen, starsAt, totalStars } from "../../engine/adventure/saga.ts";
 import {
-  bossOf, canMerge, castFor, choosePick, collect, createSiege, dig, forecast, type Guard, guardAt, LANES, pendingPick, play, progress, refundOf, refusal, type Refusal, type Siege, type SiegeEvent, starsNow, step, suggestDeck, TICK, tileOf, TILES,
+  bossOf, bossPhase, makerYield, MAKERS, canMerge, castFor, choosePick, collect, createSiege, dig, forecast, type Guard, guardAt, LANES, pendingPick, play, progress, refundOf, refusal, type Refusal, type Siege, type SiegeEvent, starsNow, step, suggestDeck, TICK, tileOf, TILES,
 } from "../../engine/adventure/siege.ts";
 import { benchOf, noteBrews, type Profile, settleRecipes, settleSaga } from "../../engine/progress.ts";
 import type { Origin, Side, UnitKind } from "../../engine/types.ts";
@@ -60,6 +61,7 @@ const REFUSED: Record<Refusal, string> = {
   "belum-siap": "Kartunya belum siap, tunggu bentar.",
   kurang: "Power lu kurang. Ambil yang jatuh di lapangan.",
   penuh: "Petaknya keisi, dan yang itu nggak bisa digabung.",
+  mentok: "Fusion di level ini udah mentok. Level yang lebih tinggi bisa lebih banyak.",
   luar: "Taruh di dalem lapangan.",
   selesai: "Levelnya udah kelar.",
 };
@@ -132,6 +134,11 @@ export function createAdventure(ui: AdventureUi): Adventure {
   let everything = false;
 
   const saga = (): Profile["saga"] => ui.profile().saga;
+  /** level dengan jatah kartu pemain: slot yang dibeli di toko ikut diitung */
+  const myLevel = (of: Side, index: number): Level => {
+    const level = levelAt(of, index);
+    return { ...level, deck: level.deck + ui.profile().slots };
+  };
   const open = (index: number): boolean => everything || isOpen(saga(), side, index);
   /** karakter dari toko plus karakter khusus petualangan yang udah kebuka */
   const extras = (): readonly GuardKind[] => (everything ? EXTRA_KINDS.filter((k) => EXTRAS[k].side === side) : extrasOpen(saga(), side));
@@ -168,7 +175,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
   function showMap(): void {
     sound.setMood("santai");
     const land = Math.floor(picked / LEVELS_PER_LAND);
-    const level = levelAt(side, picked);
+    const level = myLevel(side, picked);
     const top = node("div", "atlas-top");
     const back = button("act", "Balik", ui.back);
     top.append(node("h2", "", "Petualangan"), node("span", "coins", `★ ${totalStars(saga(), side)} · ${ui.profile().points} poin`), bookButton(showMap), back);
@@ -282,6 +289,21 @@ export function createAdventure(ui: AdventureUi): Adventure {
     b.append(drawn("price", POWER_ICON[side], `${guardSpec(kind).cost}`));
   }
 
+  /** tanda di kartu: jago atau loyo di dunia level ini */
+  function fitMark(level: Level, kind: GuardKind, b: HTMLButtonElement): void {
+    const fit = affinity(level.rule, [kind]);
+    if (fit === 1 || isProducer(kind)) return;
+    const mark = node("em", fit > 1 ? "fit good" : "fit bad", fit > 1 ? "▲" : "▼");
+    mark.title = fit > 1 ? "Jago di dunia ini" : "Loyo di dunia ini";
+    b.append(mark);
+  }
+  /** aturan dunia level ini dalam satu dua kalimat */
+  const ruleLine = (level: Level): string => {
+    if (!level.rule) return "";
+    const { name, desc, strong, weak } = RULES[level.rule];
+    return `${name}: ${desc} Jago di sini: ${typeList(strong)}. Loyo: ${typeList(weak)}, kecuali dilebur sama jenis lain.`;
+  };
+
   const describe = (kind: GuardKind): string => {
     if (isProducer(kind)) return `${PRODUCERS[kind].name}: ${PRODUCERS[kind].desc}`;
     if (isExtra(kind)) return `${EXTRAS[kind].name}: ${EXTRAS[kind].desc} Jenis skill: ${TYPE_NAME[typeOf(kind)]}.`;
@@ -319,6 +341,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
       });
       b.append(node("span", "nm", shortOf(kind)));
       cardFace(kind, b);
+      fitMark(level, kind, b);
       const rank = isExtra(kind) ? 1 : (ui.profile().ranks[kind] ?? 1);
       if (isExtra(kind)) b.append(node("em", "rank", ROLE_TAG[EXTRAS[kind].role]));
       if (rank > 1) b.append(node("em", "rank", `Lv${rank}`));
@@ -348,7 +371,9 @@ export function createAdventure(ui: AdventureUi): Adventure {
     });
     go.disabled = chosen.length === 0;
     top.append(button("act", "Balik", showMap), node("h2", "", `Pasukan ${chosen.length}/${level.deck}`), go);
-    ui.overlay([top, node("p", "squad-info", note || "Pencet buat masukin atau copot. Angkanya harga power tiap kali naruh."), grid]);
+    const info = node("p", "squad-info", note || "Pencet buat masukin atau copot. Angkanya harga power tiap kali naruh.");
+    const law = level.rule ? [node("p", "squad-rule", ruleLine(level))] : [];
+    ui.overlay([top, ...law, info, grid]);
   }
 
   /* ---------------------------------------------------------------- main */
@@ -367,7 +392,9 @@ export function createAdventure(ui: AdventureUi): Adventure {
     ui.overlay(null);
     buildHud(session);
     sound.setMood("perang");
-    ui.say(
+    // tiga level pertama yang pake aturan baru: aturannya dijelasin
+    const newRule = level.rule && (level.number === 1 || level.index === 6) ? `${RULES[level.rule].name}! ${RULES[level.rule].desc}` : "";
+    ui.say(newRule ||
       level.index === 0
         ? `Musuh dateng dari kanan. Tarik ${PRODUCERS[PRODUCER_OF[side]].name} ke kolom paling kiri dulu.`
         : level.index === 1
@@ -415,6 +442,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
     const cards = s.siege.cards.map((card, index) => {
       const b = button("card", "", () => {});
       cardFace(card.kind, b);
+      fitMark(s.level, card.kind, b);
       b.append(node("span", "key", `${index + 1}`));
       b.setAttribute("aria-label", `${nameOf(card.kind)}, ${card.cost} power`);
       b.addEventListener("pointerdown", (event) => grab(event, index));
@@ -504,7 +532,8 @@ export function createAdventure(ui: AdventureUi): Adventure {
     hud.fill.style.width = `${(progress(siege) * 100).toFixed(1)}%`;
     for (const flag of hud.flags) flag.classList.toggle("done", siege.wave > Number(flag.dataset["wave"]));
     const boss = bossOf(siege);
-    write(hud.title, boss ? (level.boss?.name ?? "") : `${level.landName} ${level.number} · Gelombang ${Math.max(1, siege.wave)}/${level.waves}`);
+    if (makerYield(siege) < 1) tell(session, "maker", `Kebanyakan penghasil power: di atas ${MAKERS.full}, hasilnya tinggal seperempat.`);
+    write(hud.title, boss ? `${level.boss?.name ?? ""} · ${bossPhase(boss)?.name ?? ""}` : `${level.landName} ${level.number} · Gelombang ${Math.max(1, siege.wave)}/${level.waves}`);
   }
 
   /** Karakter yang ditarik nempel di jari; kalau pake mouse tanpa narik, dia nongol di petak yang ditunjuk. */
@@ -659,8 +688,9 @@ export function createAdventure(ui: AdventureUi): Adventure {
     if (count === 0) return `${describe(g.kind)}${g.mount ? ` Lagi nunggang ${shortOf(g.mount.kind)}.` : ""}`;
     const makers = makersIn(g.kind, g.recipe);
     const income = makers > 0 ? ` Ngasilin power ${makers}x.` : "";
-    if (!canFight(g.kind, g.recipe)) return `${g.spec.name}: fusion ${count}/${MAX_FUSION}.${income}${reactionOf(g)}`;
-    return `${g.spec.name}: fusion ${count}/${MAX_FUSION}.${income}${reactionOf(g)} ${ahead(count)}`;
+    const cap = session?.level.fusionCap ?? count;
+    if (!canFight(g.kind, g.recipe)) return `${g.spec.name}: fusion ${count}/${cap}.${income}${reactionOf(g)}`;
+    return `${g.spec.name}: fusion ${count}/${cap}.${income}${reactionOf(g)} ${ahead(count)}`;
   }
 
   const reactionOf = (g: Guard): string => {
@@ -671,8 +701,11 @@ export function createAdventure(ui: AdventureUi): Adventure {
 
   /** Apa yang nunggu di fusion berikutnya. */
   function ahead(count: number): string {
+    const cap = session?.level.fusionCap ?? count;
+    if (count >= cap) return "Udah mentok di level ini.";
     const next = TIER_AT.findIndex((at) => at > count);
-    if (next !== 1 && next !== 2 && next !== 3) return count >= MAX_FUSION ? "Udah mentok." : "Masih bisa dilebur, makin tebel dan makin sakit.";
+    if (next !== 1 && next !== 2 && next !== 3) return "Masih bisa dilebur, makin tebel dan makin sakit.";
+    if (TIER_AT[next] > cap) return "Evolusi berikutnya butuh level yang lebih tinggi.";
     const [a, b] = SKILLS[next];
     return `${TIER_AT[next] - count} fusion lagi jadi ${TIER_NAME[next]}, pilih ${a.name} atau ${b.name}.`;
   }
@@ -696,12 +729,12 @@ export function createAdventure(ui: AdventureUi): Adventure {
     const card = held === null ? undefined : siege.cards[held];
     if (!card) return out;
     // ramalannya cukup diitung sekali tiap ada yang berubah
-    const key = `${card.kind}:${siege.guards.map((g) => g.id).join()}`;
+    const key = `${card.kind}:${siege.guards.map((g) => `${g.id}.${g.col}`).join()}`;
     if (s.guess.key !== key) {
       const known = ui.profile().recipes;
       s.guess = { key, marks: new Map() };
       for (const g of siege.guards) {
-        const coming = forecast(g, card.kind);
+        const coming = forecast(g, card.kind, siege.level.fusionCap);
         const fresh = coming.some((id) => !known.includes(id));
         const text = fresh ? "?" : coming.map(recipeName).at(-1);
         if (text) s.guess.marks.set(`${g.col},${g.row}`, { text, fresh });
@@ -712,7 +745,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
         const there = guardAt(siege, col, row);
         if (there) {
           const label = s.guess.marks.get(`${col},${row}`);
-          if (canMerge(there, card.kind)) out.push({ col, row, tone: "fusion", ...(label ? { label } : {}) });
+          if (canMerge(there, card.kind, siege.level.fusionCap)) out.push({ col, row, tone: "fusion", ...(label ? { label } : {}) });
         } else if (hover && (hover.col === col || hover.row === row)) out.push({ col, row, tone: hover.col === col && hover.row === row ? "boleh" : "jangkauan" });
         else out.push({ col, row, tone: "jangkauan" });
       }
@@ -770,7 +803,27 @@ export function createAdventure(ui: AdventureUi): Adventure {
         const noise = REACT_SOUND[e.id];
         if (noise) sound.sfx(noise);
       } else if (e.type === "mix") find(s, e.found, e.id);
-      else if (e.type === "trap") sound.sfx(e.kind === "mercon" ? "ledakan" : e.kind === "pisang" ? "kepleset" : "gaib");
+      else if (e.type === "trap") sound.sfx(e.kind === "mercon" ? "ledakan" : e.kind === "pisang" || e.kind === "jaring" ? "kepleset" : "gaib");
+      else if (e.type === "ritual") {
+        sound.sfx("gaib");
+        tell(s, "ritual", "Musuh lagi gabung! Tumbangin salah satunya biar batal.");
+      } else if (e.type === "gabung") {
+        sound.sfx("fusion");
+        tell(s, "gabung", `${e.name}! Yang gabungan lebih tebel, tapi ngejatuhin power pas tumbang.`);
+      } else if (e.type === "rule") {
+        const rule = RULES[e.rule];
+        if (e.phase === "awas") {
+          sound.sfx("kentongan");
+          shout(`${rule.name} bentar lagi!`);
+        } else {
+          sound.sfx(e.rule === "salju" ? "angin" : "gaib");
+          shout(rule.shout);
+        }
+      } else if (e.type === "phase") {
+        sound.sfx("kentongan");
+        shout(e.name);
+        ui.say(e.desc);
+      } else if (e.type === "skillHit") sound.sfx(e.burn ? "kobaran" : e.freeze ? "beku" : "gempa");
       else if (e.type === "breach") sound.sfx("ledakan");
       const name = SOUNDS[e.type];
       if (name) sound.sfx(name);
@@ -933,7 +986,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
         button("act go", next % LEVELS_PER_LAND === 0 ? "Ke dunia berikutnya" : "Level berikutnya", () => {
           picked = next;
           stop();
-          showDeck(levelAt(side, next));
+          showDeck(myLevel(side, next));
         }),
       );
     }
