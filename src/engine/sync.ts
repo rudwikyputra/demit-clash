@@ -2,7 +2,7 @@
 import { addBrews } from "./adventure/brews.ts";
 import { isShopKind } from "./adventure/guards.ts";
 import { mergeSaga } from "./adventure/saga.ts";
-import { newProfile, priceOf, type Profile, upgradeCost } from "./progress.ts";
+import { newProfile, priceOf, type Profile, SLOT_PRICES, upgradeCost } from "./progress.ts";
 
 export interface Saved {
   profile: Profile;
@@ -22,9 +22,10 @@ function higher(mine: Profile["ranks"], theirs: Profile["ranks"]): Profile["rank
   return out;
 }
 
-/** Total poin yang udah kepake buat karakter dan upgrade. */
-function spent(profile: Pick<Profile, "owned" | "ranks">): number {
+/** Total poin yang udah kepake buat karakter, upgrade, dan slot kartu. */
+function spent(profile: Pick<Profile, "owned" | "ranks" | "slots">): number {
   let total = profile.owned.reduce((sum, kind) => sum + priceOf(kind), 0);
+  for (let i = 0; i < profile.slots; i++) total += SLOT_PRICES[i] ?? 0;
   for (const rank of Object.values(profile.ranks)) {
     for (let r = 1; r < rank; r++) total += upgradeCost(r);
   }
@@ -36,13 +37,14 @@ function merge(mine: Profile, theirs: Profile): Profile {
   const ahead = mine.level > theirs.level || (mine.level === theirs.level && mine.stars >= theirs.stars) ? mine : theirs;
   const owned = [...new Set([...theirs.owned, ...mine.owned])];
   const ranks = higher(mine.ranks, theirs.ranks);
+  const slots = Math.max(mine.slots, theirs.slots);
   // poin = pendapatan terbanyak dikurangi semua belanjaan gabungan, biar yang udah dipake nggak balik
   const earned = Math.max(mine.points + spent(mine), theirs.points + spent(theirs));
   return {
     level: ahead.level,
     stars: ahead.stars,
     best: Math.max(mine.best, theirs.best),
-    points: Math.max(0, earned - spent({ owned, ranks })),
+    points: Math.max(0, earned - spent({ owned, ranks, slots })),
     owned,
     ranks,
     skills: mine.skills,
@@ -50,6 +52,7 @@ function merge(mine: Profile, theirs: Profile): Profile {
     recipes: [...new Set([...theirs.recipes, ...mine.recipes])],
     brews: addBrews(theirs.brews, mine.brews),
     saved: addBrews(theirs.saved, mine.saved),
+    slots,
   };
 }
 

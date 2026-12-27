@@ -63,7 +63,7 @@ const leak: Figure = figure({
 
 /* ------------------------------------------------------------------ jebakan */
 
-const flat = (layers: (Layer | readonly Layer[])[], extra: Partial<Figure> = {}): Figure => ({ ...figure({ layers, height: 0.35, neck: 0.1 }), ...extra });
+export const flat = (layers: (Layer | readonly Layer[])[], extra: Partial<Figure> = {}): Figure => ({ ...figure({ layers, height: 0.35, neck: 0.1 }), ...extra });
 
 const pisang: Figure = flat([
   lay("body", "gloss", 0.01, Array.from({ length: 5 }, (_, i) => {
@@ -107,7 +107,7 @@ const kubur: Figure = flat([
 
 /* ------------------------------------------------------------------ tunggangan */
 
-function paw(s: Side, front: boolean, x: number, z: number, top: number, thick: number, color: string, claw: string): Layer[] {
+export function paw(s: Side, front: boolean, x: number, z: number, top: number, thick: number, color: string, claw: string): Layer[] {
   const bone = front ? arm_(s) : leg_(s);
   return [
     lay(bone, "hair", 0.0115, cap([s * x, top, z], [s * (x + 0.015), 0.17, z + (front ? 0.02 : -0.03)], thick * 1.25, thick * 0.85, color, 0.03), cap([s * (x + 0.015), 0.17, z + (front ? 0.02 : -0.03)], [s * (x + 0.012), 0.06, z + 0.01], thick * 0.85, thick * 0.8, color, 0.03), ell([s * (x + 0.012), 0.045, z + 0.045], [thick, 0.045, thick * 1.35], color, { k: 0.02 })),
@@ -115,7 +115,7 @@ function paw(s: Side, front: boolean, x: number, z: number, top: number, thick: 
   ];
 }
 
-const pelana = (y: number, z: number, wide: number, color: string): Layer[] => [
+export const pelana = (y: number, z: number, wide: number, color: string): Layer[] => [
   fine(lay("body", "cloth", 0.0095, ell([0, y, z], [wide, 0.045, 0.13], color, { k: 0.01 }), BOTH.map((s) => box([s * wide * 0.96, y - 0.08, z], [0.014, 0.075, 0.1], 0.012, color)))),
   fine(lay("body", "metal", 0.007, BOTH.map((s) => line([[s * wide * 0.96, y - 0.155, z - 0.1], [s * wide * 1.02, y - 0.165, z], [s * wide * 0.96, y - 0.155, z + 0.1]], 0.012, 0.012, "#ffc93c")))),
 ];
@@ -182,4 +182,4 @@ function nagaFigure(c: { skin: string; belly: string; crest: string; gold: strin
 const naga = nagaFigure({ skin: "#2fa06a", belly: "#ffe39a", crest: "#e0402c", gold: "#ffc93c", saddle: "#c8372d", iris: "#ffb020", glow: "#ff5a3c" });
 const siluman = nagaFigure({ skin: "#4a3f9a", belly: "#b8d8ff", crest: "#36d0d8", gold: "#d9d2f4", saddle: "#2a1a50", iris: "#5dffe0", glow: "#5dffe0" });
 
-export const EXTRA_CAST: Record<ReachKind | TrapKind | MountKind, Figure> = { tombak, leak, pisang, mercon, akar, kubur, maung, buaya, naga, siluman };
+export const EXTRA_CAST = { tombak, leak, pisang, mercon, akar, kubur, maung, buaya, naga, siluman } satisfies Partial<Record<ReachKind | TrapKind | MountKind, Figure>>;

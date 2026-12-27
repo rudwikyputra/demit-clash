@@ -3,7 +3,7 @@ import { abilityPower, type Battle, type BattleEvent, canTarget, cast, createBat
 import { type Bot, botArmy, botThink, createBot } from "../engine/bot.ts";
 import { champion, createMatch, finishRound, LIVES, type Match, parseMatch } from "../engine/match.ts";
 import {
-  benchOf, buy, difficulty, enemyPool, forfeit, type Game, newGame, newProfile, parseGame, priceOf, type Profile, type Report, settle, shopState,
+  benchOf, buy, buySlot, SLOT_PRICES, slotPrice, difficulty, enemyPool, forfeit, type Game, newGame, newProfile, parseGame, priceOf, type Profile, type Report, settle, shopState,
   MAX_RANK, rankOf, SKILL_SLOTS, STARS_PER_LEVEL, toggleSkill, unlockLevel, upgrade, upgradeCost, upgradeState, WORLDS, worldOf,
 } from "../engine/progress.ts";
 import { type Army, type Cell, COLS, other, ROWS, type Side, type SkillKind, SLOTS, type UnitKind } from "../engine/types.ts";
@@ -1126,6 +1126,36 @@ function makerRow(kind: ProducerKind, again: () => void): HTMLLIElement {
   return li;
 }
 
+/** Slot kartu tambahan buat mode Normal: dibeli pake poin, berlaku di dua kubu, mentok di tiga. */
+function slotRow(again: () => void): HTMLElement {
+  const list = node("ul", "units shop");
+  const li = node("li", "");
+  const text = node("div");
+  const { slots } = state.profile;
+  const price = slotPrice(state.profile);
+  text.append(
+    node("b", "", `Slot tambahan ${slots}/${SLOT_PRICES.length}`),
+    node("span", "", "Tiap slot nambah satu kartu yang bisa dibawa ke satu level, di kubu mana aja."),
+  );
+  const open = buySlot(state.profile) !== null;
+  const act = button(open ? "act go buy" : "act buy", price === null ? "MAX" : `Beli ${price}`, () => {
+    // dihitung ulang waktu dipencet: profil bisa udah diganti isi akun sejak toko dibuka
+    const next = buySlot(state.profile);
+    if (next) {
+      keep(next);
+      sound.sfx("beli");
+    }
+    const top = el("card").scrollTop;
+    again();
+    el("card").scrollTop = top;
+  });
+  act.disabled = !open;
+  act.setAttribute("aria-label", price === null ? "Slot kartu udah maksimal" : `Beli slot kartu, ${price} poin`);
+  li.append(text, act);
+  list.append(li);
+  return list;
+}
+
 /** perlengkapan yang nongol di badan tiap naik level */
 const GEAR = ["", "", "Selempang pangkat", "Pelindung bahu", "Jubah panjang", "Permata sakti"] as const;
 
@@ -1190,6 +1220,7 @@ function showShop(side: Side, back: () => void): void {
   ];
   const makers = node("ul", "units shop");
   makers.append(makerRow(PRODUCER_OF[side], () => showShop(side, back)));
+  parts.push(node("h3", "", "Slot kartu (mode Normal)"), slotRow(() => showShop(side, back)));
   parts.push(node("h3", "", "Penghasil power"), makers);
   for (const [title, kinds] of groups) {
     const list = node("ul", "units shop");

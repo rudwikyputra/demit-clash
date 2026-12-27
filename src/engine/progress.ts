@@ -45,10 +45,12 @@ export interface Profile {
   brews: readonly string[];
   /** racikan temen yang disimpen buat dicoba */
   saved: readonly string[];
+  /** slot kartu petualangan tambahan yang udah dibeli */
+  slots: number;
 }
 
 export function newProfile(): Profile {
-  return { level: 1, stars: 0, best: 1, points: 0, owned: [], ranks: {}, skills: ["beku", "tameng", "meteor"], saga: newSaga(), recipes: [], brews: [], saved: [] };
+  return { level: 1, stars: 0, best: 1, points: 0, owned: [], ranks: {}, skills: ["beku", "tameng", "meteor"], saga: newSaga(), recipes: [], brews: [], saved: [], slots: 0 };
 }
 
 export interface Report {
@@ -121,6 +123,14 @@ export const dropBrew = (profile: Profile, code: string): Profile => ({ ...profi
 /** Keluar di tengah pertandingan: bintang ilang kayak kalah, tanpa poin (biar nggak bisa ditambang). */
 export function forfeit(profile: Profile): Profile {
   return { ...settle(profile, false, false).profile, points: profile.points };
+}
+
+/** harga slot kartu ke-1, 2, 3; beli pake poin game */
+export const SLOT_PRICES = [800, 1600, 3000] as const;
+export const slotPrice = (profile: Profile): number | null => SLOT_PRICES[profile.slots] ?? null;
+export function buySlot(profile: Profile): Profile | null {
+  const price = slotPrice(profile);
+  return price === null || profile.points < price ? null : { ...profile, points: profile.points - price, slots: profile.slots + 1 };
 }
 
 export const MAX_RANK = 5;
@@ -219,6 +229,7 @@ export function parseProfile(value: unknown): Profile | null {
   const ranks = "ranks" in value ? parseRanks(value.ranks) : {};
   return {
     level, stars, best, points, ranks,
+    slots: "slots" in value && whole(value.slots, 0) ? Math.min(SLOT_PRICES.length, value.slots) : 0,
     saga: "saga" in value ? parseSaga(value.saga) : newSaga(),
     recipes: "recipes" in value && Array.isArray(value.recipes) ? [...new Set(value.recipes.filter(isRecipe))] : [],
     brews: "brews" in value ? parseBrews(value.brews) : [],

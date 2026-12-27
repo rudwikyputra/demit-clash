@@ -7,13 +7,13 @@ import { type Ability, type AttackStyle, isUnitKind, specOf, UNITS } from "../un
 /** Penghasil power tiap kubu: nggak nyerang, cuma ngasilin power. */
 export type ProducerKind = "jamu" | "jenglot";
 /** Penusuk: jangkauannya dua petak dan nembus temen di depannya. */
-export type ReachKind = "tombak" | "leak";
+export type ReachKind = "tombak" | "leak" | "bedug" | "suster";
 /** Jebakan: nggak ngalangin jalan dan nggak bisa diserang, kerjanya pas keinjek. */
-export type TrapKind = "pisang" | "mercon" | "akar" | "kubur";
+export type TrapKind = "pisang" | "mercon" | "akar" | "kubur" | "jaring" | "tawon" | "sumur" | "paku";
 /** Tunggangan: bisa berdiri sendiri, atau dinaikin karakter lain. */
-export type MountKind = "maung" | "naga" | "buaya" | "siluman";
+export type MountKind = "maung" | "naga" | "buaya" | "siluman" | "kebo" | "garuda" | "celeng" | "gagak";
 /** Penembak jarak jauh khusus petualangan. */
-export type ShooterKind = "sumpit" | "dalang" | "dawet" | "jerangkong" | "kuyang" | "halimun";
+export type ShooterKind = "sumpit" | "dalang" | "dawet" | "jerangkong" | "kuyang" | "halimun" | "layangan" | "gayung";
 /** Penguat: nggak nyerang, tapi peluru yang lewat di atasnya jadi lebih jahat. */
 export type BoostKind = "obor" | "gong" | "menyan" | "cermin";
 export type ExtraKind = ShooterKind | BoostKind | ReachKind | TrapKind | MountKind;
@@ -61,6 +61,18 @@ export const EXTRAS: Record<ExtraKind, ExtraInfo> = {
   halimun: { name: "Hantu Halimun", short: "Halimun", side: "hantu", role: "penembak", cost: 150, recharge: 8, after: 7, desc: "Kabut dinginnya nyampe ujung baris. Yang kena jadi lambat, kadang beku." },
   cermin: { name: "Cermin Retak", short: "Cermin", side: "hantu", role: "penguat", cost: 175, recharge: 16, after: 8, desc: "Penguat. Serangan temen yang lewat mantul juga ke dua baris sebelahnya." },
   kuyang: { name: "Kuyang", short: "Kuyang", side: "hantu", role: "penembak", cost: 200, recharge: 10, after: 10, desc: "Kepala terbang. Nyerang tiga baris sekaligus sambil ngisep darah." },
+  jaring: { name: "Jaring Ikan", short: "Jaring", side: "penjaga", role: "jebakan", cost: 100, recharge: 18, after: 11, desc: "Jebakan. Ngejaring semua musuh di sekitarnya sampai nggak bisa gerak. Bisa dipake 2 kali." },
+  tawon: { name: "Sarang Tawon", short: "Tawon", side: "penjaga", role: "jebakan", cost: 125, recharge: 20, after: 16, desc: "Jebakan. Tawonnya nyengat segerombolan, yang kesengat jadi rapuh. Bisa dipake 2 kali." },
+  layangan: { name: "Mang Layangan", short: "Layangan", side: "penjaga", role: "penembak", cost: 175, recharge: 9, after: 9, desc: "Layangannya ngincer musuh yang lagi atau udah gabung, di baris mana pun yang deket, dan sakitnya 60% lebih ke mereka." },
+  kebo: { name: "Kebo Bule", short: "Kebo", side: "penjaga", role: "tunggangan", cost: 200, recharge: 22, after: 13, desc: "Kerbau keramat, badannya paling tebel. Serudukannya ngedorong. Yang nunggangin ikut kelindung." },
+  bedug: { name: "Kang Bedug", short: "Bedug", side: "penjaga", role: "penusuk", cost: 150, recharge: 10, after: 14, desc: "Bedugnya bikin sekitar kaget, pukulannya nyampe 2 petak dan ngedorong." },
+  garuda: { name: "Garuda", short: "Garuda", side: "penjaga", role: "tunggangan", cost: 300, recharge: 30, after: 18, desc: "Kibasan sayapnya nyampe tiga baris. Bisa ditunggangin." },
+  paku: { name: "Paku Santet", short: "Santet", side: "hantu", role: "jebakan", cost: 75, recharge: 16, after: 11, desc: "Jebakan. Yang nginjek ngutuk sebarisnya jadi rapuh. Bisa dipake 3 kali." },
+  sumur: { name: "Sumur Tua", short: "Sumur", side: "hantu", role: "jebakan", cost: 125, recharge: 24, after: 16, desc: "Jebakan. Yang nyemplung nongol lagi jauh di ujung sana. Bos cuma luka." },
+  gayung: { name: "Nenek Gayung", short: "Gayung", side: "hantu", role: "penembak", cost: 175, recharge: 9, after: 9, desc: "Siramannya ngincer musuh yang lagi atau udah gabung, di baris mana pun yang deket, dan sakitnya 60% lebih ke mereka." },
+  celeng: { name: "Celeng Item", short: "Celeng", side: "hantu", role: "tunggangan", cost: 200, recharge: 20, after: 13, desc: "Babi hutan yang nyeruduk terus, makin luka makin ngamuk. Yang nunggangin ikut ngebut." },
+  suster: { name: "Suster Ngesot", short: "Suster", side: "hantu", role: "penusuk", cost: 150, recharge: 10, after: 14, desc: "Tangannya nyampe 2 petak, dingin banget, dan tiap kena darahnya balik." },
+  gagak: { name: "Gagak Raksasa", short: "Gagak", side: "hantu", role: "tunggangan", cost: 300, recharge: 30, after: 18, desc: "Bulunya nyebar ke tiga baris sambil ngisep darah. Bisa ditunggangin." },
   akar: { name: "Akar Beringin", short: "Akar", side: "hantu", role: "jebakan", cost: 50, recharge: 14, after: 1, desc: "Jebakan. Akarnya ngelilit yang lewat sampai nggak bisa gerak. Bisa dipake 3 kali." },
   leak: { name: "Leak", short: "Leak", side: "hantu", role: "penusuk", cost: 100, recharge: 7, after: 2, desc: "Lidahnya nyampe 2 petak ke depan, walau ada temen di depannya." },
   kubur: { name: "Lubang Kubur", short: "Kubur", side: "hantu", role: "jebakan", cost: 125, recharge: 22, after: 4, desc: "Jebakan. Satu musuh ditelen bulat-bulat, terus lubangnya nutup. Bos cuma luka." },
@@ -87,8 +99,8 @@ export const nameOf = (kind: GuardKind): string => (isProducer(kind) ? PRODUCERS
 export const shortOf = (kind: GuardKind): string => (isProducer(kind) ? PRODUCERS[kind] : isExtra(kind) ? EXTRAS[kind] : UNITS[kind]).short;
 export const sideOf = (kind: GuardKind): Side => (isProducer(kind) ? PRODUCERS[kind] : isExtra(kind) ? EXTRAS[kind] : UNITS[kind]).side;
 
-/** paling banyak segini fusion di satu badan */
-export const MAX_FUSION = 10;
+/** paling banyak segini fusion di satu badan, di level terakhir; level sebelumnya dibatasin `Level.fusionCap` */
+export const MAX_FUSION = 12;
 /** Tingkat evolusi: 0 biasa, 1 Jagoan, 2 Sakti, 3 Legenda. */
 export type Tier = 0 | 1 | 2 | 3;
 export const TIER_AT = [0, 2, 4, 6] as const;
@@ -118,6 +130,8 @@ export interface GuardSpec {
   mix: Mix;
   /** nyerang tiga baris dari sananya */
   triple: boolean;
+  /** ngincer musuh yang lagi atau udah gabung */
+  hunter: boolean;
   gifts: readonly Gift[];
 }
 
@@ -153,12 +167,16 @@ export const TRAP: Record<TrapKind, { arm: number; uses: number; rest: number; d
   mercon: { arm: 5, uses: 1, rest: 0, damage: 330, stun: 0.6 },
   akar: { arm: 1, uses: 3, rest: 3.5, damage: 45, stun: 3.2 },
   kubur: { arm: 4, uses: 1, rest: 0, damage: 420, stun: 1 },
+  jaring: { arm: 1, uses: 2, rest: 6, damage: 30, stun: 3 },
+  tawon: { arm: 2, uses: 2, rest: 5, damage: 130, stun: 0.3 },
+  sumur: { arm: 4, uses: 1, rest: 0, damage: 90, stun: 1.5 },
+  paku: { arm: 1, uses: 3, rest: 4, damage: 60, stun: 0.2 },
 };
 
-const TRAP_TAG: Record<TrapKind, string> = { pisang: "Licin", mercon: "Mercon", akar: "Berakar", kubur: "Kuburan" };
+const TRAP_TAG: Record<TrapKind, string> = { pisang: "Licin", mercon: "Mercon", akar: "Berakar", kubur: "Kuburan", jaring: "Jaring", tawon: "Sengat", sumur: "Sumur", paku: "Santet" };
 
 /** Jebakan yang dilebur ke badan karakter: aktif sendiri tiap sekian detik kalau ada musuh yang nempel. */
-export const CARRY: Record<TrapKind, number> = { pisang: 9, mercon: 14, akar: 10, kubur: 30 };
+export const CARRY: Record<TrapKind, number> = { pisang: 9, mercon: 14, akar: 10, kubur: 30, jaring: 16, tawon: 14, sumur: 26, paku: 11 };
 
 interface Base {
   name: string;
@@ -192,6 +210,14 @@ const FIGHTING: Record<ReachKind | ShooterKind | MountKind, Omit<Base, "name" | 
   halimun: { hp: 130, dmg: 19, cooldown: 1.45, reach: 9, style: "es", abilities: ["dingin"], tag: "Halimun" },
   kuyang: { hp: 130, dmg: 17, cooldown: 1.35, reach: 9, style: "orb", abilities: ["tembus"], tag: "Kuyang" },
   leak: { hp: 190, dmg: 29, cooldown: 1.05, reach: 2.45, style: "tusuk", abilities: ["sapu"], tag: "Leak" },
+  bedug: { hp: 270, dmg: 22, cooldown: 1.3, reach: 2.45, style: "pukul", abilities: ["kentongan", "dorong"], tag: "Bedug" },
+  suster: { hp: 230, dmg: 25, cooldown: 1.1, reach: 2.45, style: "tusuk", abilities: ["dingin", "isap"], tag: "Suster" },
+  layangan: { hp: 110, dmg: 26, cooldown: 1.5, reach: 9, style: "panah", abilities: [], tag: "Layangan" },
+  gayung: { hp: 130, dmg: 22, cooldown: 1.55, reach: 9, style: "es", abilities: ["kuah"], tag: "Gayung" },
+  kebo: { hp: 950, dmg: 34, cooldown: 1.6, reach: 1.35, style: "pukul", abilities: ["tebal", "dorong"], tag: "Kebo" },
+  garuda: { hp: 420, dmg: 22, cooldown: 1.5, reach: 5.5, style: "orb", abilities: [], tag: "Garuda" },
+  celeng: { hp: 620, dmg: 42, cooldown: 1.1, reach: 1.5, style: "pukul", abilities: ["dorong", "amuk"], tag: "Celeng" },
+  gagak: { hp: 420, dmg: 21, cooldown: 1.5, reach: 5.5, style: "orb", abilities: ["isap"], tag: "Gagak" },
   maung: { hp: 430, dmg: 38, cooldown: 0.85, reach: 1.6, style: "pukul", abilities: ["amuk"], tag: "Maung" },
   buaya: { hp: 760, dmg: 46, cooldown: 1.5, reach: 1.35, style: "pukul", abilities: ["tebal", "jitu"], tag: "Buaya" },
   naga: { hp: 520, dmg: 27, cooldown: 1.7, reach: 4.4, style: "api", abilities: ["sapu", "bara"], tag: "Naga" },
@@ -227,7 +253,7 @@ function base(kind: GuardKind): Base {
 }
 
 /** Penunggang dapet ini dari tunggangannya. */
-export const RIDE = { maung: { haste: 0.75, guard: 1 }, naga: { haste: 0.9, guard: 0.85 }, buaya: { haste: 1, guard: 0.6 }, siluman: { haste: 0.9, guard: 0.85 } } as const satisfies Record<MountKind, { haste: number; guard: number }>;
+export const RIDE = { maung: { haste: 0.75, guard: 1 }, naga: { haste: 0.9, guard: 0.85 }, buaya: { haste: 1, guard: 0.6 }, siluman: { haste: 0.9, guard: 0.85 }, kebo: { haste: 1, guard: 0.55 }, garuda: { haste: 0.8, guard: 0.9 }, celeng: { haste: 0.75, guard: 0.85 }, gagak: { haste: 0.85, guard: 0.85 } } as const satisfies Record<MountKind, { haste: number; guard: number }>;
 
 /** Isi satu petak, seperlunya buat mutusin boleh digabung atau nggak. */
 export interface Tile {
@@ -243,10 +269,10 @@ export interface Tile {
 export const tile = (kind: GuardKind, recipe: readonly GuardKind[] = [], mount: MountKind | null = null): Tile => ({ kind, recipe, mount, herd: [], picks: [] });
 /** Semua yang ada di petak itu, termasuk tunggangannya. */
 export const partsOf = (t: Tile): readonly GuardKind[] => [t.kind, ...t.recipe, ...(t.mount ? [t.mount] : []), ...t.herd];
-/** Kebuka semua: yang sekubu bisa dilebur, sampai mentok. */
-export function merge(there: Tile, extra: GuardKind): Tile | null {
+/** Kebuka semua: yang sekubu bisa dilebur, sampai `cap` fusion. Naik tunggangan pertama nggak makan jatah. */
+export function merge(there: Tile, extra: GuardKind, cap: number = MAX_FUSION): Tile | null {
   if (sideOf(there.kind) !== sideOf(extra)) return null;
-  if (there.recipe.length + there.herd.length >= MAX_FUSION) return null;
+  if (!rides(there, extra) && there.recipe.length + there.herd.length >= cap) return null;
   if (isMount(extra)) {
     // yang punya kaki naik; tunggangan ketemu tunggangan nyatu; jebakan nempel di badan tunggangannya
     if (isTrap(there.kind)) return { ...tile(extra), recipe: [there.kind, ...there.recipe] };
@@ -265,7 +291,9 @@ export const rides = (there: Tile, extra: GuardKind): boolean => isMount(there.k
 
 const cache = new Map<string, GuardSpec>();
 
-const TRIPLE: readonly GuardKind[] = ["dalang", "kuyang"];
+const TRIPLE: readonly GuardKind[] = ["dalang", "kuyang", "garuda", "gagak"];
+/** ngincer musuh yang gabung */
+const HUNTERS: readonly GuardKind[] = ["layangan", "gayung"];
 
 /** Angka satu badan, polos atau hasil fusion. Tunggangannya (`steeds`) diitung sendiri, cuma ikut nentuin racikannya. */
 export function guardSpec(kind: GuardKind, recipe: readonly GuardKind[] = [], steeds: readonly MountKind[] = []): GuardSpec {
@@ -311,7 +339,7 @@ function build(kind: GuardKind, recipe: readonly GuardKind[], steeds: readonly M
   const thrower = lead.reach < 3 ? fighters.find((m) => m.reach > 3) : undefined;
   const name = fusionName(kind, recipe, mix);
   return {
-    kind, recipe, tier, side: host.side, mix, gifts, triple: parts.some((k) => TRIPLE.includes(k)),
+    kind, recipe, tier, side: host.side, mix, gifts, triple: parts.some((k) => TRIPLE.includes(k)), hunter: parts.some((k) => HUNTERS.includes(k)),
     name: title ? `${name} ${title}` : name,
     cost: all.reduce((n, b) => n + b.cost, 0), recharge: host.recharge,
     hp: Math.round(all.reduce((n, b) => n + b.hp, 0) * (fusions > 0 ? 1.1 : 1) * gift("alot", 1.35)),
@@ -342,7 +370,32 @@ export interface RaiderSpec {
 
 const RAIDER_REACH = [0.8, 1.3, 2.6, 3.4] as const;
 
-export function raiderSpec(kind: UnitKind, mate: UnitKind | null = null): RaiderSpec {
+/** Satu penyerang; `fused` = yang nyatu ke badannya di tengah jalan. */
+export function raiderSpec(kind: UnitKind, mate: UnitKind | null = null, fused: readonly UnitKind[] = []): RaiderSpec {
+  const solo = single(kind, mate);
+  if (fused.length === 0) return solo;
+  const parts = [solo, ...fused.map((k) => single(k, null))];
+  const total = (value: (p: RaiderSpec) => number): number => parts.reduce((n, p) => n + value(p), 0);
+  const strongest = Math.max(...parts.map((p) => p.dmg));
+  // cara nyerangnya ngikutin yang jangkauannya paling jauh
+  const far = parts.reduce((a, b) => (b.reach > a.reach ? b : a));
+  const last = fused.at(-1) ?? kind;
+  return {
+    ...solo,
+    name: fused.length > 1 ? `${UNITS[kind].short} Gabungan` : `${UNITS[kind].short} ${UNITS[last].tag}`,
+    hp: total((p) => p.hp),
+    dmg: (strongest + 0.8 * (total((p) => p.dmg) - strongest)) * 1.15,
+    cooldown: Math.min(...parts.map((p) => p.cooldown)),
+    reach: far.reach,
+    speed: (total((p) => p.speed) / parts.length) * 1.05,
+    style: far.style,
+    // dari tiga badan ke atas tebasannya kena petak kiri kanan juga
+    abilities: [...new Set<Ability>([...parts.flatMap((p) => p.abilities), ...(fused.length > 1 ? (["tebas"] as const) : [])])],
+    weight: total((p) => p.weight),
+  };
+}
+
+function single(kind: UnitKind, mate: UnitKind | null): RaiderSpec {
   const s = specOf(kind, mate);
   const at = step(s.range);
   const hp = Math.round((s.hp + 40) * 1.55);

@@ -51,3 +51,10 @@
 | Tunggangan | `MountKind`, `mount` | Maung, Naga Jawa, Buaya Putih, Naga Siluman; bisa sendiri atau dinaikin |
 | Perlengkapan | `trimFor`, `Dress` | Yang nongol di badan tiap naik level atau evolusi |
 | Suasana | `Energy` | Seberapa genting keadaan (0 sampai 4), dipake musik |
+| Batas fusion | `Level.fusionCap` | Paling banyak fusion di satu badan di level itu: 2 di level 1, 12 di level 30 |
+| Musuh gabung | `ritual`, `Raider.fused` | Dua penyerang yang nyatu di tengah level; tumbangin salah satunya pas ritual biar batal |
+| Aturan dunia | `WorldRule`, `RULES` | Mati Lampu, Badai Salju, Bulan Purnama; mulai dari level 7 |
+| Jago / loyo | `affinity` | Jenis skill yang serangannya +30% atau -35% di satu dunia |
+| Babak bos | `BOSSES`, `Raider.phase` | Jurus bos yang ganti tiap darahnya lewat dua pertiga dan sepertiga |
+| Pemburu gabungan | `GuardSpec.hunter` | Mang Layangan dan Nenek Gayung: ngincer musuh yang gabung |
+| Slot kartu | `Profile.slots` | Kartu tambahan yang dibeli pake poin, maksimal 3 |

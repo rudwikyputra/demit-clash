@@ -4,7 +4,7 @@
  */
 import { Group, Mesh } from "three";
 import { type GuardKind, isBoost, isMount, isProducer, isTrap, isMeld, type MountKind, sideOf } from "../../engine/adventure/guards.ts";
-import { typeOf, type SkillType } from "../../engine/adventure/recipes.ts";
+import { mixOf, typeOf, type SkillType } from "../../engine/adventure/recipes.ts";
 import type { Side } from "../../engine/types.ts";
 import type { Materials } from "../three/builder.ts";
 import { clayModel, type Rig } from "../three/models.ts";
@@ -13,7 +13,7 @@ import { aspectName, type Dress, growth, PLAIN } from "../three/clay/trim.ts";
 import { sit } from "../three/pose.ts";
 
 /** tinggi pelana (satuan rancangan) */
-const SADDLE: Record<MountKind, number> = { maung: 0.6, buaya: 0.42, naga: 0.49, siluman: 0.49 };
+const SADDLE: Record<MountKind, number> = { maung: 0.6, buaya: 0.42, naga: 0.49, siluman: 0.49, kebo: 0.65, garuda: 0.66, celeng: 0.6, gagak: 0.66 };
 const STEED = 1.3;
 /** tinggi pinggul penunggang */
 const HIPS = 0.4;
@@ -39,6 +39,16 @@ function elements(parts: readonly GuardKind[]): readonly [SkillType | null, Skil
   return [first?.[0] ?? null, second?.[0] ?? null];
 }
 
+const SIGNATURE = ["sayap", "zirah", "orbit", "mahkota"] as const;
+/** Tanda khas resep bernama, tetap buat resep yang sama: warnanya dari bahan kedua, bentuk atributnya dari namanya. */
+function signatureOf(parts: readonly GuardKind[]): Dress["signature"] {
+  const [secret] = mixOf(parts).secrets;
+  const lead = secret?.need[1] ?? secret?.need[0];
+  if (!secret || !lead) return undefined;
+  const aspect = SIGNATURE[[...secret.id].reduce((n, c) => n + c.charCodeAt(0), 0) % SIGNATURE.length] ?? "orbit";
+  return { aspect, element: typeOf(lead) };
+}
+
 /** Yang nempel dan berubah di badan hasil fusion. `steeds` = tunggangannya, ikut nentuin warnanya. */
 export function dressOf(kind: GuardKind, recipe: readonly GuardKind[], tier: number, rank: number, steeds: readonly GuardKind[] = []): Dress {
   const [element, second] = elements([...recipe, ...steeds]);
@@ -54,7 +64,8 @@ export function dressOf(kind: GuardKind, recipe: readonly GuardKind[], tier: num
   const twins = recipe.includes(kind) && others.length === 0 && tier < 3;
   // badannya pinjem dari temen yang paling baru dilebur, jadi tiap nambah orang baru wujudnya ganti
   const donor = [...recipe].reverse().find((k) => k !== kind && k !== "kuyang" && (isMeld(k) || isProducer(k))) ?? null;
-  return { mates: twins ? [kind] : others, rank, tier, fusions: recipe.length, element, second, donor, riding: steeds.length > 0 };
+  const signature = signatureOf([kind, ...recipe, ...steeds]);
+  return { mates: twins ? [kind] : others, rank, tier, fusions: recipe.length, element, second, donor, riding: steeds.length > 0, ...(signature ? { signature } : {}) };
 }
 
 /** Jebakan atau penguat yang digabung: bahan-bahannya numpuk dan ngelingker, plus atribut jenisnya mencuat dari tengah. */

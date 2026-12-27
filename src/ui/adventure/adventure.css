@@ -84,6 +84,10 @@
 .squad-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .squad-top h2{font-size:22px}
 .squad-info{min-height:36px;font-size:13px;color:var(--muted)}
+.card .fit{position:absolute;left:2px;bottom:19px;z-index:1;font:700 11px/1 system-ui;font-style:normal;text-shadow:0 1px 0 var(--ink),0 0 3px var(--ink);pointer-events:none}
+.card .fit.good{color:#7dff9a}.card .fit.bad{color:#ff7a6a}
+.squad .card .fit{bottom:34px}
+.squad-rule{font-size:12.5px;text-align:left;padding:6px 10px;border:2px solid var(--gold);border-radius:12px;background:rgba(255,211,77,.1)}
 .won{font:400 40px/1 system-ui;color:var(--gold);letter-spacing:6px;text-shadow:0 3px 0 var(--ink)}
 @container (max-width:700px){.card{flex-basis:56px}.hand{left:88px;right:76px;gap:4px}}
 

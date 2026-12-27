@@ -193,5 +193,5 @@ const cermin: Figure = still([
   fine(lay("body", "glow", 0.007, ball([0, 0.94, 0.02], 0.045, "#ff5fd0"))),
 ], 0.98);
 
-export const SHOOTER_CAST: Record<ShooterKind, Figure> = { sumpit, dalang, dawet, jerangkong, kuyang, halimun };
+export const SHOOTER_CAST: Partial<Record<ShooterKind, Figure>> = { sumpit, dalang, dawet, jerangkong, kuyang, halimun };
 export const BOOST_CAST: Record<BoostKind, Figure> = { obor, gong, menyan, cermin };

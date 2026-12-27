@@ -203,3 +203,28 @@ Fusion ngubah badannya, bukan cuma nambah hiasan.
 - Tunggangan gabungan: kepalanya nambah (paling banyak tiga), tumbuh sayap, dari dua gabungan bulunya ganti warna.
 - Jebakan dan penguat gabungan: bendanya numpuk, plus atribut jenisnya mencuat dari tengah.
 - Buku resep difoto pake susunan yang sama kayak di papan (`src/ui/adventure/wujud.ts`).
+
+## Versi 12: musuh ikut fusion, aturan tiap dunia, jurus bos (permintaan Wik, 26 Des, mode Normal)
+- Karakter, tunggangan, dan jebakan ditambah.
+- Batas fusion naik ngikutin level. Sebelumnya di level tengah ke atas pemain udah bisa fusion 4 sampai 6 tingkat dan musuhnya jadi gampang banget.
+- Musuh bisa fusion di tengah permainan.
+- Tiap dunia punya aturan khusus yang bikin mainnya beda, termasuk karakter yang efisien dan yang nggak (tetep bisa dipake).
+- Bisa beli slot kartu di toko, jumlahnya terbatas.
+- Variasi fusion dan karakter hasil fusion ditambah.
+- Bos terlalu gampang dan nggak punya jurus unik; jurusnya harus berubah atau berkembang sesuai darahnya.
+
+### Angka dan keputusan yang diambil agent (belum dikonfirmasi Wik)
+- **Batas fusion:** 2 di level 1, 5 di level 10, 8 di level 20, 12 di level 30. Naik tunggangan pertama nggak makan jatah.
+- **Musuh gabung:** mulai level 4, dari gelombang tengah. Dua penyerang yang deketan diem 1,8 detik lalu jadi satu: darah gabungan x1,4, sakit naik, kemampuan dua-duanya, dari tiga badan tebasannya melebar. Numbangin salah satu pas itu = batal; numbangin yang udah gabung ngejatuhin power. Dunia 1 gabung 2, dunia 2 sampai 3, dunia 3 sampai 4. Makin tinggi fusion pemain, makin sering mereka gabung.
+- **Penghasil power:** yang di atas 8 cuma ngasih seperempat. Di simulasi, ini sumber utama pemain jadi kebanjiran power.
+- **Aturan dunia** (mulai level 7):
+  - Kampung Nusantara, Mati Lampu: cuma kolom kiri yang terang; penembak nggak liat musuh di gelap. Karakter Bakar jadi lampu. Jago: Bakar. Loyo: Beku, Sebar.
+  - Negeri Yokai, Badai Salju: tiap 24 detik karakter beku 3,5 detik, kecuali Kuat atau Gerak. Jago: Bakar. Loyo: Beku, Gaib.
+  - Kastil Eropa, Bulan Purnama: tiap 32 detik musuh ngamuk, ngebut, pulih 9 detik, kecuali barisnya dijaga Gaib. Jago: Gaib. Loyo: Gerak, Bakar.
+  - Jago +30%, loyo -35%. Satu bahan jago atau netral di badan itu udah ngilangin loyonya.
+- **Bos:** tiga babak (darah penuh, di bawah 66%, di bawah 33%), tiap bos beda (`bosses.ts`). Darah bos dinaikin, jurus besar dan penyelamat baris kurang mempan.
+- **Tambahan per kubu:** dua karakter (penjaga: Kang Bedug, Mang Layangan; hantu: Suster Ngesot, Nenek Gayung), dua jebakan (Jaring Ikan, Sarang Tawon; Paku Santet, Sumur Tua), dua tunggangan (Kebo Bule, Garuda; Celeng Item, Gagak Raksasa). Kebuka abis menang level 10, 12, 14, 15, 17, 19. Mang Layangan dan Nenek Gayung ngincer musuh yang gabung.
+- **Resep bernama:** tambah 16 per kubu, jadi 34. Hasil resep bernama punya warna dan atribut khas sendiri.
+- **Slot kartu:** maksimal 3, harga 800, 1600, 3000 poin.
+- **Kesulitan:** disetel ulang dari simulasi. Di level 21 sampai 30, pemain otomatis biasa menang turun dari 91% jadi sekitar 55%, yang sangat jago dari 99% jadi sekitar 90%. Belum dari pemain beneran.
+

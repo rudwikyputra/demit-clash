@@ -11,8 +11,10 @@ import {
   type Tile, tile, TRAP, type TrapKind,
 } from "./guards.ts";
 import { type BlastKind, BLASTS, type Cast, castOf } from "./blasts.ts";
+import { type BossHit, bossInfo, type BossPhase, phaseFor } from "./bosses.ts";
 import { typeOf, type Pick, type ReactionId, type RecipeId, recipesIn, SKILLS } from "./recipes.ts";
 import type { Level } from "./levels.ts";
+import { affinity, BLIZZARD, DARK, helps, MOON, type WorldRule } from "./rules.ts";
 
 export type { SkillKind };
 export const LANES = 5;
@@ -27,6 +29,8 @@ const RESCUE_SPEED = 7;
 export const POWER_MAX = 990;
 export const DROP_VALUE = 25;
 const DROP_LIFE = 11;
+/** penghasil power sampai segini penuh; kelebihannya cuma ngasih `rest`, biar power nggak banjir */
+export const MAKERS = { full: 8, rest: 0.25 };
 const SKY_EVERY = 7;
 const SHOT_SPEED = 9;
 const REFUND = 0.4;
@@ -56,12 +60,21 @@ const FUSE_REST = 0.6;
 const ECHO = { damage: 0.28, burst: 0.8 };
 const ZONE = { wide: 0.65, tick: 0.5 };
 /** `boss` = pengali damage ke bos; `most` = sasaran paling banyak buat petir dan arwah */
-const BLAST = { boss: 0.6, nukeBoss: 0.3, char: 0.92, petir: 6, arwah: 5, push: 1.3 };
+const BLAST = { boss: 0.4, nukeBoss: 0.2, char: 0.92, petir: 6, arwah: 5, push: 1.3 };
 /** sapuan jarak jauh nggak sekuat yang deket */
 const FAR_SWEEP = { from: 2.6, damage: 0.45 };
+/** pemburu gabungan: tambahan sakit, dan sejauh berapa baris dia nyari */
+const HUNT = { more: 1.6, rows: 2 };
+/** jebakan yang kena segerombolan, dan kutukannya */
+const SWARM = { wide: 1.2, curse: 1.3, curseFor: 6, hex: 1.5, hexFor: 7 };
 /** pukulan ke bos dari jebakan */
 const TRAP_REACH = 0.5;
-const BOSS = { hp: 3.2, dmg: 1.25, speed: 0.55, summon: 11, hop: 13, rescue: 0.3 };
+const BOSS = { hp: 5.5, dmg: 1.25, speed: 0.5, hop: 13, rescue: 0.18, first: 5, turn: 1.6 };
+/**
+ * Musuh gabung: `ritual` = lama aba-abanya, `rows`/`gap` = sejauh apa pasangannya dicari, `bonus` = tambahan darah,
+ * `eager` = seberapa cepet mereka nyoba lagi tiap fusion pemain di atas dua.
+ */
+export const FOE = { ritual: 1.8, rows: 2, gap: 3, bonus: 1.4, eager: 0.1, retry: 1.5 };
 
 /** keadaan yang dipunya dua-duanya */
 interface Body {
@@ -125,9 +138,15 @@ export interface Raider extends Body {
   leapAt: number;
   leapFor: number;
   leapFrom: { x: number; row: number } | null;
-  nextSummon: number;
   nextHop: number;
   walking: boolean;
+  /** yang udah nyatu ke badan ini di tengah jalan */
+  fused: readonly UnitKind[];
+  /** lagi ritual gabung sampai detik ini: diem di tempat */
+  ritualUntil: number;
+  /** khusus bos: babak jurusnya dan kapan keluar lagi */
+  phase: 0 | 1 | 2;
+  nextSkill: number;
 }
 
 export type Fighter = Guard | Raider;
@@ -218,7 +237,12 @@ export type SiegeEvent =
   | { type: "rescue"; row: number }
   | { type: "warn"; big: boolean; boss: boolean }
   | { type: "wave"; wave: number; big: boolean }
-  | { type: "breach"; row: number };
+  | { type: "breach"; row: number }
+  | { type: "rule"; rule: WorldRule; phase: "awas" | "mulai" }
+  | { type: "phase"; id: number; at: Spot; name: string; desc: string; step: number }
+  | { type: "skillHit"; id: number; at: Spot; to: readonly Spot[]; name: string; burn: boolean; freeze: boolean }
+  | { type: "ritual"; host: number; guest: number; at: Spot; from: Spot; seconds: number }
+  | { type: "gabung"; id: number; gone: readonly [number, number]; at: Spot; from: Spot; name: string; count: number };
 
 export type Rescue = "siap" | "jalan" | "abis";
 
@@ -240,6 +264,13 @@ export interface Siege {
   queue: Spawn[];
   shots: Shot[];
   zones: Zone[];
+  /** dua musuh yang lagi gabung; salah satu tumbang = batal */
+  ritual: { host: number; guest: number; at: number } | null;
+  nextRitual: number;
+  /** kejadian aturan dunia berikutnya (badai atau purnama), udah diaba-aba belum, dan purnamanya sampai kapan */
+  nextRule: number;
+  ruleWarned: boolean;
+  moonUntil: number;
   /** jurus besar yang udah dilempar tapi belum kena */
   casts: { at: number; by: Guard; cast: Cast; aim: Spot }[];
   events: SiegeEvent[];
@@ -257,7 +288,7 @@ export function createSiege(level: Level, deck: readonly GuardKind[], seed: numb
     time: 0, level, side: level.side, rng: makeRng(seed), power: level.power, guards: [], raiders: [], drops: [],
     cards: deck.map((kind) => ({ kind, cost: guardSpec(kind).cost, readyAt: 0, recharge: guardSpec(kind).recharge })),
     rescues: Array.from({ length: LANES }, () => ({ state: "siap", x: BREACH_X })),
-    wave: 0, nextWave: FIRST_WAVE, warned: false, queue: [], shots: [], zones: [], casts: [], events: [], result: null, nextSky: 4, ranks, lastRows: [], waveWeight: 1, ids: 1,
+    wave: 0, nextWave: FIRST_WAVE, warned: false, queue: [], shots: [], zones: [], ritual: null, nextRitual: 0, nextRule: level.rule === "salju" ? BLIZZARD.first : level.rule === "purnama" ? MOON.first : Infinity, ruleWarned: false, moonUntil: 0, casts: [], events: [], result: null, nextSky: 4, ranks, lastRows: [], waveWeight: 1, ids: 1,
   };
 }
 
@@ -280,18 +311,18 @@ export const pendingPick = (g: Guard): 1 | 2 | 3 | null => {
   return next <= g.spec.tier && (next === 1 || next === 2 || next === 3) ? next : null;
 };
 /** Resep apa aja yang bakal jadi kalau kartu itu dilebur ke sini. */
-export function forecast(there: Guard, extra: GuardKind): readonly RecipeId[] {
+export function forecast(there: Guard, extra: GuardKind, cap?: number): readonly RecipeId[] {
   const now = tileOf(there);
-  const then = merge(now, extra);
+  const then = merge(now, extra, cap);
   if (!then) return [];
   const before = recipesIn(partsOf(now));
   return recipesIn(partsOf(then)).filter((id) => !before.includes(id));
 }
 /** Karakter ini boleh ditaruh di atas yang udah ada? */
-export const canMerge = (there: Guard, extra: GuardKind): boolean => merge(tileOf(there), extra) !== null;
+export const canMerge = (there: Guard, extra: GuardKind, cap?: number): boolean => merge(tileOf(there), extra, cap) !== null;
 const flying = (s: Siege, r: Raider): boolean => r.leapFrom !== null && s.time < r.leapAt + r.leapFor;
 
-export type Refusal = "belum-siap" | "kurang" | "penuh" | "luar" | "selesai";
+export type Refusal = "belum-siap" | "kurang" | "penuh" | "mentok" | "luar" | "selesai";
 
 /** Kenapa kartu ini nggak bisa ditaruh di petak itu; null = bisa. */
 export function refusal(s: Siege, card: Card, col: number, row: number): Refusal | null {
@@ -300,7 +331,7 @@ export function refusal(s: Siege, card: Card, col: number, row: number): Refusal
   if (s.time < card.readyAt) return "belum-siap";
   if (s.power < card.cost) return "kurang";
   const there = guardAt(s, col, row);
-  if (there && !canMerge(there, card.kind)) return "penuh";
+  if (there && !canMerge(there, card.kind, s.level.fusionCap)) return canMerge(there, card.kind) ? "mentok" : "penuh";
   return null;
 }
 
@@ -363,7 +394,7 @@ export function play(s: Siege, index: number, col: number, row: number): boolean
   s.power -= card.cost;
   card.readyAt = s.time + card.recharge;
   const there = guardAt(s, col, row);
-  const joined = there && merge(tileOf(there), card.kind);
+  const joined = there && merge(tileOf(there), card.kind, s.level.fusionCap);
   if (!there || !joined) {
     const made = makeGuard(s, tile(card.kind), col, row, rankFor(s, card.kind));
     s.guards.push(made);
@@ -424,13 +455,16 @@ export function collect(s: Siege, id: number): boolean {
 
 /* ------------------------------------------------------------------ kena dan sembuh */
 
+/** Babak jurus yang lagi jalan; null = bukan bos. */
+export const bossPhase = (r: Raider): BossPhase | null => (r.boss ? (bossInfo(r.kind, r.mate)?.phases[r.phase] ?? null) : null);
+
 /** Seberapa banyak damage yang tembus ke penjaga: tunggangan, arca, dan jurus Kebal ngurangin. */
 const shell = (g: Guard): number =>
   (g.mount ? Math.min(...[g.mount.kind, ...g.mount.herd].map((k) => RIDE[k].guard)) : 1) * (g.spec.mix.reaction?.id === "batu" ? 1 - 0.18 * g.spec.mix.force : 1) * (picked(g, 2, 1) ? 0.7 : 1);
 
 function hurt(s: Siege, f: Fighter, raw: number): number {
   if (f.hp <= 0) return 0;
-  const cover = f.team === "guard" ? shell(f) : s.time < f.weakUntil ? f.weakBy : 1;
+  const cover = f.team === "guard" ? shell(f) : (s.time < f.weakUntil ? f.weakBy : 1) * (bossPhase(f)?.armor ?? 1);
   const amount = Math.min(f.hp, raw * cover * (has(f, "tebal") ? Math.max(0.35, 1 - 0.25 * strength(f, "tebal")) : 1));
   if (amount <= 0) return 0;
   f.hp -= amount;
@@ -438,6 +472,8 @@ function hurt(s: Siege, f: Fighter, raw: number): number {
   if (f.hp <= 0.001) {
     f.hp = 0;
     s.events.push({ type: "die", id: f.id, at: spotOf(f), team: f.team, boss: f.team === "raider" && f.boss });
+    // numbangin yang gabungan ngejatuhin power
+    if (f.team === "raider" && f.fused.length > 0) dropPower(s, f.x, f.row, "karakter", DROP_VALUE * f.fused.length);
     if (f.team === "raider" && f.doom && s.time < f.doom.until) detonate(s, f, f.doom);
   }
   return amount;
@@ -520,7 +556,8 @@ function landGuard(s: Siege, by: Guard, shot: Shot, spec: GuardSpec): void {
   target ??= foes.filter((r) => r.row === shot.row && Math.abs(r.x - shot.x) < 1.4).sort((a, b) => a.x - b.x)[0];
   if (!target) return;
   const main = target;
-  strike(s, by, main, shot.damage, shot.hit, spec);
+  const bounty = spec.hunter && (main.fused.length > 0 || gathering(s, main)) ? HUNT.more : 1;
+  strike(s, by, main, shot.damage * bounty, shot.hit, spec);
   if (shot.boosts.includes("obor") && main.hp > 0) ignite(s, main, BURN.dps * 1.3);
   if (shot.boosts.includes("menyan")) curse(main, s.time + 2.5, 1.2);
   if (!shot.echo && spec.mix.reaction) react(s, by, main, shot.damage, shot.hit, spec);
@@ -582,6 +619,8 @@ function boostsOn(s: Siege, by: Guard, to: number): Map<BoostKind, { x: number; 
 
 /** Satu serangan dilepas. Peluru temen yang ngelewatin penguat berubah di tengah jalan. */
 function launch(s: Siege, by: Fighter, target: Fighter, damage: number, hit: number, spec: GuardSpec | RaiderSpec, mount: boolean, wait = 0): void {
+  // di dunianya ada karakter yang jago dan yang loyo; badan dan tunggangan diitung sendiri-sendiri
+  if (by.team === "guard") damage *= affinity(s.level.rule, mount && by.mount ? [by.mount.kind, ...by.mount.herd] : [by.kind, ...by.recipe]);
   if (by.team !== "guard" || !thrown(spec.style)) return fire(s, by, target, damage, hit, spec, mount, wait, []);
   const found = boostsOn(s, by, spotOf(target).x);
   if (found.size === 0) return fire(s, by, target, damage, hit, spec, mount, wait, []);
@@ -604,7 +643,7 @@ function launch(s: Siege, by: Fighter, target: Fighter, damage: number, hit: num
 
 /** Musuh terdepan di satu baris yang masih kejangkau. */
 const nearestIn = (s: Siege, by: Guard, row: number, reach: number): Raider | undefined =>
-  s.raiders.filter((r) => r.hp > 0 && r.row === row && !flying(s, r) && r.x <= TILES - 0.2 && r.x >= by.col - 0.6 && r.x - by.col <= reach).sort((a, b) => a.x - b.x)[0];
+  s.raiders.filter((r) => r.hp > 0 && r.row === row && !flying(s, r) && visible(s, by, r) && r.x <= TILES - 0.2 && r.x >= by.col - 0.6 && r.x - by.col <= reach).sort((a, b) => a.x - b.x)[0];
 
 function fire(s: Siege, by: Fighter, target: Fighter, damage: number, hit: number, spec: GuardSpec | RaiderSpec, mount: boolean, wait: number, boosts: readonly { kind: BoostKind; x: number }[]): void {
   const from = spotOf(by);
@@ -625,7 +664,7 @@ function attack(s: Siege, by: Fighter, target: Fighter): void {
   const awe = by.team === "guard" && s.guards.some((g) => g.hp > 0 && picked(g, 3, 1) && Math.abs(g.col - by.col) <= 1 && Math.abs(g.row - by.row) <= 1);
   by.nextAttack = s.time + by.spec.cooldown * rage * slow * ride * (commander ? 0.8 : 1) * (awe ? 0.8 : 1);
   by.hits += 1;
-  const might = by.team === "raider" ? by.might * (by.boss ? BOSS.dmg : 1) : 1 + RANK_STATS * (by.rank - 1);
+  const might = by.team === "raider" ? by.might * (by.boss ? BOSS.dmg : 1) * (moonstruck(s, by) ? MOON.damage : 1) : 1 + RANK_STATS * (by.rank - 1);
   const damage = by.spec.dmg * might * (awe ? 1.2 : 1) * (has(by, "jitu") && by.hits % 4 === 0 ? 1 + strength(by, "jitu") : 1);
   launch(s, by, target, damage, by.hits, by.spec, false);
   if (by.team === "guard" && picked(by, 1, 1) && by.hits % 3 === 0) launch(s, by, target, damage * ECHO.burst, by.hits, by.spec, false, 0.18);
@@ -644,11 +683,47 @@ function attack(s: Siege, by: Fighter, target: Fighter): void {
 
 const helpless = (s: Siege, f: Fighter): boolean => s.time < f.stunUntil || s.time < f.frozenUntil;
 
+/* ------------------------------------------------------------------ aturan dunia */
+
+const partsIn = (g: Guard): readonly GuardKind[] => [g.kind, ...g.recipe, ...(g.mount ? [g.mount.kind, ...g.mount.herd] : [])];
+const lamps = (s: Siege): Guard[] => s.guards.filter((g) => g.hp > 0 && helps("gelap", partsIn(g)));
+
+/** Pas mati lampu: titik ini kena cahaya nggak. */
+export function lit(s: Siege, x: number, row: number, sources: readonly Guard[] = lamps(s)): boolean {
+  if (s.level.rule !== "gelap" || x <= DARK.home) return true;
+  return sources.some((g) => Math.abs(g.row - row) <= 1 && x >= g.col - 1 && x - g.col <= (g.row === row ? DARK.reach : DARK.side));
+}
+/** Yang keliatan sama penjaga ini: yang kena cahaya, atau udah nempel di depannya. */
+const visible = (s: Siege, g: Guard, r: Raider): boolean => r.x - g.col <= DARK.touch || lit(s, r.x, r.row);
+
+/** Purnama ngaruh ke penyerang ini: lagi purnama dan barisnya nggak dijagain. */
+export const moonstruck = (s: Siege, r: Raider): boolean => s.time < s.moonUntil && !s.guards.some((g) => g.hp > 0 && g.row === r.row && helps("purnama", partsIn(g)));
+
+function ruleTurn(s: Siege): void {
+  const { rule } = s.level;
+  if (rule !== "salju" && rule !== "purnama") return;
+  const { every, warn } = rule === "salju" ? BLIZZARD : MOON;
+  if (!s.ruleWarned && s.time >= s.nextRule - warn) {
+    s.ruleWarned = true;
+    s.events.push({ type: "rule", rule, phase: "awas" });
+  }
+  if (s.time < s.nextRule) return;
+  s.nextRule = s.time + every;
+  s.ruleWarned = false;
+  s.events.push({ type: "rule", rule, phase: "mulai" });
+  if (rule === "purnama") s.moonUntil = s.time + MOON.lasts;
+  else for (const g of s.guards) if (!isTrap(g.kind) && !helps("salju", partsIn(g))) g.frozenUntil = Math.max(g.frozenUntil, s.time + BLIZZARD.freeze);
+}
+
 /** Penyerang paling depan di baris ini yang udah masuk jangkauan. */
 function preyOf(s: Siege, g: Guard, spec: GuardSpec = g.spec): Raider | undefined {
+  if (spec.hunter) {
+    const mark = markOf(s, g, spec);
+    if (mark) return mark;
+  }
   let best: Raider | undefined;
   for (const r of s.raiders) {
-    if (r.hp <= 0 || flying(s, r) || r.x > TILES - 0.2) continue;
+    if (r.hp <= 0 || flying(s, r) || r.x > TILES - 0.2 || !visible(s, g, r)) continue;
     if (r.row !== g.row && !(spec.triple && Math.abs(r.row - g.row) === 1) && !(has(g, "tebas", spec) && Math.abs(r.row - g.row) === 1 && r.x - g.col <= 1.25)) continue;
     const gap = r.x - g.col;
     if (gap < -0.6 || gap > spec.reach) continue;
@@ -658,10 +733,26 @@ function preyOf(s: Siege, g: Guard, spec: GuardSpec = g.spec): Raider | undefine
   return best;
 }
 
+const gathering = (s: Siege, r: Raider): boolean => s.time < r.ritualUntil;
+/** Buruan si pemburu: yang lagi ritual dulu, terus yang udah gabung, sampai dua baris dari tempatnya. */
+function markOf(s: Siege, g: Guard, spec: GuardSpec): Raider | undefined {
+  const score = (r: Raider): number => (gathering(s, r) ? 100 : 0) - r.x;
+  return s.raiders
+    .filter((r) => r.hp > 0 && !flying(s, r) && r.x <= TILES - 0.2 && visible(s, g, r) && (gathering(s, r) || r.fused.length > 0) && Math.abs(r.row - g.row) <= HUNT.rows && r.x - g.col >= -0.6 && r.x - g.col <= spec.reach)
+    .sort((a, b) => score(b) - score(a))[0];
+}
+
+/** 1 = tiap penghasil masih penuh; makin kelewat banyak makin kecil */
+export function makerYield(s: Siege): number {
+  const total = s.guards.reduce((n, g) => n + makersIn(g.kind, g.recipe), 0);
+  return total <= MAKERS.full ? 1 : (MAKERS.full + (total - MAKERS.full) * MAKERS.rest) / total;
+}
+
 function guardTurn(s: Siege, g: Guard): void {
   if (s.time >= g.nextPower) {
     g.nextPower = s.time + makerEvery(s.ranks[PRODUCER_OF[s.side]] ?? 1);
-    dropPower(s, g.col + 0.25, g.row, "karakter", DROP_VALUE * (makersIn(g.kind, g.recipe) + (g.spec.gifts.includes("deres") ? 1 : 0)));
+    const jatah = DROP_VALUE * (makersIn(g.kind, g.recipe) + (g.spec.gifts.includes("deres") ? 1 : 0));
+    dropPower(s, g.col + 0.25, g.row, "karakter", Math.max(5, Math.round((jatah * makerYield(s)) / 5) * 5));
   }
   if (isTrap(g.kind)) return trapTurn(s, g);
   if (helpless(s, g)) return;
@@ -718,7 +809,7 @@ function cast(s: Siege, g: Guard): void {
 }
 
 function burstOut(s: Siege, g: Guard, { kind, power }: Cast, aim: Spot): void {
-  const damage = g.spec.dmg * (1 + RANK_STATS * (g.rank - 1)) * BLASTS[kind].damage * power;
+  const damage = g.spec.dmg * (1 + RANK_STATS * (g.rank - 1)) * BLASTS[kind].damage * power * affinity(s.level.rule, [g.kind, ...g.recipe]);
   const foes = inReach(s, g, kind);
   const land = (r: Raider, share = 1): void => void hurt(s, r, damage * share * (r.boss ? (kind === "nuklir" ? BLAST.nukeBoss : BLAST.boss) : 1));
   switch (kind) {
@@ -792,7 +883,7 @@ const isTrapKey = (key: string): key is TrapKind => Object.hasOwn(TRAP, key);
 /** Satu jebakan kena: `copies` = berapa yang ditumpuk. */
 function spring(s: Siege, g: Guard, victim: Raider, kind: TrapKind, copies: number, left: number): void {
   const { damage, stun: seconds } = TRAP[kind];
-  const might = (1 + 0.25 * (g.rank - 1)) * (1 + 0.35 * (copies - 1)) * (g.spec.gifts.includes("jebak") ? 1.6 : 1);
+  const might = (1 + 0.25 * (g.rank - 1)) * (1 + 0.35 * (copies - 1)) * (g.spec.gifts.includes("jebak") ? 1.6 : 1) * affinity(s.level.rule, [kind]);
   const hit = damage * might;
   s.events.push({ type: "trap", kind, at: { x: isTrap(g.kind) ? g.col : victim.x, row: g.row }, left });
   if (kind === "mercon") {
@@ -801,8 +892,25 @@ function spring(s: Siege, g: Guard, victim: Raider, kind: TrapKind, copies: numb
       hurt(s, r, hit * (r.row === g.row ? 1 : 0.7));
       stun(s, r, seconds);
     }
-  } else if (kind === "kubur") hurt(s, victim, victim.boss ? hit : victim.maxHp * 9);
-  else {
+  } else if (kind === "kubur") {
+    // yang udah gabung kegedean buat ditelen bulat-bulat
+    hurt(s, victim, victim.boss ? hit : victim.fused.length > 0 ? Math.max(hit, victim.maxHp * 0.6) : victim.maxHp * 9);
+  } else if (kind === "jaring" || kind === "tawon") {
+    for (const r of s.raiders) {
+      if (r.hp <= 0 || flying(s, r) || Math.abs(r.row - g.row) > 1 || Math.abs(r.x - victim.x) > SWARM.wide) continue;
+      if (kind === "tawon") curse(r, s.time + SWARM.curseFor, SWARM.curse);
+      hurt(s, r, hit);
+      stun(s, r, seconds * (1 + 0.2 * (copies - 1)));
+    }
+  } else if (kind === "paku") {
+    for (const r of s.raiders) if (r.hp > 0 && r.row === g.row && r.x < TILES) curse(r, s.time + SWARM.hexFor, SWARM.hex);
+    hurt(s, victim, hit);
+    stun(s, victim, seconds);
+  } else if (kind === "sumur") {
+    hurt(s, victim, hit);
+    stun(s, victim, seconds);
+    if (victim.hp > 0 && !victim.boss && !flying(s, victim)) leap(s, victim, TILES - 0.3, victim.row, 0.8);
+  } else {
     hurt(s, victim, hit);
     stun(s, victim, seconds * (1 + 0.2 * (copies - 1)));
     if (kind === "pisang" && victim.hp > 0 && !victim.boss && !flying(s, victim)) leap(s, victim, Math.min(SPAWN_X, victim.x + 2.4), victim.row, 0.55);
@@ -1018,8 +1126,9 @@ function leap(s: Siege, r: Raider, x: number, row: number, seconds: number): voi
 
 function raiderTurn(s: Siege, r: Raider): void {
   r.walking = false;
+  if (moonstruck(s, r) && r.hp < r.maxHp) r.hp = Math.min(r.maxHp, r.hp + r.maxHp * MOON.heal * (r.boss ? 0.2 : 1) * TICK);
   if (r.leapFrom && s.time >= r.leapAt + r.leapFor) r.leapFrom = null;
-  if (flying(s, r) || helpless(s, r)) return;
+  if (flying(s, r) || helpless(s, r) || s.time < r.ritualUntil) return;
   if (r.boss) bossTurn(s, r);
   if (flying(s, r)) return;
   if (s.time >= r.nextSpecial) raiderSpecial(s, r);
@@ -1046,7 +1155,7 @@ function raiderTurn(s: Siege, r: Raider): void {
   const rage = has(r, "amuk") && r.hp < r.maxHp / 2 ? 1.5 : 1;
   const slow = s.time < r.slowUntil ? 0.55 : 1;
   r.walking = true;
-  r.x -= r.spec.speed * (r.boss ? BOSS.speed : 1) * rage * slow * (led ? 1.25 : 1) * TICK;
+  r.x -= r.spec.speed * (r.boss ? BOSS.speed : 1) * rage * slow * (led ? 1.25 : 1) * (moonstruck(s, r) ? MOON.speed : 1) * (bossPhase(r)?.speed ?? 1) * TICK;
 }
 
 function raiderSpecial(s: Siege, r: Raider): void {
@@ -1075,15 +1184,64 @@ function raiderSpecial(s: Siege, r: Raider): void {
   }
 }
 
-function bossTurn(s: Siege, r: Raider): void {
-  if (s.time >= r.nextSummon && r.x < TILES) {
-    r.nextSummon = s.time + BOSS.summon;
-    const pool = s.level.raiders;
-    for (let i = 0; i < 2; i++) {
-      const kind = pool[Math.floor(s.rng() * pool.length)];
-      if (kind) s.queue.push({ at: s.time + 0.4 + i * 0.7, kind, mate: null, row: nextRow(s), boss: false });
+/** Penjaga yang kena jurus bos. */
+function prey(s: Siege, boss: Raider, hit: BossHit): Guard[] {
+  const alive = s.guards.filter(solid);
+  if (hit.area === "semua") return alive;
+  if (hit.area === "jagoan") return [...alive].sort((a, b) => b.recipe.length - a.recipe.length || b.maxHp - a.maxHp).slice(0, hit.count ?? 1);
+  const rows = hit.area === "tiga" ? 1 : 0;
+  return alive.filter((g) => Math.abs(g.row - boss.row) <= rows && g.col <= boss.x + 0.5);
+}
+
+function bossSkill(s: Siege, r: Raider, phase: BossPhase): void {
+  const { hit, summon } = phase;
+  if (hit) {
+    const targets = prey(s, r, hit);
+    s.events.push({ type: "skillHit", id: r.id, at: spotOf(r), to: targets.map(spotOf), name: phase.name, burn: hit.burn !== undefined, freeze: hit.freeze !== undefined });
+    const damage = r.spec.dmg * r.might * BOSS.dmg * hit.damage;
+    let dealt = 0;
+    // yang paling kiri digeser duluan, biar petak di belakangnya sempet kosong
+    for (const g of [...targets].sort((a, b) => a.col - b.col)) {
+      dealt += hurt(s, g, damage);
+      if (g.hp <= 0) continue;
+      if (hit.burn) ignite(s, g, hit.burn);
+      if (hit.stun) stun(s, g, hit.stun);
+      // di dunia salju, yang tahan dingin juga tahan jurus bekunya
+      if (hit.freeze && !(s.level.rule === "salju" && helps("salju", partsIn(g)))) g.frozenUntil = Math.max(g.frozenUntil, s.time + hit.freeze);
+      if (hit.push && g.col > 0 && !s.guards.some((o) => o !== g && o.hp > 0 && o.col === g.col - 1 && o.row === g.row)) g.col -= 1;
+    }
+    if (hit.drain) heal(s, r, dealt * hit.drain);
+  }
+  if (summon) {
+    for (let i = 0; i < summon.count; i++) {
+      const kind = summon.kinds[i % summon.kinds.length];
+      if (kind) s.queue.push({ at: s.time + 0.4 + i * 0.6, kind, mate: null, row: nextRow(s), boss: false });
     }
     s.events.push({ type: "drum", at: spotOf(r) });
+  }
+}
+
+function bossTurn(s: Siege, r: Raider): void {
+  const info = bossInfo(r.kind, r.mate);
+  if (!info) return;
+  // babaknya cuma maju: sembuh nggak ngebalikin ke babak lama
+  const now = phaseFor(r.hp / r.maxHp);
+  const reached = now > r.phase ? now : r.phase;
+  if (reached > r.phase) {
+    r.phase = reached;
+    r.nextSkill = s.time + BOSS.turn;
+    const phase = info.phases[reached];
+    s.events.push({ type: "phase", id: r.id, at: spotOf(r), name: phase.name, desc: phase.desc, step: reached + 1 });
+    if (phase.pounce && r.x > 2.5) {
+      s.events.push({ type: "leap", id: r.id });
+      leap(s, r, Math.max(1.6, r.x - 2.5), r.row, 0.9);
+      return;
+    }
+  }
+  if (s.time >= r.nextSkill && r.x < TILES) {
+    const phase = info.phases[r.phase];
+    r.nextSkill = s.time + phase.every;
+    bossSkill(s, r, phase);
   }
   if (s.time >= r.nextHop && r.x < TILES - 0.5) {
     r.nextHop = s.time + BOSS.hop;
@@ -1098,6 +1256,83 @@ function burnTurn(s: Siege, f: Fighter): void {
   f.nextBurn = s.time + 0.5;
   s.events.push({ type: "burn", at: spotOf(f) });
   hurt(s, f, f.burnDps * 0.5);
+}
+
+/* ------------------------------------------------------------------ musuh gabung */
+
+/** Boleh ikut ritual: bukan bos, udah masuk lapangan, belum mepet markas. */
+const willing = (s: Siege, r: Raider): boolean => r.hp > 0 && !r.boss && !flying(s, r) && r.x < TILES - 0.3 && r.x > 1;
+
+/** Dua musuh paling deket yang kalau disatuin belum lewat batas level. */
+function pairUp(s: Siege): readonly [Raider, Raider] | null {
+  const pool = s.raiders.filter((r) => willing(s, r));
+  let best: readonly [Raider, Raider] | null = null;
+  let closeness = Infinity;
+  for (const [i, a] of pool.entries()) {
+    for (const b of pool.slice(i + 1)) {
+      const rows = Math.abs(a.row - b.row);
+      const gap = Math.abs(a.x - b.x);
+      if (rows > FOE.rows || gap > FOE.gap || a.fused.length + b.fused.length + 1 > s.level.foeFusions) continue;
+      if (rows + gap >= closeness) continue;
+      closeness = rows + gap;
+      // yang badannya paling gede jadi tuan rumah
+      best = a.maxHp >= b.maxHp ? [a, b] : [b, a];
+    }
+  }
+  return best;
+}
+
+/** Makin jago pemain ngeracik, makin sering musuh ikutan gabung. */
+export function ritualEvery(s: Siege): number {
+  const best = s.guards.reduce((n, g) => Math.max(n, g.recipe.length), 0);
+  return s.level.foeEvery / (1 + FOE.eager * Math.max(0, best - 2));
+}
+
+/** Musuh baru mulai gabung dari tengah level. */
+export const ritualFrom = (level: Level): number => Math.ceil(level.waves / 2);
+
+function ritualTurn(s: Siege): void {
+  const going = s.ritual;
+  if (going) {
+    const host = s.raiders.find((r) => r.id === going.host && r.hp > 0);
+    const guest = s.raiders.find((r) => r.id === going.guest && r.hp > 0);
+    if (!host || !guest) {
+      // salah satu keburu tumbang: batal, yang satunya lanjut jalan
+      for (const r of [host, guest]) if (r) r.ritualUntil = 0;
+      s.ritual = null;
+      return;
+    }
+    if (s.time < going.at) return;
+    s.ritual = null;
+    join(s, host, guest);
+    return;
+  }
+  if (s.level.foeFusions === 0 || s.wave < ritualFrom(s.level) || s.time < s.nextRitual) return;
+  const pair = pairUp(s);
+  if (!pair) {
+    s.nextRitual = s.time + FOE.retry;
+    return;
+  }
+  const [host, guest] = pair;
+  s.nextRitual = s.time + ritualEvery(s);
+  s.ritual = { host: host.id, guest: guest.id, at: s.time + FOE.ritual };
+  host.ritualUntil = guest.ritualUntil = s.time + FOE.ritual;
+  host.walking = guest.walking = false;
+  s.events.push({ type: "ritual", host: host.id, guest: guest.id, at: spotOf(host), from: spotOf(guest), seconds: FOE.ritual });
+}
+
+/** Dua badan jadi satu, di tempatnya tuan rumah. Darah yang udah ilang tetep ilang. */
+function join(s: Siege, host: Raider, guest: Raider): void {
+  const fused = [...host.fused, guest.kind, ...guest.fused];
+  const spec = raiderSpec(host.kind, null, fused);
+  const made: Raider = {
+    ...host, id: s.ids++, fused, spec, ritualUntil: 0,
+    hp: Math.round((host.hp + guest.hp) * FOE.bonus), maxHp: Math.round((host.maxHp + guest.maxHp) * FOE.bonus),
+    leaped: host.leaped || guest.leaped, nextAttack: s.time + 0.5, nextSpecial: s.time + 2,
+  };
+  s.raiders = s.raiders.filter((r) => r !== host && r !== guest);
+  s.raiders.push(made);
+  s.events.push({ type: "gabung", id: made.id, gone: [host.id, guest.id], at: spotOf(made), from: spotOf(guest), name: spec.name, count: fused.length });
 }
 
 /* ------------------------------------------------------------------ gelombang, power, penyelamat */
@@ -1146,7 +1381,8 @@ function sendWave(s: Siege): void {
 
 function waves(s: Siege): void {
   if (s.wave < s.level.waves) {
-    const left = s.queue.length + s.raiders.length;
+    // yang udah gabung tetep diitung sebanyak isinya, jadi gelombang berikutnya nggak keburu maju
+    const left = s.queue.length + s.raiders.reduce((n, r) => n + 1 + r.fused.length, 0);
     // gelombang kemarin hampir abis: yang berikutnya dimajuin
     if (s.wave > 0 && left <= s.waveWeight * 0.3 && s.nextWave - s.time > WAVE_MIN_GAP) s.nextWave = s.time + WAVE_MIN_GAP;
     const big = s.level.big.includes(s.wave);
@@ -1168,8 +1404,9 @@ function makeRaider(s: Siege, q: Spawn): Raider {
   const hp = Math.round(spec.hp * might * (q.boss ? BOSS.hp : 1));
   return {
     team: "raider", id: s.ids++, kind: q.kind, mate: q.mate, spec, boss: q.boss, might, row: q.row, x: SPAWN_X, hp, maxHp: hp, rank: 1, hits: 0, struck: 0,
+    fused: [], ritualUntil: 0, phase: 0, nextSkill: s.time + BOSS.first,
     nextAttack: 0, nextSpecial: s.time + 4, stunUntil: 0, frozenUntil: 0, thawedUntil: 0, burnUntil: 0, burnDps: 0, nextBurn: 0,
-    slowUntil: 0, weakUntil: 0, weakBy: 1, doom: null, leaped: s.rng() >= LEAP_CHANCE && spec.abilities.includes("lompat"), leapAt: 0, leapFor: 0, leapFrom: null, nextSummon: s.time + 9, nextHop: s.time + BOSS.hop, walking: true,
+    slowUntil: 0, weakUntil: 0, weakBy: 1, doom: null, leaped: s.rng() >= LEAP_CHANCE && spec.abilities.includes("lompat"), leapAt: 0, leapFor: 0, leapFrom: null, nextHop: s.time + BOSS.hop, walking: true,
   };
 }
 
@@ -1234,6 +1471,8 @@ export function step(s: Siege): void {
     burnTurn(s, r);
     if (r.hp > 0) raiderTurn(s, r);
   }
+  ritualTurn(s);
+  ruleTurn(s);
   zoneTurn(s);
   for (const c of s.casts.filter((o) => s.time >= o.at)) burstOut(s, c.by, c.cast, c.aim);
   s.casts = s.casts.filter((o) => s.time < o.at);
@@ -1247,7 +1486,8 @@ export function step(s: Siege): void {
 export function suggestDeck(level: Level, owned: readonly GuardKind[]): readonly GuardKind[] {
   const range = (k: GuardKind): number => (isProducer(k) ? 0 : isExtra(k) ? (EXTRAS[k].role === "penembak" ? 4 : 0) : UNITS[k].range);
   const wall = (k: GuardKind): boolean => !isExtra(k) && !isProducer(k) && UNITS[k].role === "Penahan";
-  const score = (k: GuardKind): number => {
+  const score = (k: GuardKind): number => (isProducer(k) ? 0 : worth(k) * affinity(level.rule, [k]));
+  const worth = (k: GuardKind): number => {
     if (isProducer(k)) return 0;
     if (isExtra(k)) return EXTRAS[k].role === "tunggangan" ? 7 + EXTRAS[k].after / 20 : EXTRAS[k].role === "penembak" ? 10.2 : EXTRAS[k].role === "penguat" ? 7.5 : EXTRAS[k].role === "penusuk" ? 6.8 : 6.2 + EXTRAS[k].after / 20;
     const u = UNITS[k];
@@ -1269,6 +1509,14 @@ export function suggestDeck(level: Level, owned: readonly GuardKind[]): readonly
   role((k) => isBoost(k));
   role((k) => isTrap(k));
   role((k) => isMount(k));
+  const { rule } = level;
+  if (rule && !picked.some((k) => helps(rule, [k]))) {
+    const helper = sorted.find((k) => helps(rule, [k]));
+    if (helper) {
+      if (picked.length >= level.deck) picked.pop();
+      picked.push(helper);
+    }
+  }
   for (const k of sorted) if (picked.length < level.deck && !picked.includes(k)) picked.push(k);
   return picked;
 }
