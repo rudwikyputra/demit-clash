@@ -1063,7 +1063,7 @@ function askName(next: () => void): void {
   input.maxLength = NAME_MAX;
   input.placeholder = "Nama lu";
   input.value = playerName() ?? "";
-  input.autocomplete = "nickname";
+  input.setAttribute("autocomplete", "nickname");
   input.setAttribute("aria-label", "Nama lu");
   const done = (name: string): void => {
     saveName(name);
