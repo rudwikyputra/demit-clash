@@ -22,6 +22,7 @@ import { type Book, codesOf, createBook, recipeDesc, recipeName } from "./book.t
 import { FLAG, LIFT, PAUSE, POT, POWER_ICON } from "./icons.ts";
 import { xOf, YARD, zOf } from "./place.ts";
 import { type Ghost, type Loan, type Mark, type Quality, SiegeStage } from "./siege-stage.ts";
+import { recordPlay } from "../stats.ts";
 
 export interface AdventureUi {
   node<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K];
@@ -380,6 +381,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
 
   function start(level: Level, deck: readonly GuardKind[]): void {
     stop();
+    recordPlay("normal");
     const stage = new SiegeStage(ui.loan(level.land), level);
     stage.setQuality(ui.quality());
     stage.sharpness = pace.scale;

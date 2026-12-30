@@ -1,0 +1,18 @@
+# Penghitung main Demit Clash. Cara masang: docs/statistik.md
+name = "demit-clash-stats"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+# halaman yang boleh ngirim catatan (dipisah koma)
+ALLOWED_ORIGINS = "https://rudwikyputra.github.io"
+
+[durable_objects]
+bindings = [{ name = "STATS", class_name = "Stats" }]
+
+# plan gratis cuma punya Durable Object yang pake SQLite
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Stats"]
+
+# STATS_KEY dipasang sebagai Secret di Cloudflare, jangan ditulis di sini.

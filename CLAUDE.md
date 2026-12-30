@@ -14,6 +14,7 @@ Game auto battle 3D di browser HP. TypeScript strict, tanpa framework, three.js.
 - `src/engine/adventure/` aturan mode adventure (jaga markas lima baris), kepisah dari mode perang babak
 - `src/online/` main bareng: aturan sinkron dua HP (`duel.ts`, bisa di-test) dan sambungannya (`link.ts`)
 - `src/ui/` layar, input, suara
+- `cloudflare/` Worker penghitung main (lihat [docs/statistik.md](docs/statistik.md))
 - `src/ui/three/` model, lapangan, efek, kamera
 - `src/ui/adventure/` layar, lapangan, dan karakter khusus mode adventure
 - `src/ui/score/` musik yang dikarang sambil main (karangan, alat musik, pemutar)

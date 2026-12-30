@@ -19,6 +19,8 @@ import { battleEnergy, Calm } from "./score/energy.ts";
 import { createLobby } from "./lobby.ts";
 import type { Duel, Notice } from "../online/duel.ts";
 import { loadMatch, loadProfile, saveMatch, saveProfile, syncProfile } from "./store.ts";
+import { NAME_MAX } from "../online/report.ts";
+import { NOTICE, playerName, recordPlay, saveName } from "./stats.ts";
 import { type PadMark, type PickMode, type Quality, Stage } from "./three/stage.ts";
 
 function el(id: string): HTMLElement {
@@ -718,7 +720,10 @@ function onlineSetup(): void {
 function duelNotice(notice: Notice): void {
   const { duel } = state;
   if (!duel) return;
-  if (notice === "start" || notice === "rematch") return onlineSetup();
+  if (notice === "start" || notice === "rematch") {
+    recordPlay("bareng");
+    return onlineSetup();
+  }
   if (notice === "fight") {
     state.battle = duel.battle();
     state.bot = null;
@@ -974,8 +979,8 @@ function showPick(): void {
         progress: progressCard(),
         logo: logoSource(),
         unfinished: saved ? `babak ${saved.match.round} · ${SIDE_NAME[saved.match.player]}` : null,
-        play: showModes,
-        together: () => lobby.open(),
+        play: () => withName(showModes),
+        together: () => withName(() => lobby.open()),
         shop: () => showShop("penjaga", showPick),
         skills: () => showSkills(showPick),
         help: showHelp,
@@ -1041,11 +1046,43 @@ function showModes(): void {
   overlay([node("h2", "", "Pilih mode"), picks, button("act", "Balik", () => overlay(null))]);
 }
 
+/** Pertandingan baru lawan bot (bukan lanjutin yang lama): dicatet di statistik. */
+function newMatch(player: Side): void {
+  recordPlay("battle");
+  startMatch(player);
+}
+
+/** Sekali doang, sebelum main pertama: minta nama buat statistik. Boleh dilewatin. */
+function withName(next: () => void): void {
+  if (playerName() !== null) return next();
+  askName(next);
+}
+
+function askName(next: () => void): void {
+  const input = node("input", "name-input");
+  input.maxLength = NAME_MAX;
+  input.placeholder = "Nama lu";
+  input.value = playerName() ?? "";
+  input.setAttribute("autocomplete", "nickname");
+  input.setAttribute("aria-label", "Nama lu");
+  const done = (name: string): void => {
+    saveName(name);
+    overlay(null);
+    next();
+  };
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") done(input.value);
+  });
+  const row = node("div", "row");
+  row.append(button("act wide", "Lewati", () => done(playerName() ?? "")), button("act go", "Lanjut", () => done(input.value)));
+  overlay([node("h2", "", "Nama lu siapa?"), input, node("p", "note", NOTICE), row]);
+}
+
 function showDuelPick(): void {
   const { id } = worldOf(state.profile.level);
   const face = (side: Side, fallback: UnitKind): UnitKind => ROSTER[side].find((k) => UNITS[k].origin === id && !UNITS[k].starter) ?? fallback;
   const choice = (side: Side, kind: UnitKind, line: string): HTMLButtonElement => {
-    const b = button(`pick ${side}`, "", () => startMatch(side));
+    const b = button(`pick ${side}`, "", () => newMatch(side));
     b.append(portrait(kind), node("b", "", SIDE_NAME[side]), node("span", "", line));
     return b;
   };
@@ -1364,7 +1401,8 @@ function showHelp(): void {
     else if (state.phase === "result") showResult();
     else overlay(null);
   };
-  const parts: Node[] = [node("h2", "", "Cara main"), settingsRow(), rules, node("h3", "", "Fusion khusus"), specials, node("h3", "", "Karakter"), units, button("act go", "Balik", back)];
+  const rename = button("act", `Nama: ${playerName() || "belum diisi"} (ganti)`, () => askName(showHelp));
+  const parts: Node[] = [node("h2", "", "Cara main"), settingsRow(), rename, node("p", "note", NOTICE), rules, node("h3", "", "Fusion khusus"), specials, node("h3", "", "Karakter"), units, button("act go", "Balik", back)];
   const exit = state.duel ? "Keluar dari ruang" : playing() ? "Nyerah dan keluar (ilang 1 bintang)" : "Balik ke lobi";
   if (state.phase !== "pick") parts.push(button("act", exit, leave));
   overlay(parts);
@@ -1387,7 +1425,7 @@ function matchEnd(report: Report, winner: Side): Node[] {
   }
   const menu = node("div", "row");
   menu.append(button("act gold wide", "Toko & upgrade", () => showShop(player, showResult)), button("act wide", "Ke lobi", showPick));
-  parts.push(button("act go", "Main lagi", () => startMatch(player)), menu);
+  parts.push(button("act go", "Main lagi", () => withName(() => newMatch(player))), menu);
   return parts;
 }
 
@@ -1682,12 +1720,12 @@ async function main(): Promise<void> {
       // dibuang dari alamat biar muat ulang nggak nyoba masuk ruang lama lagi
       history.replaceState(null, "", location.pathname);
       showPick();
-      lobby.invited(code, invite.get("via"));
+      withName(() => lobby.invited(code, invite.get("via")));
     } else if (location.hash.startsWith("#racik=")) {
       const brew = decodeURIComponent(location.hash.slice(7));
       history.replaceState(null, "", location.pathname);
       showPick();
-      adventure.shared(brew);
+      withName(() => adventure.shared(brew));
     } else if (!resume(data)) showPick();
     splashReady(Boolean(data));
     void syncProfile((profile) => {
