@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src tests tools",
+    "lint": "eslint src tests tools cloudflare",
     "test": "node --test tests/*.test.ts",
     "build": "node tools/build.mjs",
     "preview": "node tools/preview.mjs",

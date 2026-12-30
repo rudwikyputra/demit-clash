@@ -228,3 +228,9 @@ Fusion ngubah badannya, bukan cuma nambah hiasan.
 - **Slot kartu:** maksimal 3, harga 800, 1600, 3000 poin.
 - **Kesulitan:** disetel ulang dari simulasi. Di level 21 sampai 30, pemain otomatis biasa menang turun dari 91% jadi sekitar 55%, yang sangat jago dari 99% jadi sekitar 90%. Belum dari pemain beneran.
 
+
+## Versi 13: statistik main (permintaan Wik, 30 Des)
+- Tiap pertandingan atau level yang dimulai di versi web dicatet: waktu, mode, nama, IP, negara.
+- Sebelum main pertama pemain ditanya nama (boleh dilewatin), sekalian dikasih tau apa yang dicatet. Nama bisa diganti di Cara main.
+- Pilihan yang diambil agent, boleh diubah: nama boleh dilewatin, IP dan nama disimpen 30 hari, batas 20 catatan per IP per menit.
+- Detail dan cara masang: [statistik.md](statistik.md).

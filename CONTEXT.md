@@ -23,6 +23,7 @@
 | Main bareng | `Duel` | Pertandingan dua pemain dari dua HP |
 | Normal | `adventure` | Mode utama di lobi: petualangan jaga markas |
 | Battle | `showDuelPick` | Mode duel susun pasukan lawan bot |
+| Catatan main | `Hit`, `Stats` | Satu pertandingan atau level yang dimulai di versi web: waktu, mode, nama, IP, negara |
 | Ruang | `code` | 4 huruf buat nyambungin dua HP |
 | Relay | `RELAY` | Server Cloudflare yang cuma nerusin pesan antar dua HP |
 | Adventure | `src/engine/adventure`, `Saga` | Mode jaga markas. `Saga` = bintang per level, per kubu |
