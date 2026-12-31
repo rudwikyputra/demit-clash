@@ -576,6 +576,8 @@ import cermin_kartu from "./gambar/cermin-kartu.webp";
 import lapang from "./gambar/lapang.webp";
 import lapangJepang from "./gambar/lapang-jepang.webp";
 import lapangEropa from "./gambar/lapang-eropa.webp";
+import lapangBattle from "./gambar/lapang-battle.webp";
+import keranda from "./gambar/keranda.webp";
 import peta from "./gambar/peta.webp";
 import toko from "./gambar/toko.webp";
 
@@ -599,6 +601,9 @@ export const YARD_ART = lapang;
 /** halaman per dunia, plus latar peta dan toko */
 export const YARDS = { nusantara: lapang, jepang: lapangJepang, eropa: lapangEropa } as const;
 export const MAP_ART = peta;
+/** lapangan mode Battle: kuburan di atas, kampung di bawah */
+export const BATTLE_YARD = lapangBattle;
+export const KERANDA_ART = keranda;
 export const SHOP_ART = toko;
 
 export const ART: Partial<Record<string, Art>> = {

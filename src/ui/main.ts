@@ -8,11 +8,10 @@ import {
 } from "../engine/progress.ts";
 import { type Army, type Cell, COLS, other, ROWS, type Side, type SkillKind, SLOTS, type UnitKind } from "../engine/types.ts";
 import { ABILITY_TEXT, ENERGY_MAX, ROSTER, SKILL_KINDS, SKILLS, specOf, SPECIALS, STARTERS, UNITS } from "../engine/units.ts";
-import { EXTRA_KINDS, type GuardKind, isProducer, makerEvery, makerHp, PRODUCER_OF, type ProducerKind, PRODUCERS, type ShopKind } from "../engine/adventure/guards.ts";
+import { type GuardKind, isProducer, makerEvery, makerHp, PRODUCER_OF, type ProducerKind, PRODUCERS, type ShopKind } from "../engine/adventure/guards.ts";
 import { type Sfx, Sound } from "./audio.ts";
 import { homeScreen } from "./home.ts";
 import { SKILL_ICONS, SOUND_OFF, SOUND_ON, UI_ICONS } from "./icons.ts";
-import { specOfTile } from "../engine/adventure/brews.ts";
 import { createAdventure } from "./adventure/screen.ts";
 import { Pace } from "./pace.ts";
 import { battleEnergy, Calm } from "./score/energy.ts";
@@ -21,7 +20,8 @@ import type { Duel, Notice } from "../online/duel.ts";
 import { loadMatch, loadProfile, saveMatch, saveProfile, syncProfile } from "./store.ts";
 import { NAME_MAX } from "../online/report.ts";
 import { NOTICE, playerName, recordPlay, saveName } from "./stats.ts";
-import { type PadMark, type PickMode, type Quality, Stage } from "./three/stage.ts";
+import { Arena, type PadMark, type PickMode } from "./toon/arena.ts";
+import type { Quality } from "./toon/look.ts";
 import { ART } from "./toon/art.ts";
 
 function el(id: string): HTMLElement {
@@ -97,23 +97,11 @@ const state: State = {
 };
 
 const sound = new Sound();
-let stage: Stage | null = null;
+let stage: Arena | null = null;
 let quality: Quality = "tinggi";
 let qualityChosen = false;
-const portraits = new Map<GuardKind, string>();
-/** level karakter di foto yang sekarang dipajang */
-const shotAt = new Map<ShopKind, number>();
-
-/** Fotonya dijepret ulang tiap level karakternya berubah, jadi perlengkapannya keliatan di kartu. */
-function refreshPortraits(): void {
-  if (!stage) return;
-  for (const [kind, rank] of shotAt) {
-    const now = rankOf(state.profile, kind);
-    if (rank === now) continue;
-    shotAt.set(kind, now);
-    portraits.set(kind, stage.portrait(kind, now));
-  }
-}
+/** foto karakter buat tombol dan kartu */
+const portraitOf = (kind: GuardKind): string => ART[kind]?.card ?? "";
 
 const pace = new Pace();
 const calm = new Calm();
@@ -387,7 +375,7 @@ function moveDrag(event: PointerEvent): void {
     if (Math.hypot(drag.x - drag.x0, drag.y - drag.y0) < 9) return;
     drag.moving = true;
     const held = dragged(drag.source);
-    if (ghost instanceof HTMLImageElement && held) ghost.src = portraits.get(held.kind) ?? "";
+    if (ghost instanceof HTMLImageElement && held) ghost.src = portraitOf(held.kind);
     ghost.hidden = false;
     state.tool = null;
     state.fusing = null;
@@ -488,16 +476,9 @@ function setupMarks(): PadMark[] {
 
 function portrait(kind: ShopKind): HTMLImageElement {
   const img = node("img", "por");
-  img.src = portraits.get(kind) ?? "";
+  img.src = portraitOf(kind);
   img.alt = "";
   img.draggable = false;
-  return img;
-}
-
-/** foto di toko: gambar kartunnya; kalau belum ada, tetep foto model 3D */
-function shopPortrait(kind: ShopKind): HTMLImageElement {
-  const img = portrait(kind);
-  img.src = ART[kind]?.card ?? img.src;
   return img;
 }
 
@@ -655,8 +636,8 @@ const adventure = createAdventure({
     sound.setWorld(land);
     return stage.lend();
   },
-  portrait: (kind) => portraits.get(kind) ?? "",
-  figure: (tile) => stage?.figure({ kind: tile.kind, recipe: tile.recipe, mount: tile.mount, herd: tile.herd, tier: specOfTile(tile).tier, rank: 1 }) ?? portraits.get(tile.kind) ?? "",
+  portrait: portraitOf,
+  figure: (tile) => stage?.figure(tile) || portraitOf(tile.kind),
   quality: () => quality,
   turned,
   shop: (side, back) => showShop(side, back),
@@ -916,7 +897,6 @@ function dressWorld(level: number): void {
 function keep(profile: Profile): void {
   state.profile = profile;
   saveProfile(profile);
-  refreshPortraits();
 }
 
 /** Simpen pertandingan yang lagi jalan, biar muat ulang halaman nggak ngapusnya. */
@@ -1142,7 +1122,7 @@ function shopRow(kind: UnitKind, again: () => void): HTMLLIElement {
   });
   act.disabled = !open;
   act.setAttribute("aria-label", hint);
-  li.append(shopPortrait(kind), text, act);
+  li.append(portrait(kind), text, act);
   return li;
 }
 
@@ -1167,7 +1147,7 @@ function makerRow(kind: ProducerKind, again: () => void): HTMLLIElement {
   });
   act.disabled = !open;
   act.setAttribute("aria-label", done ? `${spec.name} udah level maksimal` : `Upgrade ${spec.name} ke level ${rank + 1}, ${upgradeCost(rank)} poin`);
-  li.append(shopPortrait(kind), text, act);
+  li.append(portrait(kind), text, act);
   return li;
 }
 
@@ -1201,9 +1181,6 @@ function slotRow(again: () => void): HTMLElement {
   return list;
 }
 
-/** perlengkapan yang nongol di badan tiap naik level */
-const GEAR = ["", "", "Selempang pangkat", "Pelindung bahu", "Jubah panjang", "Permata sakti"] as const;
-
 /** Karakter naik level: wujud lama dan barunya disandingin, sama apa aja yang naik. */
 function showLevelUp(kind: ShopKind, before: number, back: () => void): void {
   const spec = isProducer(kind) ? PRODUCERS[kind] : UNITS[kind];
@@ -1213,7 +1190,7 @@ function showLevelUp(kind: ShopKind, before: number, back: () => void): void {
   for (const rank of [before, after]) {
     const figure = node("figure", rank === after ? "new" : "");
     const img = node("img");
-    img.src = stage?.portrait(kind, rank, true) ?? portraits.get(kind) ?? "";
+    img.src = portraitOf(kind);
     img.alt = `${spec.name} level ${rank}`;
     figure.append(img, node("figcaption", "", `Lv ${rank}`));
     pair.append(figure);
@@ -1235,7 +1212,7 @@ function showLevelUp(kind: ShopKind, before: number, back: () => void): void {
     row("Kemampuan", `${abilityPower(before)}x`, `${abilityPower(after)}x`);
   }
   overlay([
-    node("h2", "", `${spec.name} naik ke Lv ${after}!`), pair, node("p", "level-up", `Dapet ${GEAR[after] ?? "tenaga baru"}`), stats, button("act go", "Mantap", back),
+    node("h2", "", `${spec.name} naik ke Lv ${after}!`), pair, node("p", "level-up", "Dapet tenaga baru"), stats, button("act go", "Mantap", back),
   ]);
 }
 
@@ -1250,7 +1227,7 @@ function showShop(side: Side, back: () => void): void {
   const parts: Node[] = [
     node("h2", "", "Karakter"),
     node("p", "coins", `Poin lu: ${state.profile.points}`),
-    node("p", "note", `Upgrade sampai Lv ${MAX_RANK}: darah dan damage naik, kemampuannya makin OP, dan penampilannya berubah.`),
+    node("p", "note", `Upgrade sampai Lv ${MAX_RANK}: darah dan damage naik, dan kemampuannya makin OP.`),
     tabs,
   ];
   if (__PREVIEW__) {
@@ -1583,10 +1560,10 @@ function frame(ms: number): void {
       }
     }
   } else if (state.phase === "pick") {
-    stage.showLobby(stageCast, dt, state.profile.ranks);
+    stage.showLobby(stageCast);
     stage.render(dt, now);
   } else {
-    stage.showSetup(state.army, setupMarks(), dt, fairDuel() ? {} : state.profile.ranks);
+    stage.showSetup(state.army, setupMarks(), fairDuel() ? {} : state.profile.ranks);
     stage.render(dt, now);
   }
 }
@@ -1625,29 +1602,22 @@ async function main(): Promise<void> {
   await nextFrame();
   const gl = canvasEl("field");
   try {
-    stage = new Stage(el("stage"), gl, canvasEl("labels"));
+    stage = new Arena(el("stage"), gl, canvasEl("labels"));
   } catch {
     splashReady(true);
-    overlay([node("h2", "", "Grafis 3D nggak jalan"), node("p", "", "Browser ini nggak bisa nampilin 3D. Coba buka di Chrome atau browser lain.")]);
+    overlay([node("h2", "", "Grafisnya nggak jalan"), node("p", "", "Browser ini nggak bisa ngegambar game-nya. Coba buka di Chrome atau browser lain.")]);
     return;
   }
+  // gambar kartun dan gambar diam tiap karakter dibaca duluan, biar lobinya nggak muncul kosong
   loading(0.3);
-  const everyone = [...ROSTER.penjaga, ...ROSTER.hantu];
-  for (const [i, kind] of everyone.entries()) {
-    const rank = rankOf(state.profile, kind);
-    shotAt.set(kind, rank);
-    portraits.set(kind, stage.portrait(kind, rank));
-    if (i % 4 === 3) {
-      loading(0.3 + (0.7 * i) / everyone.length);
-      await nextFrame();
-    }
-  }
-  for (const kind of EXTRA_KINDS) portraits.set(kind, stage.portrait(kind));
-  for (const kind of Object.values(PRODUCER_OF)) {
-    const rank = rankOf(state.profile, kind);
-    shotAt.set(kind, rank);
-    portraits.set(kind, stage.portrait(kind, rank));
-  }
+  const first = Object.values(ART).flatMap((art) => (art ? [art.card, art.frames["diam"]?.url ?? art.card] : []));
+  let ready = 0;
+  await Promise.all(first.map(async (url) => {
+    const img = new Image();
+    img.src = url;
+    await img.decode().catch(() => undefined);
+    loading(0.3 + (0.7 * ++ready) / first.length);
+  }));
   stage.setQuality(quality);
   stage.onImpact = () => sound.sfx("ledakan");
   window.addEventListener("blur", cancelDrag);
@@ -1682,10 +1652,6 @@ async function main(): Promise<void> {
   window.addEventListener("pointermove", moveDrag);
   window.addEventListener("pointerup", (e) => endDrag(e, false));
   window.addEventListener("pointercancel", (e) => endDrag(e, true));
-  gl.addEventListener("webglcontextlost", (event) => {
-    event.preventDefault();
-    say("Grafiknya keputus sebentar. Kalau nggak balik, muat ulang halaman.");
-  });
   el("help").addEventListener("click", () => {
     sound.unlock();
     showHelp();

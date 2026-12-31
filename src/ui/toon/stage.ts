@@ -1,6 +1,6 @@
 /**
  * Penampil 2D gaya kartun detail (pratinjau): lapangan dan karakter dari gambar lembar model, di kanvas 2D.
- * Permukaannya sama sama `SiegeStage` (3D), jadi layar dan aturan mainnya nggak perlu tahu bedanya.
+ * Layar (`adventure/screen.ts`) ngasih keadaan perang tiap gambar; di sini cuma digambar.
  */
 import { type GuardKind, isBoost, isMount, isProducer, isTrap, shortOf, type TrapKind } from "../../engine/adventure/guards.ts";
 import { type BlastKind, BLASTS } from "../../engine/adventure/blasts.ts";
@@ -13,15 +13,14 @@ import type { Melee, Point, Projectile } from "../three/fx.ts";
 import { damp, drop as dropIn, smooth, type Spring, spring, springStep } from "../three/motion.ts";
 import { growth } from "../three/clay/trim.ts";
 import { RESCUE_AT, TILE, xOf, YARD, zOf } from "../adventure/place.ts";
-import { POWER_COLOR } from "../adventure/props.ts";
 import {
-  BLAST_COLOR, BOOST_COLOR, DEATH_SECONDS, FUSION_COLOR, type Ghost, type Loan, type Mark, MARK, MELEE, type Quality, REACT_COLOR, REACT_WORD, THRUST, TIER_COLOR,
-} from "../adventure/siege-stage.ts";
+  BLAST_COLOR, BOOST_COLOR, DEATH_SECONDS, FUSION_COLOR, type Ghost, type Loan, type Mark, MARK, MELEE, POWER_COLOR, type Quality, REACT_COLOR, REACT_WORD, THRUST, TIER_COLOR,
+} from "./look.ts";
 import { FlatFx, type Project } from "./fx.ts";
 import { ANCHORS } from "./anchors.ts";
 import { GEAR, TIER_GEAR, type Slot } from "./gear.ts";
 import { ITEMS, TIERS, type ItemArt } from "./item-art.ts";
-import { ART, type Art, IDLE_PX, YARDS } from "./art.ts";
+import { ART, type Art, IDLE_PX, KERANDA_ART, YARDS } from "./art.ts";
 import { UI } from "./ui-art.ts";
 
 interface Plan { w: number; h: number; left: number; top: number; cw: number; ch: number }
@@ -49,7 +48,7 @@ const fusedArt = (parts: readonly string[]): (typeof FUSED_ART)[number] | undefi
  * Gambar badan yang dipake. Urutannya: wujud Legenda (fusion 4 ke atas), gambar resep bernama, wujud Jagoan
  * (fusion 1 sampe 3), terus badan asli. Wujud itu aset `wujud_<jenis>_<jagoan|legenda>`, nongol begitu lembarnya dipasang.
  */
-function bodyArt(kind: string, parts: readonly string[]): { art: string; form: boolean; drawn: readonly string[] | undefined } {
+export function bodyArt(kind: string, parts: readonly string[]): { art: string; form: boolean; drawn: readonly string[] | undefined } {
   const legenda = `wujud_${kind}_legenda`;
   if (parts.length >= 4 && ART[legenda]) return { art: legenda, form: true, drawn: undefined };
   const named = fusedArt([kind, ...parts]);
@@ -60,13 +59,13 @@ function bodyArt(kind: string, parts: readonly string[]): { art: string; form: b
 }
 
 /** lama satu gerakan nyerang */
-const SWING_SECONDS = 0.62;
+export const SWING_SECONDS = 0.62;
 /** jarak tempuh per gambar langkah, dalam satuan `view.walk` */
 const STEP = 0.9;
 /** hantu yang nggak napak: badannya ngambang, lengannya ngegapai ke depan */
-const FLOATERS: readonly GuardKind[] = ["kunti", "sundel", "yuki", "banas", "garuda", "gagak", "kuyang", "halimun"];
+export const FLOATERS: readonly GuardKind[] = ["kunti", "sundel", "yuki", "banas", "garuda", "gagak", "kuyang", "halimun"];
 /** yang terbang: sayap, rambut, atau kabutnya tetep gerak biarpun diem di petak */
-const FLYERS: readonly GuardKind[] = ["garuda", "gagak", "kuyang", "halimun"];
+export const FLYERS: readonly GuardKind[] = ["garuda", "gagak", "kuyang", "halimun"];
 /** bagian badan penunggang yang keliatan (dari atas); sisanya ketutup pelana */
 const SADDLED = 0.62;
 /** lama gambar jebakan lagi kena ditampilin */
@@ -76,7 +75,7 @@ const POUR_SECONDS = 1.7;
 const TAU = Math.PI * 2;
 
 /** Satu gambar siap tempel: aslinya, siluet putih buat kedip kena pukul, dan siluet es. */
-interface Picture {
+export interface Picture {
   img: CanvasImageSource;
   w: number;
   h: number;
@@ -86,7 +85,7 @@ interface Picture {
   readonly ice: HTMLCanvasElement;
 }
 
-interface Pose {
+export interface Pose {
   lean: number;
   squash: number;
   turn: number;
@@ -96,10 +95,10 @@ interface Pose {
   lift: number;
 }
 
-const still: Pose = { lean: 0, squash: 0, turn: 0, reach: 0, lift: 0 };
+export const still: Pose = { lean: 0, squash: 0, turn: 0, reach: 0, lift: 0 };
 
 /** satu barang yang nempel di badan, dalam piksel gambar pose-nya */
-interface Piece {
+export interface Piece {
   img: CanvasImageSource;
   x: number;
   y: number;
@@ -122,7 +121,7 @@ interface Merge {
 }
 
 /** bekal hasil lebur yang nongol kecil di sebelah badan */
-interface Pal {
+export interface Pal {
   kind: GuardKind;
   x: number;
   z: number;
@@ -130,7 +129,7 @@ interface Pal {
 }
 
 /** Jebakan, penguat, atau tunggangan yang ikut kelebur di badan orang (sama kayak di tampilan 3D). */
-function palsOf(kind: GuardKind, recipe: readonly GuardKind[]): Pal[] {
+export function palsOf(kind: GuardKind, recipe: readonly GuardKind[]): Pal[] {
   if (isTrap(kind) || isBoost(kind)) return [];
   const extras = [...new Set(recipe.filter((k) => k !== kind && (isTrap(k) || isBoost(k) || (isMount(k) && !isMount(kind)))))].slice(0, 3);
   const spots = [[0.34, 0.36], [0.22, -0.34], [-0.42, 0.3]] as const;
@@ -142,7 +141,7 @@ function palsOf(kind: GuardKind, recipe: readonly GuardKind[]): Pal[] {
 
 /** gambar yang diwarnain ulang, buat barang sisi hantu yang belum punya art sendiri */
 const tints = new Map<string, HTMLCanvasElement>();
-function tinted(url: string, color: string): HTMLCanvasElement | null {
+export function tinted(url: string, color: string): HTMLCanvasElement | null {
   const key = `${url.length}-${url.slice(-32)}-${color}`;
   const known = tints.get(key);
   if (known) return known;
@@ -159,21 +158,13 @@ function tinted(url: string, color: string): HTMLCanvasElement | null {
   return made.canvas;
 }
 
-interface View {
-  /** gambar yang dipake: jenisnya sendiri, wujud naik kelas, atau gambar gabungan */
+/** yang dibutuhin buat milih gambar dan gerak satu karakter; dipake panggung adventure dan arena battle */
+export interface Actor {
   art: string;
-  /** lagi pake wujud naik kelas: besar dan zirahnya udah ada di gambar */
-  form: boolean;
-  /** warna aura dari pasangan yang paling baru dilebur */
-  aura: string | undefined;
-  /** hasil fusion yang baru nongol: waktu dia "meletus" keluar */
-  popAt: number;
-  id: number;
   kind: GuardKind;
-  team: "guard" | "raider";
-  x: number;
-  z: number;
-  lift: number;
+  form: boolean;
+  partner: string | undefined;
+  tier: number;
   walk: number;
   speed: number;
   phase: number;
@@ -181,19 +172,28 @@ interface View {
   attackAt: number;
   style: AttackStyle;
   hitAt: number;
+  lift: number;
+  frozen: boolean;
   recoil: Spring;
+}
+
+interface View extends Actor {
+  /** warna aura dari pasangan yang paling baru dilebur */
+  aura: string | undefined;
+  /** hasil fusion yang baru nongol: waktu dia "meletus" keluar */
+  popAt: number;
+  id: number;
+  team: "guard" | "raider";
+  x: number;
+  z: number;
   diedAt: number;
   role: "orang" | "tunggangan" | "jebakan" | "penguat";
   mount: { kind: GuardKind; attackAt: number } | null;
-  /** pasangan terakhir yang punya barang khas; cuma satu yang ditempel, biar fusion banyak nggak berantakan */
-  partner: string | undefined;
   pals: readonly Pal[];
   /** musuh di petak gelap: bar darahnya nggak keliatan */
   unseen: boolean;
   fusions: number;
-  tier: number;
   armed: boolean;
-  frozen: boolean;
   stunned: boolean;
   trail: number;
   hp: number;
@@ -230,7 +230,7 @@ function silhouette(img: CanvasImageSource, w: number, h: number, color: string)
   return out.canvas;
 }
 
-function load(url: string): Promise<HTMLImageElement> {
+export function load(url: string): Promise<HTMLImageElement> {
   return new Promise((ok, fail) => {
     const img = new Image();
     img.onload = () => ok(img);
@@ -242,7 +242,7 @@ function load(url: string): Promise<HTMLImageElement> {
 const pictures = new Map<string, Picture | null>();
 
 /** `null` sebentar selagi gambarnya dibaca, atau kalau memang belum ada gambarnya. */
-function pictureOf(kind: string, name = "diam"): Picture | null {
+export function pictureOf(kind: string, name = "diam"): Picture | null {
   const frame = ART[kind]?.frames[name];
   if (!frame) return null;
   const known = pictures.get(frame.url);
@@ -268,12 +268,176 @@ const yards = new Map<string, HTMLImageElement>();
 
 /** gambar lepas (gerobak, tetes jamu); `null` selagi dibaca */
 const props = new Map<string, HTMLImageElement | null>();
-function prop(url: string): HTMLImageElement | null {
+export function prop(url: string): HTMLImageElement | null {
   const known = props.get(url);
   if (known !== undefined) return known;
   props.set(url, null);
   load(url).then((img) => props.set(url, img), () => props.delete(url));
   return null;
+}
+
+export function oval(c: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, color: string): void {
+  c.fillStyle = color;
+  c.beginPath();
+  c.ellipse(x, y, Math.max(0.5, rx), Math.max(0.5, ry), 0, 0, TAU);
+  c.fill();
+}
+
+/** sinar muter di belakang badan hasil fusion */
+export function rays(c: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string, alpha: number, spin: number): void {
+  c.save();
+  c.translate(x, y);
+  c.rotate(spin);
+  const glow = c.createRadialGradient(0, 0, radius * 0.1, 0, 0, radius);
+  glow.addColorStop(0, color);
+  glow.addColorStop(1, "rgba(255,210,80,0)");
+  c.fillStyle = glow;
+  c.globalAlpha = alpha;
+  c.beginPath();
+  c.arc(0, 0, radius * 0.62, 0, TAU);
+  c.fill();
+  for (let i = 0; i < 10; i++) {
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.arc(0, 0, radius, (i / 10) * TAU, ((i + 0.42) / 10) * TAU);
+    c.closePath();
+    c.fill();
+  }
+  c.restore();
+}
+
+/** Gambar yang dipake sekarang, plus gerak halus seluruh badan. */
+export function posed(view: Actor, now: number): { name: string; pose: Pose } {
+  const t = view.frozen ? 0 : now + view.phase;
+  const pose: Pose = { lean: 0, squash: view.frozen ? 0 : Math.sin(t * 2.6) * 0.012, turn: 0, reach: view.recoil.x * 0.5, lift: view.lift };
+  let name = "diam";
+  const hopper = view.kind === "pocong";
+  const pour = isProducer(view.kind);
+  const age = view.frozen ? 9 : (now - view.attackAt) / (pour ? POUR_SECONDS : SWING_SECONDS);
+  const hit = now - view.hitAt;
+  if (view.lift > 0.05 && hopper) name = "terbang";
+  else if (age >= 0 && age < 1) {
+    name = age < (pour ? 0.34 : 0.18) ? "angkat" : age < (pour ? 0.7 : 0.66) ? "pukul" : "balik";
+    const melee = view.style === "pukul" || view.style === "sapu" || view.style === "tusuk";
+    if (melee && !pour) pose.reach += name === "pukul" ? Math.sin(((age - 0.18) / 0.48) * Math.PI) * 0.22 : 0;
+    if (name === "pukul") pose.squash -= 0.02;
+  } else if (hit >= 0 && hit < 0.22) name = "kena";
+  else if (!view.frozen && view.speed > 0.05 && hopper) {
+    // pocong lompat-lompat: jongkok, lepas landas, melayang, mendarat
+    const k = (view.walk / TAU) % 1;
+    name = k < 0.18 ? "jongkok" : k < 0.36 ? "lepas" : k < 0.74 ? "terbang" : k < 0.9 ? "darat" : "diam";
+    if (k >= 0.18 && k < 0.74) pose.lift += Math.sin(((k - 0.18) / 0.56) * Math.PI) * 0.34;
+  } else if (!view.frozen && ART[view.art]?.frames["k0"] && (view.speed > 0.05 || view.kind === "banas" || FLYERS.includes(view.kind))) {
+    // banaspati apinya nari terus, jadi gambarnya gonta-ganti biarpun lagi diem
+    name = `k${Math.floor(view.kind === "banas" || FLYERS.includes(view.kind) ? t * 7 : view.walk / STEP) % 4}`;
+    if (!FLOATERS.includes(view.kind)) pose.lift += Math.abs(Math.sin((view.walk / STEP) * (Math.PI / 4))) * 0.03;
+  } else if (!view.frozen && view.speed > 0.05) {
+    pose.lift += Math.abs(Math.sin(view.walk)) * 0.07;
+    pose.turn = Math.sin(view.walk) * 0.05;
+  }
+  if (FLOATERS.includes(view.kind)) {
+    pose.lift += 0.14 + (view.frozen ? 0 : Math.sin(t * 2.2) * 0.05);
+    pose.turn = 0;
+  }
+  const born = dropIn(now - view.born);
+  pose.lift += born.height * 1.8;
+  pose.squash += born.squash * 0.24;
+  pose.squash += hit >= 0 && hit < 0.2 ? Math.sin((Math.PI * hit) / 0.2) * 0.07 : 0;
+  return { name, pose };
+}
+
+/**
+ * Gambar satu karakter berpijak di (x, y). `unit` = piksel layar per piksel berkas.
+ * Balikin tinggi gambar diamnya di layar, buat naruh bar darah.
+ */
+export function paint(c: CanvasRenderingContext2D, art: Art, pic: Picture, x: number, y: number, unit: number, facing: 1 | -1, pose: Pose, flash = 0, ice = false, alpha = 1, gear: readonly Piece[] = [], keep = 1): number {
+  c.save();
+  c.translate(x, y);
+  c.rotate(pose.turn * facing);
+  c.scale(facing * unit * (1 + pose.squash * 0.7), unit * (1 - pose.squash));
+  if (pose.lean) c.transform(1, 0, -pose.lean, 1, 0, 0);
+  const pieces = (behind: boolean): void => {
+    for (const g of gear) {
+      if (g.behind !== behind) continue;
+      c.save();
+      c.globalAlpha = alpha;
+      c.translate(g.x, -g.y);
+      c.rotate(g.turn);
+      c.drawImage(g.img, -(g.pivot?.[0] ?? g.w / 2), -(g.pivot?.[1] ?? g.h / 2), g.w, g.h);
+      c.restore();
+    }
+  };
+  pieces(true);
+  const layer = (img: CanvasImageSource, strength: number): void => {
+    c.globalAlpha = alpha * strength;
+    c.drawImage(img, -pic.ax, -pic.h, pic.w, pic.h);
+  };
+  if (keep < 1) {
+    // penunggang: potong di pinggul, pinggirnya melengkung biar nggak kayak digunting lurus
+    const edge = -pic.h * (1 - keep);
+    c.save();
+    c.beginPath();
+    c.moveTo(-2000, -2000);
+    c.lineTo(2000, -2000);
+    c.lineTo(2000, edge - 14);
+    c.lineTo(pic.w * 0.3, edge - 14);
+    c.quadraticCurveTo(0, edge + 22, -pic.w * 0.3, edge - 14);
+    c.lineTo(-2000, edge - 14);
+    c.closePath();
+    c.clip();
+  }
+  layer(pic.img, 1);
+  if (flash > 0) layer(pic.white, flash);
+  if (ice) layer(pic.ice, 0.6);
+  if (keep < 1) c.restore();
+  pieces(false);
+  c.restore();
+  return art.size * IDLE_PX * unit * (1 - pose.squash);
+}
+
+/** Lengan lepas buat gambar jalan: yang pegang senjata di depan badan, satunya di belakang, ayunannya berlawanan. */
+export function armsOf(view: Actor, pose: string, now: number): Piece[] {
+  const frame = ART[view.art]?.frames[pose];
+  if (frame?.sx === undefined || frame.sy === undefined) return [];
+  const t = view.frozen ? 0 : now + view.phase;
+  // satu ayunan penuh = delapan gambar langkah, biar tangannya nggak kayak baling-baling
+  const swing = Math.cos((view.walk / STEP) * (Math.PI / 4)) * 0.42;
+  const floating = FLOATERS.includes(view.kind);
+  const pieces: Piece[] = [];
+  for (const [name, sign] of [["lengan", -1], ["lenganB", 1]] as const) {
+    const art = ART[view.art]?.frames[name];
+    const pic = pictureOf(view.art, name);
+    if (!art || !pic) continue;
+    const turn = floating ? -1.05 + Math.sin(t * 2 + sign) * 0.14 : swing * sign;
+    pieces.push({ img: pic.img, x: frame.sx, y: frame.sy, w: art.w, h: art.h, turn, behind: name === "lengan", pivot: [art.ax, art.ay ?? 0] });
+  }
+  return pieces;
+}
+
+/** Satu barang khas pasangan terakhir plus satu lapisan tingkat, ditaruh di titik tempel pose yang lagi dipake. */
+export function gearOf(view: Actor, pose: string): Piece[] {
+  // gambar gabungan yang belum dititik sendiri numpang titik badan aslinya
+  const own = ANCHORS[view.art];
+  const body = own ?? ANCHORS[view.kind];
+  if (!body) return [];
+  // titiknya diukur waktu gambar orang dewasa setinggi 300 piksel
+  const scale = (IDLE_PX / 300) * (own ? 1 : (ART[view.art]?.size ?? 1) / (ART[view.kind]?.size ?? 1));
+  const [hx, hy, cx, cy, wx, wy, tilt] = body.at[pose] ?? body.at.diam;
+  const base = { head: [hx, hy], chest: [cx, cy], waist: [wx, wy] } as const;
+  const lean = (-tilt * Math.PI) / 180;
+  const pieces: Piece[] = [];
+  const add = (art: ItemArt | undefined, slot: Slot): void => {
+    const img = art && prop(art.url);
+    if (!art || !img) return;
+    const [px, py] = base[slot.at];
+    const w = slot.w * body.head * scale;
+    pieces.push({ img, x: (px + slot.dx * body.head) * scale, y: (py + slot.dy * body.head) * scale, w, h: (w * art.h) / art.w, behind: slot.behind === true, turn: slot.at === "head" ? lean : 0 });
+  };
+  const partner = view.partner;
+  if (partner) add(ITEMS[partner], GEAR[partner] ?? { at: "waist", dx: -0.4, dy: 0, w: 0.9 });
+  const layer = view.form ? undefined : TIER_GEAR[Math.min(3, view.tier)];
+  if (layer) add(TIERS[layer[0]], layer[1]);
+  return pieces;
 }
 
 export class FlatStage {
@@ -559,7 +723,7 @@ export class FlatStage {
     if (this.moon) {
       c.fillStyle = "rgba(190,30,60,.14)";
       c.fillRect(0, 0, this.width, this.height);
-      this.oval(this.width * 0.8, this.height * 0.09, Math.max(12, this.height * 0.045), Math.max(12, this.height * 0.045), "#ffd9c0");
+      oval(this.c, this.width * 0.8, this.height * 0.09, Math.max(12, this.height * 0.045), Math.max(12, this.height * 0.045), "#ffd9c0");
     }
     if (this.dark.length === 0) return;
     c.beginPath();
@@ -806,128 +970,6 @@ export class FlatStage {
 
   /* ---------------------------------------------------------------- gambar */
 
-  /** Gambar yang dipake sekarang, plus gerak halus seluruh badan. */
-  private posed(view: View): { name: string; pose: Pose } {
-    const t = view.frozen ? 0 : this.now + view.phase;
-    const pose: Pose = { lean: 0, squash: view.frozen ? 0 : Math.sin(t * 2.6) * 0.012, turn: 0, reach: view.recoil.x * 0.5, lift: view.lift };
-    let name = "diam";
-    const hopper = view.kind === "pocong";
-    const pour = isProducer(view.kind);
-    const age = view.frozen ? 9 : (this.now - view.attackAt) / (pour ? POUR_SECONDS : SWING_SECONDS);
-    const hit = this.now - view.hitAt;
-    if (view.lift > 0.05 && hopper) name = "terbang";
-    else if (age >= 0 && age < 1) {
-      name = age < (pour ? 0.34 : 0.18) ? "angkat" : age < (pour ? 0.7 : 0.66) ? "pukul" : "balik";
-      const melee = view.style === "pukul" || view.style === "sapu" || view.style === "tusuk";
-      if (melee && !pour) pose.reach += name === "pukul" ? Math.sin(((age - 0.18) / 0.48) * Math.PI) * 0.22 : 0;
-      if (name === "pukul") pose.squash -= 0.02;
-    } else if (hit >= 0 && hit < 0.22) name = "kena";
-    else if (!view.frozen && view.speed > 0.05 && hopper) {
-      // pocong lompat-lompat: jongkok, lepas landas, melayang, mendarat
-      const k = (view.walk / TAU) % 1;
-      name = k < 0.18 ? "jongkok" : k < 0.36 ? "lepas" : k < 0.74 ? "terbang" : k < 0.9 ? "darat" : "diam";
-      if (k >= 0.18 && k < 0.74) pose.lift += Math.sin(((k - 0.18) / 0.56) * Math.PI) * 0.34;
-    } else if (!view.frozen && ART[view.art]?.frames["k0"] && (view.speed > 0.05 || view.kind === "banas" || FLYERS.includes(view.kind))) {
-      // banaspati apinya nari terus, jadi gambarnya gonta-ganti biarpun lagi diem
-      name = `k${Math.floor(view.kind === "banas" || FLYERS.includes(view.kind) ? t * 7 : view.walk / STEP) % 4}`;
-      if (!FLOATERS.includes(view.kind)) pose.lift += Math.abs(Math.sin((view.walk / STEP) * (Math.PI / 4))) * 0.03;
-    } else if (!view.frozen && view.speed > 0.05) {
-      pose.lift += Math.abs(Math.sin(view.walk)) * 0.07;
-      pose.turn = Math.sin(view.walk) * 0.05;
-    }
-    if (FLOATERS.includes(view.kind)) {
-      pose.lift += 0.14 + (view.frozen ? 0 : Math.sin(t * 2.2) * 0.05);
-      pose.turn = 0;
-    }
-    const born = dropIn(this.now - view.born);
-    pose.lift += born.height * 1.8;
-    pose.squash += born.squash * 0.24;
-    pose.squash += hit >= 0 && hit < 0.2 ? Math.sin((Math.PI * hit) / 0.2) * 0.07 : 0;
-    return { name, pose };
-  }
-
-  /**
-   * Gambar satu karakter berpijak di (x, y). `unit` = piksel layar per piksel berkas.
-   * Balikin tinggi gambar diamnya di layar, buat naruh bar darah.
-   */
-  private paint(art: Art, pic: Picture, x: number, y: number, unit: number, facing: 1 | -1, pose: Pose, flash = 0, ice = false, alpha = 1, gear: readonly Piece[] = [], keep = 1): number {
-    const c = this.c;
-    c.save();
-    c.translate(x, y);
-    c.rotate(pose.turn * facing);
-    c.scale(facing * unit * (1 + pose.squash * 0.7), unit * (1 - pose.squash));
-    if (pose.lean) c.transform(1, 0, -pose.lean, 1, 0, 0);
-    const pieces = (behind: boolean): void => {
-      for (const g of gear) {
-        if (g.behind !== behind) continue;
-        c.save();
-        c.globalAlpha = alpha;
-        c.translate(g.x, -g.y);
-        c.rotate(g.turn);
-        c.drawImage(g.img, -(g.pivot?.[0] ?? g.w / 2), -(g.pivot?.[1] ?? g.h / 2), g.w, g.h);
-        c.restore();
-      }
-    };
-    pieces(true);
-    const layer = (img: CanvasImageSource, strength: number): void => {
-      c.globalAlpha = alpha * strength;
-      c.drawImage(img, -pic.ax, -pic.h, pic.w, pic.h);
-    };
-    if (keep < 1) {
-      // penunggang: potong di pinggul, pinggirnya melengkung biar nggak kayak digunting lurus
-      const edge = -pic.h * (1 - keep);
-      c.save();
-      c.beginPath();
-      c.moveTo(-2000, -2000);
-      c.lineTo(2000, -2000);
-      c.lineTo(2000, edge - 14);
-      c.lineTo(pic.w * 0.3, edge - 14);
-      c.quadraticCurveTo(0, edge + 22, -pic.w * 0.3, edge - 14);
-      c.lineTo(-2000, edge - 14);
-      c.closePath();
-      c.clip();
-    }
-    layer(pic.img, 1);
-    if (flash > 0) layer(pic.white, flash);
-    if (ice) layer(pic.ice, 0.6);
-    if (keep < 1) c.restore();
-    pieces(false);
-    c.restore();
-    return art.size * IDLE_PX * unit * (1 - pose.squash);
-  }
-
-  private oval(x: number, y: number, rx: number, ry: number, color: string): void {
-    const c = this.c;
-    c.fillStyle = color;
-    c.beginPath();
-    c.ellipse(x, y, Math.max(0.5, rx), Math.max(0.5, ry), 0, 0, TAU);
-    c.fill();
-  }
-
-  /** sinar muter di belakang badan hasil fusion */
-  private rays(x: number, y: number, radius: number, color: string, alpha: number, spin: number): void {
-    const c = this.c;
-    c.save();
-    c.translate(x, y);
-    c.rotate(spin);
-    const glow = c.createRadialGradient(0, 0, radius * 0.1, 0, 0, radius);
-    glow.addColorStop(0, color);
-    glow.addColorStop(1, "rgba(255,210,80,0)");
-    c.fillStyle = glow;
-    c.globalAlpha = alpha;
-    c.beginPath();
-    c.arc(0, 0, radius * 0.62, 0, TAU);
-    c.fill();
-    for (let i = 0; i < 10; i++) {
-      c.beginPath();
-      c.moveTo(0, 0);
-      c.arc(0, 0, radius, (i / 10) * TAU, ((i + 0.42) / 10) * TAU);
-      c.closePath();
-      c.fill();
-    }
-    c.restore();
-  }
-
   private fighter(view: View): void {
     const art = ART[view.art];
     if (!art) return;
@@ -944,7 +986,7 @@ export class FlatStage {
       }
       if (view.role === "jebakan") {
         const left = pictureOf(view.art, age < 0.5 ? "pukul" : "balik");
-        if (left) this.paint(art, left, foot.x, foot.y + ch * 0.08, unit, 1, still, 0, false, 1 - smooth((age - 0.55) / 0.45));
+        if (left) paint(this.c, art, left, foot.x, foot.y + ch * 0.08, unit, 1, still, 0, false, 1 - smooth((age - 0.55) / 0.45));
         return;
       }
       const pic = pictureOf(view.art, "kena");
@@ -954,8 +996,8 @@ export class FlatStage {
       const gone = 1 - smooth((age - 0.55) / 0.45);
       const steed = view.mount && ART[view.mount.kind];
       const steedPic = view.mount && pictureOf(view.mount.kind, "kena");
-      if (steed && steedPic) this.paint(steed, steedPic, foot.x, foot.y, unit, front, { ...fall, turn: 0 }, 0, view.frozen, gone);
-      this.paint(art, pic, foot.x + front * fall.reach * cw, foot.y - fall.lift * ch, unit, front, fall, 0, view.frozen, gone);
+      if (steed && steedPic) paint(this.c, steed, steedPic, foot.x, foot.y, unit, front, { ...fall, turn: 0 }, 0, view.frozen, gone);
+      paint(this.c, art, pic, foot.x + front * fall.reach * cw, foot.y - fall.lift * ch, unit, front, fall, 0, view.frozen, gone);
       return;
     }
     if (this.now < view.born - 0.3 || this.now < view.popAt) return;
@@ -963,35 +1005,35 @@ export class FlatStage {
       this.trap(view, art, foot, unit);
       return;
     }
-    const { name, pose } = this.posed(view);
+    const { name, pose } = posed(view, this.now);
     const pic = pictureOf(view.art, name) ?? pictureOf(view.art);
     if (!pic) return;
     const x = foot.x + front * pose.reach * cw;
     // meletus keluar: gede dulu, terus ngepas
     const since = this.now - view.popAt;
     const pop = since < 0.45 ? 1 + Math.sin(Math.min(1, since / 0.45) * Math.PI) * 0.34 : 1;
-    this.oval(x, foot.y, cw * 0.34 * size * Math.max(0.5, 1 - pose.lift * 0.4), ch * 0.11 * size, "rgba(70,35,10,.34)");
+    oval(this.c, x, foot.y, cw * 0.34 * size * Math.max(0.5, 1 - pose.lift * 0.4), ch * 0.11 * size, "rgba(70,35,10,.34)");
     const fused = view.fusions > 0 && view.team === "guard";
     if (view.fusions > 0) {
       const color = view.aura ?? "#ffd34d";
-      this.rays(x, foot.y - ch * 0.75, ch * 1.05 * size * (since < 0.7 ? 1.35 - since * 0.5 : 1), color, since < 0.7 ? 0.62 : 0.38, this.now * 0.7 + view.phase);
-      if (fused) this.oval(x, foot.y, cw * 0.46, ch * 0.17, "rgba(255,200,60,.45)");
+      rays(this.c, x, foot.y - ch * 0.75, ch * 1.05 * size * (since < 0.7 ? 1.35 - since * 0.5 : 1), color, since < 0.7 ? 0.62 : 0.38, this.now * 0.7 + view.phase);
+      if (fused) oval(this.c, x, foot.y, cw * 0.46, ch * 0.17, "rgba(255,200,60,.45)");
     }
     this.pals(view, false, front);
-    const gear = fused ? this.gearOf(view, name) : this.armsOf(view, name);
+    const gear = fused ? gearOf(view, name) : armsOf(view, name, this.now);
     const hit = this.now - view.hitAt;
     const flash = since < 0.3 ? 1 - since / 0.3 : hit >= 0 && hit < 0.12 ? 0.6 * (1 - hit / 0.12) : 0;
     const ground = foot.y - pose.lift * ch;
     const saddle = view.mount ? this.mounted(view, x, ground, unit * pop, front, pose, flash) : null;
     const high = saddle
-      ? this.paint(art, pic, saddle.x, saddle.y, unit * pop, front, pose, flash, view.frozen, 1, gear, SADDLED)
-      : this.paint(art, pic, x, ground, unit * pop, front, pose, flash, view.frozen, 1, gear);
+      ? paint(this.c, art, pic, saddle.x, saddle.y, unit * pop, front, pose, flash, view.frozen, 1, gear, SADDLED)
+      : paint(this.c, art, pic, x, ground, unit * pop, front, pose, flash, view.frozen, 1, gear);
     view.top = (saddle?.y ?? ground) - high;
     this.pals(view, true, front);
     if (view.stunned && !view.frozen) {
       for (let i = 0; i < 3; i++) {
         const a = this.now * 6 + (i * TAU) / 3;
-        this.oval(x + Math.cos(a) * cw * 0.24, view.top + Math.sin(a) * ch * 0.08, 3.2, 3.2, "#ffe27a");
+        oval(this.c, x + Math.cos(a) * cw * 0.24, view.top + Math.sin(a) * ch * 0.08, 3.2, 3.2, "#ffe27a");
       }
     }
   }
@@ -1004,7 +1046,7 @@ export class FlatStage {
       const pic = pictureOf(pal.kind);
       if (!art || !pic) continue;
       const at = this.project({ x: view.x + pal.x, y: 0, z: view.z + pal.z });
-      this.paint(art, pic, at.x, at.y, (this.plan.ch * TALL * pal.size) / IDLE_PX, front, still);
+      paint(this.c, art, pic, at.x, at.y, (this.plan.ch * TALL * pal.size) / IDLE_PX, front, still);
     }
   }
 
@@ -1028,7 +1070,7 @@ export class FlatStage {
     const pic = pictureOf(mount.kind, name) ?? pictureOf(mount.kind);
     if (!frame || !pic) return null;
     const hover = flying ? (0.07 + Math.sin(t * 2.2) * 0.04) * this.plan.ch : 0;
-    this.paint(art, pic, x, y - hover, unit, front, { ...pose, lift: 0 }, flash, view.frozen);
+    paint(this.c, art, pic, x, y - hover, unit, front, { ...pose, lift: 0 }, flash, view.frozen);
     const rider = ART[view.art];
     const seat = y - hover - (frame.sy ?? 0) * unit * (1 - pose.squash);
     const cut = (rider?.frames["diam"]?.h ?? 0) * (1 - SADDLED);
@@ -1043,53 +1085,8 @@ export class FlatStage {
     if (!pic) return;
     const born = dropIn(this.now - view.born);
     const y = foot.y + this.plan.ch * 0.08 - born.height * 1.8 * this.plan.ch;
-    const high = this.paint(art, pic, foot.x, y, unit, 1, { ...still, squash: born.squash * 0.24 });
+    const high = paint(this.c, art, pic, foot.x, y, unit, 1, { ...still, squash: born.squash * 0.24 });
     view.top = y - high;
-  }
-
-  /** Lengan lepas buat gambar jalan: yang pegang senjata di depan badan, satunya di belakang, ayunannya berlawanan. */
-  private armsOf(view: View, pose: string): Piece[] {
-    const frame = ART[view.art]?.frames[pose];
-    if (frame?.sx === undefined || frame.sy === undefined) return [];
-    const t = view.frozen ? 0 : this.now + view.phase;
-    // satu ayunan penuh = delapan gambar langkah, biar tangannya nggak kayak baling-baling
-    const swing = Math.cos((view.walk / STEP) * (Math.PI / 4)) * 0.42;
-    const floating = FLOATERS.includes(view.kind);
-    const pieces: Piece[] = [];
-    for (const [name, sign] of [["lengan", -1], ["lenganB", 1]] as const) {
-      const art = ART[view.art]?.frames[name];
-      const pic = pictureOf(view.art, name);
-      if (!art || !pic) continue;
-      const turn = floating ? -1.05 + Math.sin(t * 2 + sign) * 0.14 : swing * sign;
-      pieces.push({ img: pic.img, x: frame.sx, y: frame.sy, w: art.w, h: art.h, turn, behind: name === "lengan", pivot: [art.ax, art.ay ?? 0] });
-    }
-    return pieces;
-  }
-
-  /** Satu barang khas pasangan terakhir plus satu lapisan tingkat, ditaruh di titik tempel pose yang lagi dipake. */
-  private gearOf(view: View, pose: string): Piece[] {
-    // gambar gabungan yang belum dititik sendiri numpang titik badan aslinya
-    const own = ANCHORS[view.art];
-    const body = own ?? ANCHORS[view.kind];
-    if (!body) return [];
-    // titiknya diukur waktu gambar orang dewasa setinggi 300 piksel
-    const scale = (IDLE_PX / 300) * (own ? 1 : (ART[view.art]?.size ?? 1) / (ART[view.kind]?.size ?? 1));
-    const [hx, hy, cx, cy, wx, wy, tilt] = body.at[pose] ?? body.at.diam;
-    const base = { head: [hx, hy], chest: [cx, cy], waist: [wx, wy] } as const;
-    const lean = (-tilt * Math.PI) / 180;
-    const pieces: Piece[] = [];
-    const add = (art: ItemArt | undefined, slot: Slot): void => {
-      const img = art && prop(art.url);
-      if (!art || !img) return;
-      const [px, py] = base[slot.at];
-      const w = slot.w * body.head * scale;
-      pieces.push({ img, x: (px + slot.dx * body.head) * scale, y: (py + slot.dy * body.head) * scale, w, h: (w * art.h) / art.w, behind: slot.behind === true, turn: slot.at === "head" ? lean : 0 });
-    };
-    const partner = view.partner;
-    if (partner) add(ITEMS[partner], GEAR[partner] ?? { at: "waist", dx: -0.4, dy: 0, w: 0.9 });
-    const layer = view.form ? undefined : TIER_GEAR[Math.min(3, view.tier)];
-    if (layer) add(TIERS[layer[0]], layer[1]);
-    return pieces;
   }
 
   private merges: Merge[] = [];
@@ -1114,7 +1111,7 @@ export class FlatStage {
           c.drawImage(swirl, foot.x - w / 2, foot.y - h / 2, w, h);
           c.globalAlpha = 1;
         }
-        this.rays(foot.x, cy, ch * (0.7 + k * 1.1), "#ffd34d", 0.2 + k * 0.45, this.now * 5);
+        rays(this.c, foot.x, cy, ch * (0.7 + k * 1.1), "#ffd34d", 0.2 + k * 0.45, this.now * 5);
         m.from.forEach((key, i) => {
           const art = ART[key];
           const pic = pictureOf(key);
@@ -1123,12 +1120,12 @@ export class FlatStage {
           const angle = i * Math.PI + pull * TAU * 1.4;
           const away = (1 - pull) * cw * 0.78;
           const pose: Pose = { ...still, squash: -k * 0.12 };
-          this.paint(art, pic, foot.x + Math.cos(angle) * away, foot.y - (Math.sin(Math.PI * k) * 0.45 + Math.sin(angle) * (1 - pull) * 0.22) * ch, (ch * TALL * (1 - pull * 0.25)) / IDLE_PX, i === 0 ? 1 : -1, pose, Math.max(0, Math.min(1, k * 2 - 0.9)));
+          paint(this.c, art, pic, foot.x + Math.cos(angle) * away, foot.y - (Math.sin(Math.PI * k) * 0.45 + Math.sin(angle) * (1 - pull) * 0.22) * ch, (ch * TALL * (1 - pull * 0.25)) / IDLE_PX, i === 0 ? 1 : -1, pose, Math.max(0, Math.min(1, k * 2 - 0.9)));
         });
         for (let i = 0; i < 10; i++) {
           const a = (i / 10) * TAU + this.now * 9;
           const r = (1 - k) * ch * 1.5 + 4;
-          this.oval(foot.x + Math.cos(a) * r, cy + Math.sin(a) * r * 0.6, 3.5, 3.5, i % 2 ? "#fff3b0" : "#ff9a2a");
+          oval(this.c, foot.x + Math.cos(a) * r, cy + Math.sin(a) * r * 0.6, 3.5, 3.5, i % 2 ? "#fff3b0" : "#ff9a2a");
         }
         continue;
       }
@@ -1159,13 +1156,14 @@ export class FlatStage {
     const c = this.c;
     const { ch } = this.plan;
     const state = this.siege?.rescues[row]?.state;
-    const img = this.side === "hantu" ? tinted(UI.gerobak, "#8a6ae0") : prop(UI.gerobak);
+    const img = prop(this.side === "hantu" ? KERANDA_ART : UI.gerobak);
     if (!state || state === "abis" || !img) return;
     const going = state === "jalan";
     const p = this.project({ x: this.rescueX[row] ?? xOf(RESCUE_AT), y: 0, z: zOf(row) });
-    const high = ch * 1.12;
+    // keranda panjang dan rendah, gerobak tinggi
+    const high = ch * (this.side === "hantu" ? 0.78 : 1.12);
     const wide = (high * img.width) / img.height;
-    this.oval(p.x, p.y, wide * 0.48, ch * 0.1, "rgba(70,35,10,.34)");
+    oval(this.c, p.x, p.y, wide * 0.48, ch * 0.1, "rgba(70,35,10,.34)");
     c.save();
     c.translate(p.x, p.y - (going ? Math.abs(Math.sin(this.now * 22)) * 0.08 : 0) * ch);
     c.rotate(going ? -0.08 : 0);
@@ -1188,7 +1186,7 @@ export class FlatStage {
       const high = size * 3.4;
       const wide = (high * img.width) / img.height;
       c.drawImage(img, x - wide / 2, y - high * 0.6, wide, high);
-    } else this.oval(x, y, size, size, POWER_COLOR[this.side]);
+    } else oval(this.c, x, y, size, size, POWER_COLOR[this.side]);
     c.globalAlpha = 1;
   }
 
@@ -1243,7 +1241,7 @@ export class FlatStage {
     if (ghost && art && pic) {
       const p = this.project({ x: Math.max(-YARD.x - 1.5, ghost.x), y: 0, z: ghost.z });
       const unit = (ch * TALL * (ghost.fits ? 1 : 0.8)) / IDLE_PX;
-      this.paint(art, pic, p.x, p.y - (ghost.held ? 0.34 : 0.16) * ch, unit, 1, { ...still, squash: Math.sin(now * 6) * 0.02, turn: -ghost.sway }, 0, false, ghost.fits ? 0.92 : 0.6);
+      paint(this.c, art, pic, p.x, p.y - (ghost.held ? 0.34 : 0.16) * ch, unit, 1, { ...still, squash: Math.sin(now * 6) * 0.02, turn: -ghost.sway }, 0, false, ghost.fits ? 0.92 : 0.6);
     }
 
     this.fx.draw(c, this.project);
@@ -1295,8 +1293,8 @@ export class FlatStage {
       const size = Math.max(0, Math.min(1, (z.until - siege.time) * 1.6));
       const hot = z.kind === "lahar";
       const wide = 0.72 + Math.sin(this.now * (hot ? 7 : 2) + z.id) * 0.06;
-      this.oval(p.x, p.y - ch * 0.08, cw * 0.48 * size, ch * 0.28 * size, hot ? "rgba(122,28,8,.85)" : "rgba(61,42,23,.8)");
-      this.oval(p.x, p.y - ch * 0.08, cw * 0.48 * size * wide, ch * 0.28 * size * wide, hot ? "#ff8a1f" : "rgba(122,90,52,.9)");
+      oval(this.c, p.x, p.y - ch * 0.08, cw * 0.48 * size, ch * 0.28 * size, hot ? "rgba(122,28,8,.85)" : "rgba(61,42,23,.8)");
+      oval(this.c, p.x, p.y - ch * 0.08, cw * 0.48 * size * wide, ch * 0.28 * size * wide, hot ? "#ff8a1f" : "rgba(122,90,52,.9)");
     }
   }
 
@@ -1329,8 +1327,8 @@ export class FlatStage {
     c.fillRect(p.x - w / 2, y - h / 2, w * view.hp, h);
     if (view.fusions > 0) {
       const bx = p.x - w / 2 - 6;
-      this.oval(bx, y, 8, 8, "#160a2a");
-      this.oval(bx, y, 6.5, 6.5, TIER_COLOR[view.team === "guard" ? this.side : this.side === "hantu" ? "penjaga" : "hantu"][Math.min(3, view.tier)] ?? "#ffffff");
+      oval(this.c, bx, y, 8, 8, "#160a2a");
+      oval(this.c, bx, y, 6.5, 6.5, TIER_COLOR[view.team === "guard" ? this.side : this.side === "hantu" ? "penjaga" : "hantu"][Math.min(3, view.tier)] ?? "#ffffff");
       c.fillStyle = "#1c0d06";
       c.font = "600 9px Fredoka, system-ui, sans-serif";
       c.textAlign = "center";
