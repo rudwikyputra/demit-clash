@@ -22,6 +22,7 @@ import { loadMatch, loadProfile, saveMatch, saveProfile, syncProfile } from "./s
 import { NAME_MAX } from "../online/report.ts";
 import { NOTICE, playerName, recordPlay, saveName } from "./stats.ts";
 import { type PadMark, type PickMode, type Quality, Stage } from "./three/stage.ts";
+import { ART } from "./toon/art.ts";
 
 function el(id: string): HTMLElement {
   const found = document.getElementById(id);
@@ -490,6 +491,13 @@ function portrait(kind: ShopKind): HTMLImageElement {
   img.src = portraits.get(kind) ?? "";
   img.alt = "";
   img.draggable = false;
+  return img;
+}
+
+/** foto di toko: gambar kartunnya; kalau belum ada, tetep foto model 3D */
+function shopPortrait(kind: ShopKind): HTMLImageElement {
+  const img = portrait(kind);
+  img.src = ART[kind]?.card ?? img.src;
   return img;
 }
 
@@ -1134,7 +1142,7 @@ function shopRow(kind: UnitKind, again: () => void): HTMLLIElement {
   });
   act.disabled = !open;
   act.setAttribute("aria-label", hint);
-  li.append(portrait(kind), text, act);
+  li.append(shopPortrait(kind), text, act);
   return li;
 }
 
@@ -1159,7 +1167,7 @@ function makerRow(kind: ProducerKind, again: () => void): HTMLLIElement {
   });
   act.disabled = !open;
   act.setAttribute("aria-label", done ? `${spec.name} udah level maksimal` : `Upgrade ${spec.name} ke level ${rank + 1}, ${upgradeCost(rank)} poin`);
-  li.append(portrait(kind), text, act);
+  li.append(shopPortrait(kind), text, act);
   return li;
 }
 

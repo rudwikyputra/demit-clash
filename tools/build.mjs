@@ -11,7 +11,8 @@ const result = await build({
   format: "iife",
   target: "es2020",
   charset: "utf8",
-  loader: { ".bin": "binary", ".css": "text" },
+  minify: true,
+  loader: { ".bin": "binary", ".css": "text", ".webp": "dataurl" },
   define: { __PREVIEW__: String(preview) },
   write: false,
 });
