@@ -21,7 +21,7 @@ import CSS from "./adventure.css";
 import { type Book, codesOf, createBook, recipeDesc, recipeName } from "./book.ts";
 import { FLAG, LIFT, PAUSE, POT, POWER_ICON } from "./icons.ts";
 import { xOf, YARD, zOf } from "./place.ts";
-import type { Ghost, Loan, Mark, Quality } from "./siege-stage.ts";
+import type { Ghost, Loan, Mark, Quality } from "../toon/look.ts";
 import { ART, MAP_ART, SHOP_ART } from "../toon/art.ts";
 import { SKIN_CSS } from "../toon/skin.ts";
 import { FlatStage } from "../toon/stage.ts";
@@ -312,6 +312,9 @@ export function createAdventure(ui: AdventureUi): Adventure {
     return `${name}: ${desc} Jago di sini: ${typeList(strong)}. Loyo: ${typeList(weak)}, kecuali dilebur sama jenis lain.`;
   };
 
+  /** kalimat pertama aja: keterangan lengkapnya ada di Toko dan Buku Resep */
+  const brief = (text: string): string => /^.*?[.!?](?= |$)/.exec(text)?.[0] ?? text;
+
   const describe = (kind: GuardKind): string => {
     if (isProducer(kind)) return `${PRODUCERS[kind].name}: ${PRODUCERS[kind].desc}`;
     if (isExtra(kind)) return `${EXTRAS[kind].name}: ${EXTRAS[kind].desc} Jenis skill: ${TYPE_NAME[typeOf(kind)]}.`;
@@ -589,7 +592,8 @@ export function createAdventure(ui: AdventureUi): Adventure {
     sound.sfx("klik");
     if (session.held !== null) {
       if (session.siege.power < card.cost && hud) bump(hud.purse, "short");
-      ui.say(describe(card.kind));
+      // di tengah perang cukup kalimat pertamanya, biar papannya nggak ketutupan
+      ui.say(brief(describe(card.kind)));
     }
     refresh(true);
   }
@@ -606,6 +610,8 @@ export function createAdventure(ui: AdventureUi): Adventure {
       return false;
     }
     play(siege, held, col, row);
+    // udah ditaruh: keterangan kartunya minggir
+    ui.say("");
     session.held = null;
     session.hover = null;
     refresh(true);
@@ -694,7 +700,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
   function about(g: Guard): string {
     const count = g.recipe.length;
     if (isTrap(g.kind)) return count > 0 ? `${g.spec.name}: ${count + 1} jebakan jadi satu.${reactionOf(g)}` : describe(g.kind);
-    if (count === 0) return `${describe(g.kind)}${g.mount ? ` Lagi nunggang ${shortOf(g.mount.kind)}.` : ""}`;
+    if (count === 0) return `${brief(describe(g.kind))}${g.mount ? ` Lagi nunggang ${shortOf(g.mount.kind)}.` : ""}`;
     const makers = makersIn(g.kind, g.recipe);
     const income = makers > 0 ? ` Ngasilin power ${makers}x.` : "";
     const cap = session?.level.fusionCap ?? count;

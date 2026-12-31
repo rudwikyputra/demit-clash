@@ -235,7 +235,8 @@ Fusion ngubah badannya, bukan cuma nambah hiasan.
 - Pilihan yang diambil agent, boleh diubah: nama boleh dilewatin, IP dan nama disimpen 30 hari, batas 20 catatan per IP per menit.
 - Detail dan cara masang: [statistik.md](statistik.md).
 
-## Versi 14: gaya kartun di mode Normal (permintaan Wik, 31 Des)
-- Papan mode Normal (dua kubu) digambar kartun: karakter, tunggangan, jebakan, penunjang, lapangan tiap dunia, peta, toko, logo, dan tombol. Lihat [ADR 0010](adr/0010-gaya-kartun.md).
+## Versi 14: gaya kartun (permintaan Wik, 31 Des dan 1 Jan)
+- Semua layar digambar kartun: mode Normal, lobi, Battle, foto naik level, dan Buku Resep. Lihat [ADR 0010](adr/0010-gaya-kartun.md).
 - Aturan main nggak berubah.
-- Belum: Battle, lobi, foto naik level, hasil di Buku Resep, dan gambar khusus buat gabungan fusion.
+- Petunjuk di layar perang jadi pita tipis di atas papan; keterangan kartu cukup satu kalimat.
+- Belum: gambar khusus buat sebagian besar gabungan fusion.

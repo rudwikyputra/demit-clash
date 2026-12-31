@@ -46,7 +46,10 @@ export const SKIN_CSS = `
 .trail .flag{width:18px;height:28px;top:-12px;${icon(UI.obor)}}
 .trail .flag svg{display:none}
 .trail .road{border-color:var(--ink);background:#3a2412;box-shadow:0 0 0 2px #c99a52,0 4px 0 var(--ink)}
-#hint,.found{${plank(UI.papan)};border-width:8px 18px}
+.found{${plank(UI.papan)};border-width:8px 18px}
+/* petunjuk: pita tipis di atas papan, biar lapangannya nggak ketutupan */
+#hint{${plank(UI.papan)};border-width:3px 12px;top:38px;padding:0 4px;max-width:min(470px,62cqw);font-size:11px;line-height:1.2}
+#hint.show{animation-duration:4.5s}
 .choose button,.choose button+button{border:16px solid transparent;border-image:url(${UI.bingkai}) 50 stretch;border-radius:0;background:linear-gradient(#7a4a22,#3a2210) padding-box;box-shadow:none}
 
 #splash{background:#141a3a url(${UI.pembuka}) center/cover;justify-content:flex-start;padding-top:3cqh}
