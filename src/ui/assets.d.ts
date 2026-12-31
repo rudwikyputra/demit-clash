@@ -13,3 +13,8 @@ declare module "*.css" {
 
 /** nyala cuma di halaman pratinjau (`PREVIEW=1 npm run build`): semua level boleh dicoba */
 declare const __PREVIEW__: boolean;
+
+declare module "*.webp" {
+  const url: string;
+  export default url;
+}

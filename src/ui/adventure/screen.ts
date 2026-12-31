@@ -21,7 +21,10 @@ import CSS from "./adventure.css";
 import { type Book, codesOf, createBook, recipeDesc, recipeName } from "./book.ts";
 import { FLAG, LIFT, PAUSE, POT, POWER_ICON } from "./icons.ts";
 import { xOf, YARD, zOf } from "./place.ts";
-import { type Ghost, type Loan, type Mark, type Quality, SiegeStage } from "./siege-stage.ts";
+import type { Ghost, Loan, Mark, Quality } from "./siege-stage.ts";
+import { ART, MAP_ART, SHOP_ART } from "../toon/art.ts";
+import { SKIN_CSS } from "../toon/skin.ts";
+import { FlatStage } from "../toon/stage.ts";
 import { recordPlay } from "../stats.ts";
 
 export interface AdventureUi {
@@ -57,6 +60,8 @@ export interface Adventure {
 }
 
 const DECK_KEY = "demit-pasukan";
+/** lapangan kartun digambar di kanvas label, jadi kanvas 3D disembunyiin selama perang; peta dan toko dikasih latar */
+const TOON_CSS = `body.in-siege #field{opacity:0}#overlay:has(.atlas){background:#141a3a url(${MAP_ART}) center/cover}#overlay:has(.shop){background:#1b120c url(${SHOP_ART}) center/cover}`;
 const ROLE_TAG = { penembak: "Jauh", penguat: "Penguat", penusuk: "2 petak", jebakan: "Jebakan", tunggangan: "Tunggangan" } as const;
 const REFUSED: Record<Refusal, string> = {
   "belum-siap": "Kartunya belum siap, tunggu bentar.",
@@ -88,7 +93,7 @@ interface Session {
   level: Level;
   deck: readonly GuardKind[];
   siege: Siege;
-  stage: SiegeStage;
+  stage: FlatStage;
   speed: 1 | 2;
   /** kartu yang lagi dipegang */
   held: number | null;
@@ -125,7 +130,7 @@ interface Hud {
 export function createAdventure(ui: AdventureUi): Adventure {
   const { node, button, sound } = ui;
   const style = node("style");
-  style.textContent = CSS;
+  style.textContent = CSS + TOON_CSS + SKIN_CSS;
   document.head.append(style);
 
   let side: Side = "penjaga";
@@ -144,9 +149,11 @@ export function createAdventure(ui: AdventureUi): Adventure {
   /** karakter dari toko plus karakter khusus petualangan yang udah kebuka */
   const extras = (): readonly GuardKind[] => (everything ? EXTRA_KINDS.filter((k) => EXTRAS[k].side === side) : extrasOpen(saga(), side));
   const owned = (): readonly GuardKind[] => [...benchOf(ui.profile(), side), ...extras()];
+  /** gambar kartun; kalau belum ada, foto model 3D-nya */
+  const picture = (kind: GuardKind): string => ART[kind]?.card ?? ui.portrait(kind);
   const portrait = (kind: GuardKind, className = "por"): HTMLImageElement => {
     const img = node("img", className);
-    img.src = ui.portrait(kind);
+    img.src = picture(kind);
     img.alt = "";
     img.draggable = false;
     return img;
@@ -159,7 +166,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
   };
 
   const book: Book = createBook({
-    node, button, overlay: ui.overlay, click: () => sound.sfx("klik"), profile: ui.profile, keep: ui.keep, portrait: ui.portrait, figure: ui.figure,
+    node, button, overlay: ui.overlay, click: () => sound.sfx("klik"), profile: ui.profile, keep: ui.keep, portrait: picture, figure: ui.figure,
     extras: (s) => (everything ? EXTRA_KINDS.filter((k) => EXTRAS[k].side === s) : extrasOpen(saga(), s)),
   });
   const bookButton = (back: () => void, className = "act"): HTMLButtonElement => {
@@ -382,7 +389,7 @@ export function createAdventure(ui: AdventureUi): Adventure {
   function start(level: Level, deck: readonly GuardKind[]): void {
     stop();
     recordPlay("normal");
-    const stage = new SiegeStage(ui.loan(level.land), level);
+    const stage = new FlatStage(ui.loan(level.land), level);
     stage.setQuality(ui.quality());
     stage.sharpness = pace.scale;
     stage.warm(deck);

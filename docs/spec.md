@@ -234,3 +234,8 @@ Fusion ngubah badannya, bukan cuma nambah hiasan.
 - Sebelum main pertama pemain ditanya nama (boleh dilewatin), sekalian dikasih tau apa yang dicatet. Nama bisa diganti di Cara main.
 - Pilihan yang diambil agent, boleh diubah: nama boleh dilewatin, IP dan nama disimpen 30 hari, batas 20 catatan per IP per menit.
 - Detail dan cara masang: [statistik.md](statistik.md).
+
+## Versi 14: gaya kartun di mode Normal (permintaan Wik, 31 Des)
+- Papan mode Normal (dua kubu) digambar kartun: karakter, tunggangan, jebakan, penunjang, lapangan tiap dunia, peta, toko, logo, dan tombol. Lihat [ADR 0010](adr/0010-gaya-kartun.md).
+- Aturan main nggak berubah.
+- Belum: Battle, lobi, foto naik level, hasil di Buku Resep, dan gambar khusus buat gabungan fusion.
