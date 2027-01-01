@@ -96,6 +96,7 @@ import hansip_k0 from "./gambar/hansip-k0.webp";
 import hansip_k1 from "./gambar/hansip-k1.webp";
 import hansip_k2 from "./gambar/hansip-k2.webp";
 import hansip_k3 from "./gambar/hansip-k3.webp";
+import hansip_kaki from "./gambar/hansip-kaki.webp";
 import hansip_kartu from "./gambar/hansip-kartu.webp";
 import emak_diam from "./gambar/emak-diam.webp";
 import emak_angkat from "./gambar/emak-angkat.webp";
@@ -106,6 +107,7 @@ import emak_k0 from "./gambar/emak-k0.webp";
 import emak_k1 from "./gambar/emak-k1.webp";
 import emak_k2 from "./gambar/emak-k2.webp";
 import emak_k3 from "./gambar/emak-k3.webp";
+import emak_kaki from "./gambar/emak-kaki.webp";
 import emak_lengan from "./gambar/emak-lengan.webp";
 import emak_lenganB from "./gambar/emak-lenganB.webp";
 import emak_kartu from "./gambar/emak-kartu.webp";
@@ -118,6 +120,7 @@ import pakrt_k0 from "./gambar/pakrt-k0.webp";
 import pakrt_k1 from "./gambar/pakrt-k1.webp";
 import pakrt_k2 from "./gambar/pakrt-k2.webp";
 import pakrt_k3 from "./gambar/pakrt-k3.webp";
+import pakrt_kaki from "./gambar/pakrt-kaki.webp";
 import pakrt_lengan from "./gambar/pakrt-lengan.webp";
 import pakrt_lenganB from "./gambar/pakrt-lenganB.webp";
 import pakrt_kartu from "./gambar/pakrt-kartu.webp";
@@ -130,6 +133,7 @@ import bocah_k0 from "./gambar/bocah-k0.webp";
 import bocah_k1 from "./gambar/bocah-k1.webp";
 import bocah_k2 from "./gambar/bocah-k2.webp";
 import bocah_k3 from "./gambar/bocah-k3.webp";
+import bocah_kaki from "./gambar/bocah-kaki.webp";
 import bocah_lengan from "./gambar/bocah-lengan.webp";
 import bocah_lenganB from "./gambar/bocah-lenganB.webp";
 import bocah_kartu from "./gambar/bocah-kartu.webp";
@@ -138,6 +142,7 @@ import jamu_angkat from "./gambar/jamu-angkat.webp";
 import jamu_pukul from "./gambar/jamu-pukul.webp";
 import jamu_balik from "./gambar/jamu-balik.webp";
 import jamu_kena from "./gambar/jamu-kena.webp";
+import jamu_kaki from "./gambar/jamu-kaki.webp";
 import jamu_kartu from "./gambar/jamu-kartu.webp";
 import pocong_diam from "./gambar/pocong-diam.webp";
 import pocong_jongkok from "./gambar/pocong-jongkok.webp";
@@ -158,6 +163,7 @@ import bakso_k0 from "./gambar/bakso-k0.webp";
 import bakso_k1 from "./gambar/bakso-k1.webp";
 import bakso_k2 from "./gambar/bakso-k2.webp";
 import bakso_k3 from "./gambar/bakso-k3.webp";
+import bakso_kaki from "./gambar/bakso-kaki.webp";
 import bakso_lengan from "./gambar/bakso-lengan.webp";
 import bakso_lenganB from "./gambar/bakso-lenganB.webp";
 import bakso_kartu from "./gambar/bakso-kartu.webp";
@@ -170,6 +176,7 @@ import ustaz_k0 from "./gambar/ustaz-k0.webp";
 import ustaz_k1 from "./gambar/ustaz-k1.webp";
 import ustaz_k2 from "./gambar/ustaz-k2.webp";
 import ustaz_k3 from "./gambar/ustaz-k3.webp";
+import ustaz_kaki from "./gambar/ustaz-kaki.webp";
 import ustaz_lengan from "./gambar/ustaz-lengan.webp";
 import ustaz_lenganB from "./gambar/ustaz-lenganB.webp";
 import ustaz_kartu from "./gambar/ustaz-kartu.webp";
@@ -182,6 +189,7 @@ import silat_k0 from "./gambar/silat-k0.webp";
 import silat_k1 from "./gambar/silat-k1.webp";
 import silat_k2 from "./gambar/silat-k2.webp";
 import silat_k3 from "./gambar/silat-k3.webp";
+import silat_kaki from "./gambar/silat-kaki.webp";
 import silat_lengan from "./gambar/silat-lengan.webp";
 import silat_lenganB from "./gambar/silat-lenganB.webp";
 import silat_kartu from "./gambar/silat-kartu.webp";
@@ -200,6 +208,7 @@ import sate_k0 from "./gambar/sate-k0.webp";
 import sate_k1 from "./gambar/sate-k1.webp";
 import sate_k2 from "./gambar/sate-k2.webp";
 import sate_k3 from "./gambar/sate-k3.webp";
+import sate_kaki from "./gambar/sate-kaki.webp";
 import sate_lengan from "./gambar/sate-lengan.webp";
 import sate_lenganB from "./gambar/sate-lenganB.webp";
 import sate_kartu from "./gambar/sate-kartu.webp";
@@ -212,6 +221,7 @@ import samurai_k0 from "./gambar/samurai-k0.webp";
 import samurai_k1 from "./gambar/samurai-k1.webp";
 import samurai_k2 from "./gambar/samurai-k2.webp";
 import samurai_k3 from "./gambar/samurai-k3.webp";
+import samurai_kaki from "./gambar/samurai-kaki.webp";
 import samurai_lengan from "./gambar/samurai-lengan.webp";
 import samurai_lenganB from "./gambar/samurai-lenganB.webp";
 import samurai_kartu from "./gambar/samurai-kartu.webp";
@@ -224,6 +234,7 @@ import ninja_k0 from "./gambar/ninja-k0.webp";
 import ninja_k1 from "./gambar/ninja-k1.webp";
 import ninja_k2 from "./gambar/ninja-k2.webp";
 import ninja_k3 from "./gambar/ninja-k3.webp";
+import ninja_kaki from "./gambar/ninja-kaki.webp";
 import ninja_lengan from "./gambar/ninja-lengan.webp";
 import ninja_lenganB from "./gambar/ninja-lenganB.webp";
 import ninja_kartu from "./gambar/ninja-kartu.webp";
@@ -236,6 +247,7 @@ import miko_k0 from "./gambar/miko-k0.webp";
 import miko_k1 from "./gambar/miko-k1.webp";
 import miko_k2 from "./gambar/miko-k2.webp";
 import miko_k3 from "./gambar/miko-k3.webp";
+import miko_kaki from "./gambar/miko-kaki.webp";
 import miko_lengan from "./gambar/miko-lengan.webp";
 import miko_lenganB from "./gambar/miko-lenganB.webp";
 import miko_kartu from "./gambar/miko-kartu.webp";
@@ -248,6 +260,7 @@ import sumo_k0 from "./gambar/sumo-k0.webp";
 import sumo_k1 from "./gambar/sumo-k1.webp";
 import sumo_k2 from "./gambar/sumo-k2.webp";
 import sumo_k3 from "./gambar/sumo-k3.webp";
+import sumo_kaki from "./gambar/sumo-kaki.webp";
 import sumo_lengan from "./gambar/sumo-lengan.webp";
 import sumo_lenganB from "./gambar/sumo-lenganB.webp";
 import sumo_kartu from "./gambar/sumo-kartu.webp";
@@ -260,6 +273,7 @@ import ksatria_k0 from "./gambar/ksatria-k0.webp";
 import ksatria_k1 from "./gambar/ksatria-k1.webp";
 import ksatria_k2 from "./gambar/ksatria-k2.webp";
 import ksatria_k3 from "./gambar/ksatria-k3.webp";
+import ksatria_kaki from "./gambar/ksatria-kaki.webp";
 import ksatria_lengan from "./gambar/ksatria-lengan.webp";
 import ksatria_lenganB from "./gambar/ksatria-lenganB.webp";
 import ksatria_kartu from "./gambar/ksatria-kartu.webp";
@@ -272,6 +286,7 @@ import pemanah_k0 from "./gambar/pemanah-k0.webp";
 import pemanah_k1 from "./gambar/pemanah-k1.webp";
 import pemanah_k2 from "./gambar/pemanah-k2.webp";
 import pemanah_k3 from "./gambar/pemanah-k3.webp";
+import pemanah_kaki from "./gambar/pemanah-kaki.webp";
 import pemanah_lengan from "./gambar/pemanah-lengan.webp";
 import pemanah_lenganB from "./gambar/pemanah-lenganB.webp";
 import pemanah_kartu from "./gambar/pemanah-kartu.webp";
@@ -284,6 +299,7 @@ import alkemis_k0 from "./gambar/alkemis-k0.webp";
 import alkemis_k1 from "./gambar/alkemis-k1.webp";
 import alkemis_k2 from "./gambar/alkemis-k2.webp";
 import alkemis_k3 from "./gambar/alkemis-k3.webp";
+import alkemis_kaki from "./gambar/alkemis-kaki.webp";
 import alkemis_lengan from "./gambar/alkemis-lengan.webp";
 import alkemis_lenganB from "./gambar/alkemis-lenganB.webp";
 import alkemis_kartu from "./gambar/alkemis-kartu.webp";
@@ -296,6 +312,7 @@ import pemburu_k0 from "./gambar/pemburu-k0.webp";
 import pemburu_k1 from "./gambar/pemburu-k1.webp";
 import pemburu_k2 from "./gambar/pemburu-k2.webp";
 import pemburu_k3 from "./gambar/pemburu-k3.webp";
+import pemburu_kaki from "./gambar/pemburu-kaki.webp";
 import pemburu_lengan from "./gambar/pemburu-lengan.webp";
 import pemburu_lenganB from "./gambar/pemburu-lenganB.webp";
 import pemburu_kartu from "./gambar/pemburu-kartu.webp";
@@ -308,6 +325,7 @@ import tuyul_k0 from "./gambar/tuyul-k0.webp";
 import tuyul_k1 from "./gambar/tuyul-k1.webp";
 import tuyul_k2 from "./gambar/tuyul-k2.webp";
 import tuyul_k3 from "./gambar/tuyul-k3.webp";
+import tuyul_kaki from "./gambar/tuyul-kaki.webp";
 import tuyul_lengan from "./gambar/tuyul-lengan.webp";
 import tuyul_lenganB from "./gambar/tuyul-lenganB.webp";
 import tuyul_kartu from "./gambar/tuyul-kartu.webp";
@@ -320,6 +338,7 @@ import gende_k0 from "./gambar/gende-k0.webp";
 import gende_k1 from "./gambar/gende-k1.webp";
 import gende_k2 from "./gambar/gende-k2.webp";
 import gende_k3 from "./gambar/gende-k3.webp";
+import gende_kaki from "./gambar/gende-kaki.webp";
 import gende_lengan from "./gambar/gende-lengan.webp";
 import gende_lenganB from "./gambar/gende-lenganB.webp";
 import gende_kartu from "./gambar/gende-kartu.webp";
@@ -354,6 +373,7 @@ import wewe_k0 from "./gambar/wewe-k0.webp";
 import wewe_k1 from "./gambar/wewe-k1.webp";
 import wewe_k2 from "./gambar/wewe-k2.webp";
 import wewe_k3 from "./gambar/wewe-k3.webp";
+import wewe_kaki from "./gambar/wewe-kaki.webp";
 import wewe_lengan from "./gambar/wewe-lengan.webp";
 import wewe_lenganB from "./gambar/wewe-lenganB.webp";
 import wewe_kartu from "./gambar/wewe-kartu.webp";
@@ -376,6 +396,7 @@ import oni_k0 from "./gambar/oni-k0.webp";
 import oni_k1 from "./gambar/oni-k1.webp";
 import oni_k2 from "./gambar/oni-k2.webp";
 import oni_k3 from "./gambar/oni-k3.webp";
+import oni_kaki from "./gambar/oni-kaki.webp";
 import oni_lengan from "./gambar/oni-lengan.webp";
 import oni_lenganB from "./gambar/oni-lenganB.webp";
 import oni_kartu from "./gambar/oni-kartu.webp";
@@ -388,6 +409,7 @@ import kitsune_k0 from "./gambar/kitsune-k0.webp";
 import kitsune_k1 from "./gambar/kitsune-k1.webp";
 import kitsune_k2 from "./gambar/kitsune-k2.webp";
 import kitsune_k3 from "./gambar/kitsune-k3.webp";
+import kitsune_kaki from "./gambar/kitsune-kaki.webp";
 import kitsune_lengan from "./gambar/kitsune-lengan.webp";
 import kitsune_lenganB from "./gambar/kitsune-lenganB.webp";
 import kitsune_kartu from "./gambar/kitsune-kartu.webp";
@@ -412,6 +434,7 @@ import kappa_k0 from "./gambar/kappa-k0.webp";
 import kappa_k1 from "./gambar/kappa-k1.webp";
 import kappa_k2 from "./gambar/kappa-k2.webp";
 import kappa_k3 from "./gambar/kappa-k3.webp";
+import kappa_kaki from "./gambar/kappa-kaki.webp";
 import kappa_lengan from "./gambar/kappa-lengan.webp";
 import kappa_lenganB from "./gambar/kappa-lenganB.webp";
 import kappa_kartu from "./gambar/kappa-kartu.webp";
@@ -424,6 +447,7 @@ import vampir_k0 from "./gambar/vampir-k0.webp";
 import vampir_k1 from "./gambar/vampir-k1.webp";
 import vampir_k2 from "./gambar/vampir-k2.webp";
 import vampir_k3 from "./gambar/vampir-k3.webp";
+import vampir_kaki from "./gambar/vampir-kaki.webp";
 import vampir_lengan from "./gambar/vampir-lengan.webp";
 import vampir_lenganB from "./gambar/vampir-lenganB.webp";
 import vampir_kartu from "./gambar/vampir-kartu.webp";
@@ -436,6 +460,7 @@ import serigala_k0 from "./gambar/serigala-k0.webp";
 import serigala_k1 from "./gambar/serigala-k1.webp";
 import serigala_k2 from "./gambar/serigala-k2.webp";
 import serigala_k3 from "./gambar/serigala-k3.webp";
+import serigala_kaki from "./gambar/serigala-kaki.webp";
 import serigala_lengan from "./gambar/serigala-lengan.webp";
 import serigala_lenganB from "./gambar/serigala-lenganB.webp";
 import serigala_kartu from "./gambar/serigala-kartu.webp";
@@ -448,6 +473,7 @@ import penyihir_k0 from "./gambar/penyihir-k0.webp";
 import penyihir_k1 from "./gambar/penyihir-k1.webp";
 import penyihir_k2 from "./gambar/penyihir-k2.webp";
 import penyihir_k3 from "./gambar/penyihir-k3.webp";
+import penyihir_kaki from "./gambar/penyihir-kaki.webp";
 import penyihir_lengan from "./gambar/penyihir-lengan.webp";
 import penyihir_lenganB from "./gambar/penyihir-lenganB.webp";
 import penyihir_kartu from "./gambar/penyihir-kartu.webp";
@@ -460,6 +486,7 @@ import tengkorak_k0 from "./gambar/tengkorak-k0.webp";
 import tengkorak_k1 from "./gambar/tengkorak-k1.webp";
 import tengkorak_k2 from "./gambar/tengkorak-k2.webp";
 import tengkorak_k3 from "./gambar/tengkorak-k3.webp";
+import tengkorak_kaki from "./gambar/tengkorak-kaki.webp";
 import tengkorak_lengan from "./gambar/tengkorak-lengan.webp";
 import tengkorak_lenganB from "./gambar/tengkorak-lenganB.webp";
 import tengkorak_kartu from "./gambar/tengkorak-kartu.webp";
@@ -468,24 +495,28 @@ import sumpit_angkat from "./gambar/sumpit-angkat.webp";
 import sumpit_pukul from "./gambar/sumpit-pukul.webp";
 import sumpit_balik from "./gambar/sumpit-balik.webp";
 import sumpit_kena from "./gambar/sumpit-kena.webp";
+import sumpit_kaki from "./gambar/sumpit-kaki.webp";
 import sumpit_kartu from "./gambar/sumpit-kartu.webp";
 import dalang_diam from "./gambar/dalang-diam.webp";
 import dalang_angkat from "./gambar/dalang-angkat.webp";
 import dalang_pukul from "./gambar/dalang-pukul.webp";
 import dalang_balik from "./gambar/dalang-balik.webp";
 import dalang_kena from "./gambar/dalang-kena.webp";
+import dalang_kaki from "./gambar/dalang-kaki.webp";
 import dalang_kartu from "./gambar/dalang-kartu.webp";
 import dawet_diam from "./gambar/dawet-diam.webp";
 import dawet_angkat from "./gambar/dawet-angkat.webp";
 import dawet_pukul from "./gambar/dawet-pukul.webp";
 import dawet_balik from "./gambar/dawet-balik.webp";
 import dawet_kena from "./gambar/dawet-kena.webp";
+import dawet_kaki from "./gambar/dawet-kaki.webp";
 import dawet_kartu from "./gambar/dawet-kartu.webp";
 import jerangkong_diam from "./gambar/jerangkong-diam.webp";
 import jerangkong_angkat from "./gambar/jerangkong-angkat.webp";
 import jerangkong_pukul from "./gambar/jerangkong-pukul.webp";
 import jerangkong_balik from "./gambar/jerangkong-balik.webp";
 import jerangkong_kena from "./gambar/jerangkong-kena.webp";
+import jerangkong_kaki from "./gambar/jerangkong-kaki.webp";
 import jerangkong_kartu from "./gambar/jerangkong-kartu.webp";
 import kuyang_diam from "./gambar/kuyang-diam.webp";
 import kuyang_angkat from "./gambar/kuyang-angkat.webp";
@@ -512,30 +543,35 @@ import layangan_angkat from "./gambar/layangan-angkat.webp";
 import layangan_pukul from "./gambar/layangan-pukul.webp";
 import layangan_balik from "./gambar/layangan-balik.webp";
 import layangan_kena from "./gambar/layangan-kena.webp";
+import layangan_kaki from "./gambar/layangan-kaki.webp";
 import layangan_kartu from "./gambar/layangan-kartu.webp";
 import gayung_diam from "./gambar/gayung-diam.webp";
 import gayung_angkat from "./gambar/gayung-angkat.webp";
 import gayung_pukul from "./gambar/gayung-pukul.webp";
 import gayung_balik from "./gambar/gayung-balik.webp";
 import gayung_kena from "./gambar/gayung-kena.webp";
+import gayung_kaki from "./gambar/gayung-kaki.webp";
 import gayung_kartu from "./gambar/gayung-kartu.webp";
 import tombak_diam from "./gambar/tombak-diam.webp";
 import tombak_angkat from "./gambar/tombak-angkat.webp";
 import tombak_pukul from "./gambar/tombak-pukul.webp";
 import tombak_balik from "./gambar/tombak-balik.webp";
 import tombak_kena from "./gambar/tombak-kena.webp";
+import tombak_kaki from "./gambar/tombak-kaki.webp";
 import tombak_kartu from "./gambar/tombak-kartu.webp";
 import leak_diam from "./gambar/leak-diam.webp";
 import leak_angkat from "./gambar/leak-angkat.webp";
 import leak_pukul from "./gambar/leak-pukul.webp";
 import leak_balik from "./gambar/leak-balik.webp";
 import leak_kena from "./gambar/leak-kena.webp";
+import leak_kaki from "./gambar/leak-kaki.webp";
 import leak_kartu from "./gambar/leak-kartu.webp";
 import bedug_diam from "./gambar/bedug-diam.webp";
 import bedug_angkat from "./gambar/bedug-angkat.webp";
 import bedug_pukul from "./gambar/bedug-pukul.webp";
 import bedug_balik from "./gambar/bedug-balik.webp";
 import bedug_kena from "./gambar/bedug-kena.webp";
+import bedug_kaki from "./gambar/bedug-kaki.webp";
 import bedug_kartu from "./gambar/bedug-kartu.webp";
 import suster_diam from "./gambar/suster-diam.webp";
 import suster_angkat from "./gambar/suster-angkat.webp";
@@ -558,6 +594,7 @@ import fusi_bakso_jamu_k0 from "./gambar/fusi_bakso_jamu-k0.webp";
 import fusi_bakso_jamu_k1 from "./gambar/fusi_bakso_jamu-k1.webp";
 import fusi_bakso_jamu_k2 from "./gambar/fusi_bakso_jamu-k2.webp";
 import fusi_bakso_jamu_k3 from "./gambar/fusi_bakso_jamu-k3.webp";
+import fusi_bakso_jamu_kaki from "./gambar/fusi_bakso_jamu-kaki.webp";
 import fusi_bakso_jamu_lengan from "./gambar/fusi_bakso_jamu-lengan.webp";
 import fusi_bakso_jamu_lenganB from "./gambar/fusi_bakso_jamu-lenganB.webp";
 import fusi_bakso_jamu_kartu from "./gambar/fusi_bakso_jamu-kartu.webp";
@@ -570,6 +607,7 @@ import fusi_bakso_sate_k0 from "./gambar/fusi_bakso_sate-k0.webp";
 import fusi_bakso_sate_k1 from "./gambar/fusi_bakso_sate-k1.webp";
 import fusi_bakso_sate_k2 from "./gambar/fusi_bakso_sate-k2.webp";
 import fusi_bakso_sate_k3 from "./gambar/fusi_bakso_sate-k3.webp";
+import fusi_bakso_sate_kaki from "./gambar/fusi_bakso_sate-kaki.webp";
 import fusi_bakso_sate_lengan from "./gambar/fusi_bakso_sate-lengan.webp";
 import fusi_bakso_sate_lenganB from "./gambar/fusi_bakso_sate-lenganB.webp";
 import fusi_bakso_sate_kartu from "./gambar/fusi_bakso_sate-kartu.webp";
@@ -582,6 +620,7 @@ import fusi_emak_hansip_k0 from "./gambar/fusi_emak_hansip-k0.webp";
 import fusi_emak_hansip_k1 from "./gambar/fusi_emak_hansip-k1.webp";
 import fusi_emak_hansip_k2 from "./gambar/fusi_emak_hansip-k2.webp";
 import fusi_emak_hansip_k3 from "./gambar/fusi_emak_hansip-k3.webp";
+import fusi_emak_hansip_kaki from "./gambar/fusi_emak_hansip-kaki.webp";
 import fusi_emak_hansip_lengan from "./gambar/fusi_emak_hansip-lengan.webp";
 import fusi_emak_hansip_lenganB from "./gambar/fusi_emak_hansip-lenganB.webp";
 import fusi_emak_hansip_kartu from "./gambar/fusi_emak_hansip-kartu.webp";
@@ -594,6 +633,7 @@ import fusi_bocah_emak_k0 from "./gambar/fusi_bocah_emak-k0.webp";
 import fusi_bocah_emak_k1 from "./gambar/fusi_bocah_emak-k1.webp";
 import fusi_bocah_emak_k2 from "./gambar/fusi_bocah_emak-k2.webp";
 import fusi_bocah_emak_k3 from "./gambar/fusi_bocah_emak-k3.webp";
+import fusi_bocah_emak_kaki from "./gambar/fusi_bocah_emak-kaki.webp";
 import fusi_bocah_emak_lengan from "./gambar/fusi_bocah_emak-lengan.webp";
 import fusi_bocah_emak_lenganB from "./gambar/fusi_bocah_emak-lenganB.webp";
 import fusi_bocah_emak_kartu from "./gambar/fusi_bocah_emak-kartu.webp";
@@ -606,6 +646,7 @@ import fusi_emak_ninja_k0 from "./gambar/fusi_emak_ninja-k0.webp";
 import fusi_emak_ninja_k1 from "./gambar/fusi_emak_ninja-k1.webp";
 import fusi_emak_ninja_k2 from "./gambar/fusi_emak_ninja-k2.webp";
 import fusi_emak_ninja_k3 from "./gambar/fusi_emak_ninja-k3.webp";
+import fusi_emak_ninja_kaki from "./gambar/fusi_emak_ninja-kaki.webp";
 import fusi_emak_ninja_lengan from "./gambar/fusi_emak_ninja-lengan.webp";
 import fusi_emak_ninja_lenganB from "./gambar/fusi_emak_ninja-lenganB.webp";
 import fusi_emak_ninja_kartu from "./gambar/fusi_emak_ninja-kartu.webp";
@@ -618,6 +659,7 @@ import fusi_emak_pakrt_k0 from "./gambar/fusi_emak_pakrt-k0.webp";
 import fusi_emak_pakrt_k1 from "./gambar/fusi_emak_pakrt-k1.webp";
 import fusi_emak_pakrt_k2 from "./gambar/fusi_emak_pakrt-k2.webp";
 import fusi_emak_pakrt_k3 from "./gambar/fusi_emak_pakrt-k3.webp";
+import fusi_emak_pakrt_kaki from "./gambar/fusi_emak_pakrt-kaki.webp";
 import fusi_emak_pakrt_lengan from "./gambar/fusi_emak_pakrt-lengan.webp";
 import fusi_emak_pakrt_lenganB from "./gambar/fusi_emak_pakrt-lenganB.webp";
 import fusi_emak_pakrt_kartu from "./gambar/fusi_emak_pakrt-kartu.webp";
@@ -630,6 +672,7 @@ import fusi_emak_silat_k0 from "./gambar/fusi_emak_silat-k0.webp";
 import fusi_emak_silat_k1 from "./gambar/fusi_emak_silat-k1.webp";
 import fusi_emak_silat_k2 from "./gambar/fusi_emak_silat-k2.webp";
 import fusi_emak_silat_k3 from "./gambar/fusi_emak_silat-k3.webp";
+import fusi_emak_silat_kaki from "./gambar/fusi_emak_silat-kaki.webp";
 import fusi_emak_silat_lengan from "./gambar/fusi_emak_silat-lengan.webp";
 import fusi_emak_silat_lenganB from "./gambar/fusi_emak_silat-lenganB.webp";
 import fusi_emak_silat_kartu from "./gambar/fusi_emak_silat-kartu.webp";
@@ -642,6 +685,7 @@ import fusi_emak_ustaz_k0 from "./gambar/fusi_emak_ustaz-k0.webp";
 import fusi_emak_ustaz_k1 from "./gambar/fusi_emak_ustaz-k1.webp";
 import fusi_emak_ustaz_k2 from "./gambar/fusi_emak_ustaz-k2.webp";
 import fusi_emak_ustaz_k3 from "./gambar/fusi_emak_ustaz-k3.webp";
+import fusi_emak_ustaz_kaki from "./gambar/fusi_emak_ustaz-kaki.webp";
 import fusi_emak_ustaz_lengan from "./gambar/fusi_emak_ustaz-lengan.webp";
 import fusi_emak_ustaz_lenganB from "./gambar/fusi_emak_ustaz-lenganB.webp";
 import fusi_emak_ustaz_kartu from "./gambar/fusi_emak_ustaz-kartu.webp";
@@ -650,6 +694,7 @@ import fusi_jamu_silat_angkat from "./gambar/fusi_jamu_silat-angkat.webp";
 import fusi_jamu_silat_pukul from "./gambar/fusi_jamu_silat-pukul.webp";
 import fusi_jamu_silat_balik from "./gambar/fusi_jamu_silat-balik.webp";
 import fusi_jamu_silat_kena from "./gambar/fusi_jamu_silat-kena.webp";
+import fusi_jamu_silat_kaki from "./gambar/fusi_jamu_silat-kaki.webp";
 import fusi_jamu_silat_kartu from "./gambar/fusi_jamu_silat-kartu.webp";
 import fusi_kunti_sundel_diam from "./gambar/fusi_kunti_sundel-diam.webp";
 import fusi_kunti_sundel_angkat from "./gambar/fusi_kunti_sundel-angkat.webp";
@@ -678,6 +723,7 @@ import fusi_ninja_samurai_k0 from "./gambar/fusi_ninja_samurai-k0.webp";
 import fusi_ninja_samurai_k1 from "./gambar/fusi_ninja_samurai-k1.webp";
 import fusi_ninja_samurai_k2 from "./gambar/fusi_ninja_samurai-k2.webp";
 import fusi_ninja_samurai_k3 from "./gambar/fusi_ninja_samurai-k3.webp";
+import fusi_ninja_samurai_kaki from "./gambar/fusi_ninja_samurai-kaki.webp";
 import fusi_ninja_samurai_lengan from "./gambar/fusi_ninja_samurai-lengan.webp";
 import fusi_ninja_samurai_lenganB from "./gambar/fusi_ninja_samurai-lenganB.webp";
 import fusi_ninja_samurai_kartu from "./gambar/fusi_ninja_samurai-kartu.webp";
@@ -690,6 +736,7 @@ import fusi_alkemis_hansip_k0 from "./gambar/fusi_alkemis_hansip-k0.webp";
 import fusi_alkemis_hansip_k1 from "./gambar/fusi_alkemis_hansip-k1.webp";
 import fusi_alkemis_hansip_k2 from "./gambar/fusi_alkemis_hansip-k2.webp";
 import fusi_alkemis_hansip_k3 from "./gambar/fusi_alkemis_hansip-k3.webp";
+import fusi_alkemis_hansip_kaki from "./gambar/fusi_alkemis_hansip-kaki.webp";
 import fusi_alkemis_hansip_lengan from "./gambar/fusi_alkemis_hansip-lengan.webp";
 import fusi_alkemis_hansip_lenganB from "./gambar/fusi_alkemis_hansip-lenganB.webp";
 import fusi_alkemis_hansip_kartu from "./gambar/fusi_alkemis_hansip-kartu.webp";
@@ -702,6 +749,7 @@ import fusi_bocah_hansip_k0 from "./gambar/fusi_bocah_hansip-k0.webp";
 import fusi_bocah_hansip_k1 from "./gambar/fusi_bocah_hansip-k1.webp";
 import fusi_bocah_hansip_k2 from "./gambar/fusi_bocah_hansip-k2.webp";
 import fusi_bocah_hansip_k3 from "./gambar/fusi_bocah_hansip-k3.webp";
+import fusi_bocah_hansip_kaki from "./gambar/fusi_bocah_hansip-kaki.webp";
 import fusi_bocah_hansip_lengan from "./gambar/fusi_bocah_hansip-lengan.webp";
 import fusi_bocah_hansip_lenganB from "./gambar/fusi_bocah_hansip-lenganB.webp";
 import fusi_bocah_hansip_kartu from "./gambar/fusi_bocah_hansip-kartu.webp";
@@ -714,6 +762,7 @@ import fusi_hansip_ksatria_k0 from "./gambar/fusi_hansip_ksatria-k0.webp";
 import fusi_hansip_ksatria_k1 from "./gambar/fusi_hansip_ksatria-k1.webp";
 import fusi_hansip_ksatria_k2 from "./gambar/fusi_hansip_ksatria-k2.webp";
 import fusi_hansip_ksatria_k3 from "./gambar/fusi_hansip_ksatria-k3.webp";
+import fusi_hansip_ksatria_kaki from "./gambar/fusi_hansip_ksatria-kaki.webp";
 import fusi_hansip_ksatria_lengan from "./gambar/fusi_hansip_ksatria-lengan.webp";
 import fusi_hansip_ksatria_lenganB from "./gambar/fusi_hansip_ksatria-lenganB.webp";
 import fusi_hansip_ksatria_kartu from "./gambar/fusi_hansip_ksatria-kartu.webp";
@@ -726,6 +775,7 @@ import fusi_hansip_miko_k0 from "./gambar/fusi_hansip_miko-k0.webp";
 import fusi_hansip_miko_k1 from "./gambar/fusi_hansip_miko-k1.webp";
 import fusi_hansip_miko_k2 from "./gambar/fusi_hansip_miko-k2.webp";
 import fusi_hansip_miko_k3 from "./gambar/fusi_hansip_miko-k3.webp";
+import fusi_hansip_miko_kaki from "./gambar/fusi_hansip_miko-kaki.webp";
 import fusi_hansip_miko_lengan from "./gambar/fusi_hansip_miko-lengan.webp";
 import fusi_hansip_miko_lenganB from "./gambar/fusi_hansip_miko-lenganB.webp";
 import fusi_hansip_miko_kartu from "./gambar/fusi_hansip_miko-kartu.webp";
@@ -738,6 +788,7 @@ import fusi_hansip_ninja_k0 from "./gambar/fusi_hansip_ninja-k0.webp";
 import fusi_hansip_ninja_k1 from "./gambar/fusi_hansip_ninja-k1.webp";
 import fusi_hansip_ninja_k2 from "./gambar/fusi_hansip_ninja-k2.webp";
 import fusi_hansip_ninja_k3 from "./gambar/fusi_hansip_ninja-k3.webp";
+import fusi_hansip_ninja_kaki from "./gambar/fusi_hansip_ninja-kaki.webp";
 import fusi_hansip_ninja_lengan from "./gambar/fusi_hansip_ninja-lengan.webp";
 import fusi_hansip_ninja_lenganB from "./gambar/fusi_hansip_ninja-lenganB.webp";
 import fusi_hansip_ninja_kartu from "./gambar/fusi_hansip_ninja-kartu.webp";
@@ -750,6 +801,7 @@ import fusi_hansip_pemanah_k0 from "./gambar/fusi_hansip_pemanah-k0.webp";
 import fusi_hansip_pemanah_k1 from "./gambar/fusi_hansip_pemanah-k1.webp";
 import fusi_hansip_pemanah_k2 from "./gambar/fusi_hansip_pemanah-k2.webp";
 import fusi_hansip_pemanah_k3 from "./gambar/fusi_hansip_pemanah-k3.webp";
+import fusi_hansip_pemanah_kaki from "./gambar/fusi_hansip_pemanah-kaki.webp";
 import fusi_hansip_pemanah_lengan from "./gambar/fusi_hansip_pemanah-lengan.webp";
 import fusi_hansip_pemanah_lenganB from "./gambar/fusi_hansip_pemanah-lenganB.webp";
 import fusi_hansip_pemanah_kartu from "./gambar/fusi_hansip_pemanah-kartu.webp";
@@ -762,6 +814,7 @@ import fusi_hansip_samurai_k0 from "./gambar/fusi_hansip_samurai-k0.webp";
 import fusi_hansip_samurai_k1 from "./gambar/fusi_hansip_samurai-k1.webp";
 import fusi_hansip_samurai_k2 from "./gambar/fusi_hansip_samurai-k2.webp";
 import fusi_hansip_samurai_k3 from "./gambar/fusi_hansip_samurai-k3.webp";
+import fusi_hansip_samurai_kaki from "./gambar/fusi_hansip_samurai-kaki.webp";
 import fusi_hansip_samurai_lengan from "./gambar/fusi_hansip_samurai-lengan.webp";
 import fusi_hansip_samurai_lenganB from "./gambar/fusi_hansip_samurai-lenganB.webp";
 import fusi_hansip_samurai_kartu from "./gambar/fusi_hansip_samurai-kartu.webp";
@@ -774,6 +827,7 @@ import fusi_hansip_silat_k0 from "./gambar/fusi_hansip_silat-k0.webp";
 import fusi_hansip_silat_k1 from "./gambar/fusi_hansip_silat-k1.webp";
 import fusi_hansip_silat_k2 from "./gambar/fusi_hansip_silat-k2.webp";
 import fusi_hansip_silat_k3 from "./gambar/fusi_hansip_silat-k3.webp";
+import fusi_hansip_silat_kaki from "./gambar/fusi_hansip_silat-kaki.webp";
 import fusi_hansip_silat_lengan from "./gambar/fusi_hansip_silat-lengan.webp";
 import fusi_hansip_silat_lenganB from "./gambar/fusi_hansip_silat-lenganB.webp";
 import fusi_hansip_silat_kartu from "./gambar/fusi_hansip_silat-kartu.webp";
@@ -786,6 +840,7 @@ import fusi_hansip_sumo_k0 from "./gambar/fusi_hansip_sumo-k0.webp";
 import fusi_hansip_sumo_k1 from "./gambar/fusi_hansip_sumo-k1.webp";
 import fusi_hansip_sumo_k2 from "./gambar/fusi_hansip_sumo-k2.webp";
 import fusi_hansip_sumo_k3 from "./gambar/fusi_hansip_sumo-k3.webp";
+import fusi_hansip_sumo_kaki from "./gambar/fusi_hansip_sumo-kaki.webp";
 import fusi_hansip_sumo_lengan from "./gambar/fusi_hansip_sumo-lengan.webp";
 import fusi_hansip_sumo_lenganB from "./gambar/fusi_hansip_sumo-lenganB.webp";
 import fusi_hansip_sumo_kartu from "./gambar/fusi_hansip_sumo-kartu.webp";
@@ -798,6 +853,7 @@ import fusi_hansip_ustaz_k0 from "./gambar/fusi_hansip_ustaz-k0.webp";
 import fusi_hansip_ustaz_k1 from "./gambar/fusi_hansip_ustaz-k1.webp";
 import fusi_hansip_ustaz_k2 from "./gambar/fusi_hansip_ustaz-k2.webp";
 import fusi_hansip_ustaz_k3 from "./gambar/fusi_hansip_ustaz-k3.webp";
+import fusi_hansip_ustaz_kaki from "./gambar/fusi_hansip_ustaz-kaki.webp";
 import fusi_hansip_ustaz_lengan from "./gambar/fusi_hansip_ustaz-lengan.webp";
 import fusi_hansip_ustaz_lenganB from "./gambar/fusi_hansip_ustaz-lenganB.webp";
 import fusi_hansip_ustaz_kartu from "./gambar/fusi_hansip_ustaz-kartu.webp";
@@ -810,6 +866,7 @@ import fusi_serigala_vampir_k0 from "./gambar/fusi_serigala_vampir-k0.webp";
 import fusi_serigala_vampir_k1 from "./gambar/fusi_serigala_vampir-k1.webp";
 import fusi_serigala_vampir_k2 from "./gambar/fusi_serigala_vampir-k2.webp";
 import fusi_serigala_vampir_k3 from "./gambar/fusi_serigala_vampir-k3.webp";
+import fusi_serigala_vampir_kaki from "./gambar/fusi_serigala_vampir-kaki.webp";
 import fusi_serigala_vampir_lengan from "./gambar/fusi_serigala_vampir-lengan.webp";
 import fusi_serigala_vampir_lenganB from "./gambar/fusi_serigala_vampir-lenganB.webp";
 import fusi_serigala_vampir_kartu from "./gambar/fusi_serigala_vampir-kartu.webp";
@@ -822,6 +879,7 @@ import fusi_silat_ustaz_k0 from "./gambar/fusi_silat_ustaz-k0.webp";
 import fusi_silat_ustaz_k1 from "./gambar/fusi_silat_ustaz-k1.webp";
 import fusi_silat_ustaz_k2 from "./gambar/fusi_silat_ustaz-k2.webp";
 import fusi_silat_ustaz_k3 from "./gambar/fusi_silat_ustaz-k3.webp";
+import fusi_silat_ustaz_kaki from "./gambar/fusi_silat_ustaz-kaki.webp";
 import fusi_silat_ustaz_lengan from "./gambar/fusi_silat_ustaz-lengan.webp";
 import fusi_silat_ustaz_lenganB from "./gambar/fusi_silat_ustaz-lenganB.webp";
 import fusi_silat_ustaz_kartu from "./gambar/fusi_silat_ustaz-kartu.webp";
@@ -830,6 +888,7 @@ import wujud_jamu_jagoan_angkat from "./gambar/wujud_jamu_jagoan-angkat.webp";
 import wujud_jamu_jagoan_pukul from "./gambar/wujud_jamu_jagoan-pukul.webp";
 import wujud_jamu_jagoan_balik from "./gambar/wujud_jamu_jagoan-balik.webp";
 import wujud_jamu_jagoan_kena from "./gambar/wujud_jamu_jagoan-kena.webp";
+import wujud_jamu_jagoan_kaki from "./gambar/wujud_jamu_jagoan-kaki.webp";
 import wujud_jamu_jagoan_kartu from "./gambar/wujud_jamu_jagoan-kartu.webp";
 import obor_diam from "./gambar/obor-diam.webp";
 import obor_pukul from "./gambar/obor-pukul.webp";
@@ -848,6 +907,7 @@ import lapangJepang from "./gambar/lapang-jepang.webp";
 import lapangEropa from "./gambar/lapang-eropa.webp";
 import lapangBattle from "./gambar/lapang-battle.webp";
 import keranda from "./gambar/keranda.webp";
+import keranjang from "./gambar/keranjang.webp";
 import peta from "./gambar/peta.webp";
 import toko from "./gambar/toko.webp";
 
@@ -874,6 +934,8 @@ export const MAP_ART = peta;
 /** lapangan mode Battle: kuburan di atas, kampung di bawah */
 export const BATTLE_YARD = lapangBattle;
 export const KERANDA_ART = keranda;
+/** keranjang di samping tunggangan, nutupin badan bawah penunggang */
+export const KERANJANG_ART = { url: keranjang, w: 200, h: 94 } as const;
 export const SHOP_ART = toko;
 
 export const ART: Partial<Record<string, Art>> = {
@@ -1041,6 +1103,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: hansip_k1, w: 74, h: 242, ax: 39.3 },
       k2: { url: hansip_k2, w: 138, h: 242, ax: 60.7 },
       k3: { url: hansip_k3, w: 79, h: 242, ax: 43.2 },
+      kaki: { url: hansip_kaki, w: 37, h: 40, ax: 3.7 },
     },
   },
   emak: {
@@ -1055,6 +1118,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: emak_k1, w: 108, h: 195, ax: 44.3, sx: -5.9, sy: 119.0 },
       k2: { url: emak_k2, w: 87, h: 196, ax: 36.9, sx: -5.9, sy: 120.1 },
       k3: { url: emak_k3, w: 122, h: 196, ax: 44.6, sx: -5.9, sy: 119.4 },
+      kaki: { url: emak_kaki, w: 33, h: 36, ax: 5.0 },
       lengan: { url: emak_lengan, w: 32, h: 89, ax: 13.2, ay: 8.9 },
       lenganB: { url: emak_lenganB, w: 81, h: 129, ax: 16.0, ay: 11.1 },
     },
@@ -1071,6 +1135,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: pakrt_k1, w: 112, h: 220, ax: 38.1, sx: -6.6, sy: 125.5 },
       k2: { url: pakrt_k2, w: 137, h: 220, ax: 58.9, sx: -6.6, sy: 125.5 },
       k3: { url: pakrt_k3, w: 121, h: 219, ax: 58.2, sx: -6.6, sy: 124.2 },
+      kaki: { url: pakrt_kaki, w: 49, h: 37, ax: 13.4 },
       lengan: { url: pakrt_lengan, w: 41, h: 128, ax: 18.6, ay: 13.4 },
       lenganB: { url: pakrt_lenganB, w: 43, h: 117, ax: 21.2, ay: 13.0 },
     },
@@ -1087,6 +1152,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: bocah_k1, w: 73, h: 173, ax: 34.1, sx: -5.2, sy: 92.2 },
       k2: { url: bocah_k2, w: 104, h: 173, ax: 44.1, sx: -5.2, sy: 91.8 },
       k3: { url: bocah_k3, w: 82, h: 173, ax: 38.2, sx: -5.2, sy: 91.8 },
+      kaki: { url: bocah_kaki, w: 30, h: 25, ax: 5.2 },
       lengan: { url: bocah_lengan, w: 27, h: 60, ax: 9.9, ay: 7.0 },
       lenganB: { url: bocah_lenganB, w: 39, h: 103, ax: 9.7, ay: 10.2 },
     },
@@ -1099,6 +1165,7 @@ export const ART: Partial<Record<string, Art>> = {
       pukul: { url: jamu_pukul, w: 118, h: 198, ax: 61.6 },
       balik: { url: jamu_balik, w: 139, h: 197, ax: 65.9 },
       kena: { url: jamu_kena, w: 182, h: 199, ax: 115.9 },
+      kaki: { url: jamu_kaki, w: 41, h: 36, ax: 5.8 },
     },
   },
   pocong: {
@@ -1127,6 +1194,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: bakso_k1, w: 128, h: 225, ax: 51.1, sx: -6.8, sy: 141.3 },
       k2: { url: bakso_k2, w: 103, h: 225, ax: 42.0, sx: -6.8, sy: 141.7 },
       k3: { url: bakso_k3, w: 145, h: 225, ax: 51.6, sx: -6.8, sy: 141.7 },
+      kaki: { url: bakso_kaki, w: 36, h: 37, ax: 9.1 },
       lengan: { url: bakso_lengan, w: 37, h: 105, ax: 15.6, ay: 10.7 },
       lenganB: { url: bakso_lenganB, w: 92, h: 142, ax: 21.0, ay: 12.6 },
     },
@@ -1143,6 +1211,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: ustaz_k1, w: 110, h: 215, ax: 51.3, sx: -6.5, sy: 139.8 },
       k2: { url: ustaz_k2, w: 64, h: 217, ax: 28.3, sx: -6.5, sy: 141.8 },
       k3: { url: ustaz_k3, w: 125, h: 216, ax: 51.8, sx: -6.5, sy: 140.5 },
+      kaki: { url: ustaz_kaki, w: 41, h: 36, ax: 7.4 },
       lengan: { url: ustaz_lengan, w: 27, h: 96, ax: 11.0, ay: 6.5 },
       lenganB: { url: ustaz_lenganB, w: 30, h: 150, ax: 16.8, ay: 9.9 },
     },
@@ -1159,6 +1228,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: silat_k1, w: 116, h: 228, ax: 51.4, sx: -6.8, sy: 145.8 },
       k2: { url: silat_k2, w: 74, h: 232, ax: 33.7, sx: -7.0, sy: 150.4 },
       k3: { url: silat_k3, w: 134, h: 229, ax: 50.5, sx: -6.9, sy: 146.8 },
+      kaki: { url: silat_kaki, w: 38, h: 38, ax: 6.7 },
       lengan: { url: silat_lengan, w: 31, h: 106, ax: 11.4, ay: 9.4 },
       lenganB: { url: silat_lenganB, w: 30, h: 101, ax: 17.1, ay: 9.7 },
     },
@@ -1185,6 +1255,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: sate_k1, w: 127, h: 229, ax: 49.5, sx: -6.9, sy: 146.2 },
       k2: { url: sate_k2, w: 101, h: 229, ax: 41.5, sx: -6.9, sy: 146.6 },
       k3: { url: sate_k3, w: 143, h: 229, ax: 48.5, sx: -6.9, sy: 146.6 },
+      kaki: { url: sate_kaki, w: 36, h: 40, ax: 6.5 },
       lengan: { url: sate_lengan, w: 32, h: 107, ax: 10.9, ay: 9.3 },
       lenganB: { url: sate_lenganB, w: 94, h: 148, ax: 18.9, ay: 12.1 },
     },
@@ -1201,6 +1272,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: samurai_k1, w: 133, h: 236, ax: 58.3, sx: -7.1, sy: 153.0 },
       k2: { url: samurai_k2, w: 123, h: 238, ax: 55.9, sx: -7.1, sy: 155.2 },
       k3: { url: samurai_k3, w: 154, h: 236, ax: 60.0, sx: -7.1, sy: 153.7 },
+      kaki: { url: samurai_kaki, w: 42, h: 41, ax: 27.6 },
       lengan: { url: samurai_lengan, w: 40, h: 113, ax: 14.3, ay: 13.4 },
       lenganB: { url: samurai_lenganB, w: 126, h: 145, ax: 31.9, ay: 15.0 },
     },
@@ -1217,6 +1289,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: ninja_k1, w: 122, h: 221, ax: 53.0, sx: -6.6, sy: 143.5 },
       k2: { url: ninja_k2, w: 109, h: 223, ax: 56.6, sx: -6.7, sy: 144.9 },
       k3: { url: ninja_k3, w: 137, h: 222, ax: 50.7, sx: -6.7, sy: 144.2 },
+      kaki: { url: ninja_kaki, w: 37, h: 37, ax: 23.2 },
       lengan: { url: ninja_lengan, w: 32, h: 99, ax: 10.5, ay: 8.8 },
       lenganB: { url: ninja_lenganB, w: 103, h: 122, ax: 24.0, ay: 10.0 },
     },
@@ -1233,6 +1306,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: miko_k1, w: 130, h: 239, ax: 59.4, sx: -7.2, sy: 157.5 },
       k2: { url: miko_k2, w: 88, h: 241, ax: 42.6, sx: -7.2, sy: 159.4 },
       k3: { url: miko_k3, w: 141, h: 239, ax: 53.2, sx: -7.2, sy: 157.9 },
+      kaki: { url: miko_kaki, w: 40, h: 41, ax: 8.8 },
       lengan: { url: miko_lengan, w: 43, h: 107, ax: 14.4, ay: 9.0 },
       lenganB: { url: miko_lenganB, w: 178, h: 135, ax: 80.2, ay: 10.5 },
     },
@@ -1249,6 +1323,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: sumo_k1, w: 134, h: 250, ax: 54.1, sx: -7.5, sy: 159.9 },
       k2: { url: sumo_k2, w: 111, h: 250, ax: 47.2, sx: -7.5, sy: 159.9 },
       k3: { url: sumo_k3, w: 153, h: 251, ax: 54.7, sx: -7.5, sy: 161.4 },
+      kaki: { url: sumo_kaki, w: 44, h: 43, ax: 27.7 },
       lengan: { url: sumo_lengan, w: 38, h: 121, ax: 12.9, ay: 12.0 },
       lenganB: { url: sumo_lenganB, w: 45, h: 121, ax: 24.5, ay: 13.9 },
     },
@@ -1265,6 +1340,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: ksatria_k1, w: 141, h: 260, ax: 69.4, sx: -7.8, sy: 163.0 },
       k2: { url: ksatria_k2, w: 109, h: 263, ax: 62.5, sx: -7.9, sy: 165.7 },
       k3: { url: ksatria_k3, w: 160, h: 261, ax: 69.6, sx: -7.8, sy: 164.2 },
+      kaki: { url: ksatria_kaki, w: 45, h: 41, ax: 8.7 },
       lengan: { url: ksatria_lengan, w: 44, h: 114, ax: 16.0, ay: 14.1 },
       lenganB: { url: ksatria_lenganB, w: 133, h: 165, ax: 32.4, ay: 17.3 },
     },
@@ -1281,6 +1357,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: pemanah_k1, w: 121, h: 232, ax: 55.7, sx: -7.0, sy: 156.0 },
       k2: { url: pemanah_k2, w: 85, h: 236, ax: 47.2, sx: -7.1, sy: 159.6 },
       k3: { url: pemanah_k3, w: 139, h: 233, ax: 55.3, sx: -7.0, sy: 156.7 },
+      kaki: { url: pemanah_kaki, w: 36, h: 37, ax: 5.6 },
       lengan: { url: pemanah_lengan, w: 32, h: 109, ax: 11.9, ay: 9.8 },
       lenganB: { url: pemanah_lenganB, w: 173, h: 124, ax: 77.4, ay: 11.3 },
     },
@@ -1297,6 +1374,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: alkemis_k1, w: 125, h: 233, ax: 53.2, sx: -7.0, sy: 148.9 },
       k2: { url: alkemis_k2, w: 102, h: 233, ax: 43.9, sx: -7.0, sy: 148.9 },
       k3: { url: alkemis_k3, w: 141, h: 232, ax: 49.6, sx: -7.0, sy: 148.6 },
+      kaki: { url: alkemis_kaki, w: 37, h: 36, ax: 7.9 },
       lengan: { url: alkemis_lengan, w: 32, h: 109, ax: 10.8, ay: 7.8 },
       lenganB: { url: alkemis_lenganB, w: 73, h: 137, ax: 18.0, ay: 10.3 },
     },
@@ -1313,6 +1391,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: pemburu_k1, w: 129, h: 236, ax: 53.6, sx: -7.1, sy: 156.4 },
       k2: { url: pemburu_k2, w: 110, h: 237, ax: 46.5, sx: -7.1, sy: 156.7 },
       k3: { url: pemburu_k3, w: 149, h: 236, ax: 53.8, sx: -7.1, sy: 155.6 },
+      kaki: { url: pemburu_kaki, w: 43, h: 41, ax: 9.0 },
       lengan: { url: pemburu_lengan, w: 35, h: 110, ax: 11.6, ay: 9.6 },
       lenganB: { url: pemburu_lenganB, w: 91, h: 164, ax: 36.5, ay: 13.6 },
     },
@@ -1329,6 +1408,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: tuyul_k1, w: 77, h: 145, ax: 33.1, sx: -4.4, sy: 95.1 },
       k2: { url: tuyul_k2, w: 61, h: 146, ax: 28.6, sx: -4.4, sy: 95.8 },
       k3: { url: tuyul_k3, w: 88, h: 146, ax: 33.5, sx: -4.4, sy: 95.8 },
+      kaki: { url: tuyul_kaki, w: 24, h: 25, ax: 14.9 },
       lengan: { url: tuyul_lengan, w: 18, h: 67, ax: 5.2, ay: 5.3 },
       lenganB: { url: tuyul_lenganB, w: 34, h: 94, ax: 14.7, ay: 6.5 },
     },
@@ -1345,6 +1425,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: gende_k1, w: 173, h: 312, ax: 87.5, sx: -9.4, sy: 214.2 },
       k2: { url: gende_k2, w: 126, h: 316, ax: 71.1, sx: -9.5, sy: 217.5 },
       k3: { url: gende_k3, w: 193, h: 315, ax: 84.6, sx: -9.4, sy: 216.6 },
+      kaki: { url: gende_kaki, w: 75, h: 55, ax: 18.1 },
       lengan: { url: gende_lengan, w: 58, h: 159, ax: 18.6, ay: 18.0 },
       lenganB: { url: gende_lenganB, w: 150, h: 204, ax: 49.0, ay: 21.6 },
     },
@@ -1391,6 +1472,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: wewe_k1, w: 131, h: 243, ax: 57.3, sx: -7.3, sy: 164.3 },
       k2: { url: wewe_k2, w: 108, h: 244, ax: 50.2, sx: -7.3, sy: 165.9 },
       k3: { url: wewe_k3, w: 151, h: 243, ax: 57.6, sx: -7.3, sy: 165.1 },
+      kaki: { url: wewe_kaki, w: 41, h: 42, ax: 27.1 },
       lengan: { url: wewe_lengan, w: 35, h: 123, ax: 13.4, ay: 11.5 },
       lenganB: { url: wewe_lenganB, w: 114, h: 173, ax: 34.7, ay: 12.8 },
     },
@@ -1421,6 +1503,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: oni_k1, w: 173, h: 316, ax: 76.6, sx: -9.5, sy: 204.3 },
       k2: { url: oni_k2, w: 145, h: 319, ax: 66.7, sx: -9.6, sy: 208.1 },
       k3: { url: oni_k3, w: 195, h: 317, ax: 75.8, sx: -9.5, sy: 205.7 },
+      kaki: { url: oni_kaki, w: 59, h: 56, ax: 37.4 },
       lengan: { url: oni_lengan, w: 53, h: 149, ax: 16.3, ay: 16.3 },
       lenganB: { url: oni_lenganB, w: 145, h: 192, ax: 40.5, ay: 19.2 },
     },
@@ -1437,6 +1520,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: kitsune_k1, w: 146, h: 239, ax: 99.7, sx: -7.2, sy: 149.8 },
       k2: { url: kitsune_k2, w: 124, h: 241, ax: 94.3, sx: -7.2, sy: 151.9 },
       k3: { url: kitsune_k3, w: 172, h: 238, ax: 100.4, sx: -7.2, sy: 149.1 },
+      kaki: { url: kitsune_kaki, w: 36, h: 40, ax: 3.3 },
       lengan: { url: kitsune_lengan, w: 31, h: 101, ax: 6.2, ay: 6.4 },
       lenganB: { url: kitsune_lenganB, w: 76, h: 134, ax: 24.4, ay: 7.6 },
     },
@@ -1469,6 +1553,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: kappa_k1, w: 109, h: 196, ax: 45.9, sx: -5.9, sy: 125.1 },
       k2: { url: kappa_k2, w: 89, h: 197, ax: 38.6, sx: -5.9, sy: 125.7 },
       k3: { url: kappa_k3, w: 123, h: 192, ax: 45.1, sx: -5.8, sy: 121.5 },
+      kaki: { url: kappa_kaki, w: 34, h: 31, ax: 5.7 },
       lengan: { url: kappa_lengan, w: 28, h: 96, ax: 8.3, ay: 7.9 },
       lenganB: { url: kappa_lenganB, w: 85, h: 132, ax: 18.7, ay: 9.8 },
     },
@@ -1485,6 +1570,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: vampir_k1, w: 136, h: 233, ax: 77.2, sx: -7.0, sy: 148.9 },
       k2: { url: vampir_k2, w: 103, h: 238, ax: 67.9, sx: -7.1, sy: 153.2 },
       k3: { url: vampir_k3, w: 153, h: 233, ax: 73.4, sx: -7.0, sy: 148.9 },
+      kaki: { url: vampir_kaki, w: 47, h: 43, ax: 6.9 },
       lengan: { url: vampir_lengan, w: 26, h: 115, ax: 7.2, ay: 6.1 },
       lenganB: { url: vampir_lenganB, w: 33, h: 117, ax: 15.8, ay: 8.2 },
     },
@@ -1501,6 +1587,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: serigala_k1, w: 164, h: 282, ax: 63.5, sx: -8.5, sy: 201.4 },
       k2: { url: serigala_k2, w: 148, h: 284, ax: 48.4, sx: -8.5, sy: 203.2 },
       k3: { url: serigala_k3, w: 170, h: 283, ax: 63.7, sx: -8.5, sy: 202.3 },
+      kaki: { url: serigala_kaki, w: 43, h: 49, ax: 20.1 },
       lengan: { url: serigala_lengan, w: 58, h: 176, ax: 18.1, ay: 18.8 },
       lenganB: { url: serigala_lenganB, w: 78, h: 175, ax: 40.3, ay: 21.2 },
     },
@@ -1517,6 +1604,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: penyihir_k1, w: 128, h: 240, ax: 65.0, sx: -7.2, sy: 150.8 },
       k2: { url: penyihir_k2, w: 126, h: 242, ax: 62.8, sx: -7.2, sy: 152.2 },
       k3: { url: penyihir_k3, w: 145, h: 241, ax: 67.0, sx: -7.2, sy: 151.5 },
+      kaki: { url: penyihir_kaki, w: 41, h: 41, ax: 8.8 },
       lengan: { url: penyihir_lengan, w: 33, h: 108, ax: 8.2, ay: 8.0 },
       lenganB: { url: penyihir_lenganB, w: 131, h: 143, ax: 60.2, ay: 9.0 },
     },
@@ -1533,6 +1621,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: tengkorak_k1, w: 115, h: 232, ax: 54.4, sx: -7.0, sy: 159.1 },
       k2: { url: tengkorak_k2, w: 90, h: 235, ax: 47.8, sx: -7.1, sy: 162.4 },
       k3: { url: tengkorak_k3, w: 131, h: 232, ax: 51.2, sx: -6.9, sy: 158.7 },
+      kaki: { url: tengkorak_kaki, w: 43, h: 41, ax: 4.4 },
       lengan: { url: tengkorak_lengan, w: 26, h: 107, ax: 6.4, ay: 6.5 },
       lenganB: { url: tengkorak_lenganB, w: 157, h: 111, ax: 70.8, ay: 6.5 },
     },
@@ -1545,6 +1634,7 @@ export const ART: Partial<Record<string, Art>> = {
       pukul: { url: sumpit_pukul, w: 258, h: 205, ax: 60.8 },
       balik: { url: sumpit_balik, w: 118, h: 226, ax: 61.2 },
       kena: { url: sumpit_kena, w: 124, h: 218, ax: 64.7 },
+      kaki: { url: sumpit_kaki, w: 46, h: 38, ax: 4.8 },
     },
   },
   dalang: {
@@ -1555,6 +1645,7 @@ export const ART: Partial<Record<string, Art>> = {
       pukul: { url: dalang_pukul, w: 237, h: 181, ax: 54.8 },
       balik: { url: dalang_balik, w: 94, h: 196, ax: 54.8 },
       kena: { url: dalang_kena, w: 160, h: 193, ax: 92.4 },
+      kaki: { url: dalang_kaki, w: 48, h: 37, ax: 11.1 },
     },
   },
   dawet: {
@@ -1565,6 +1656,7 @@ export const ART: Partial<Record<string, Art>> = {
       pukul: { url: dawet_pukul, w: 215, h: 204, ax: 78.2 },
       balik: { url: dawet_balik, w: 153, h: 206, ax: 76.1 },
       kena: { url: dawet_kena, w: 144, h: 204, ax: 92.4 },
+      kaki: { url: dawet_kaki, w: 54, h: 38, ax: 9.5 },
     },
   },
   jerangkong: {
@@ -1575,6 +1667,7 @@ export const ART: Partial<Record<string, Art>> = {
       pukul: { url: jerangkong_pukul, w: 273, h: 198, ax: 71.9 },
       balik: { url: jerangkong_balik, w: 183, h: 186, ax: 72.3 },
       kena: { url: jerangkong_kena, w: 160, h: 211, ax: 119.2 },
+      kaki: { url: jerangkong_kaki, w: 39, h: 40, ax: 6.3 },
     },
   },
   kuyang: {
@@ -1613,6 +1706,7 @@ export const ART: Partial<Record<string, Art>> = {
       pukul: { url: layangan_pukul, w: 224, h: 160, ax: 48.7 },
       balik: { url: layangan_balik, w: 136, h: 161, ax: 42.1 },
       kena: { url: layangan_kena, w: 136, h: 196, ax: 108.4 },
+      kaki: { url: layangan_kaki, w: 35, h: 34, ax: 3.0 },
     },
   },
   gayung: {
@@ -1623,6 +1717,7 @@ export const ART: Partial<Record<string, Art>> = {
       pukul: { url: gayung_pukul, w: 212, h: 174, ax: 47.2 },
       balik: { url: gayung_balik, w: 126, h: 177, ax: 47.6 },
       kena: { url: gayung_kena, w: 160, h: 192, ax: 92.3 },
+      kaki: { url: gayung_kaki, w: 47, h: 35, ax: 11.7 },
     },
   },
   tombak: {
@@ -1633,6 +1728,7 @@ export const ART: Partial<Record<string, Art>> = {
       pukul: { url: tombak_pukul, w: 288, h: 161, ax: 63.4 },
       balik: { url: tombak_balik, w: 171, h: 187, ax: 64.3 },
       kena: { url: tombak_kena, w: 121, h: 177, ax: 78.7 },
+      kaki: { url: tombak_kaki, w: 46, h: 47, ax: 8.0 },
     },
   },
   leak: {
@@ -1643,6 +1739,7 @@ export const ART: Partial<Record<string, Art>> = {
       pukul: { url: leak_pukul, w: 267, h: 175, ax: 73.0 },
       balik: { url: leak_balik, w: 156, h: 171, ax: 87.0 },
       kena: { url: leak_kena, w: 178, h: 201, ax: 140.9 },
+      kaki: { url: leak_kaki, w: 42, h: 40, ax: 10.3 },
     },
   },
   bedug: {
@@ -1653,6 +1750,7 @@ export const ART: Partial<Record<string, Art>> = {
       pukul: { url: bedug_pukul, w: 197, h: 215, ax: 73.0 },
       balik: { url: bedug_balik, w: 155, h: 222, ax: 72.5 },
       kena: { url: bedug_kena, w: 181, h: 214, ax: 95.9 },
+      kaki: { url: bedug_kaki, w: 60, h: 42, ax: 13.8 },
     },
   },
   suster: {
@@ -1687,6 +1785,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_bakso_jamu_k1, w: 117, h: 245, ax: 56.0, sx: -7.4, sy: 153.9 },
       k2: { url: fusi_bakso_jamu_k2, w: 116, h: 247, ax: 56.0, sx: -7.4, sy: 155.3 },
       k3: { url: fusi_bakso_jamu_k3, w: 135, h: 245, ax: 56.6, sx: -7.4, sy: 153.9 },
+      kaki: { url: fusi_bakso_jamu_kaki, w: 46, h: 40, ax: 9.7 },
       lengan: { url: fusi_bakso_jamu_lengan, w: 36, h: 117, ax: 6.8, ay: 7.0 },
       lenganB: { url: fusi_bakso_jamu_lenganB, w: 121, h: 158, ax: 44.2, ay: 11.0 },
     },
@@ -1703,6 +1802,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_bakso_sate_k1, w: 150, h: 223, ax: 61.0, sx: -6.7, sy: 139.7 },
       k2: { url: fusi_bakso_sate_k2, w: 133, h: 223, ax: 60.4, sx: -6.7, sy: 139.7 },
       k3: { url: fusi_bakso_sate_k3, w: 167, h: 223, ax: 60.8, sx: -6.7, sy: 139.7 },
+      kaki: { url: fusi_bakso_sate_kaki, w: 38, h: 41, ax: 5.5 },
       lengan: { url: fusi_bakso_sate_lengan, w: 37, h: 103, ax: 15.4, ay: 10.8 },
       lenganB: { url: fusi_bakso_sate_lenganB, w: 107, h: 149, ax: 26.3, ay: 12.8 },
     },
@@ -1719,6 +1819,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_emak_hansip_k1, w: 139, h: 236, ax: 56.6, sx: -7.1, sy: 144.1 },
       k2: { url: fusi_emak_hansip_k2, w: 134, h: 237, ax: 56.0, sx: -7.1, sy: 145.1 },
       k3: { url: fusi_emak_hansip_k3, w: 153, h: 237, ax: 58.5, sx: -7.1, sy: 144.6 },
+      kaki: { url: fusi_emak_hansip_kaki, w: 42, h: 42, ax: 6.2 },
       lengan: { url: fusi_emak_hansip_lengan, w: 50, h: 177, ax: 18.4, ay: 14.4 },
       lenganB: { url: fusi_emak_hansip_lenganB, w: 71, h: 154, ax: 15.4, ay: 14.2 },
     },
@@ -1735,6 +1836,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_bocah_emak_k1, w: 128, h: 231, ax: 51.6, sx: -6.9, sy: 141.1 },
       k2: { url: fusi_bocah_emak_k2, w: 103, h: 232, ax: 42.4, sx: -7.0, sy: 142.1 },
       k3: { url: fusi_bocah_emak_k3, w: 144, h: 231, ax: 51.8, sx: -6.9, sy: 141.1 },
+      kaki: { url: fusi_bocah_emak_kaki, w: 36, h: 38, ax: 6.1 },
       lengan: { url: fusi_bocah_emak_lengan, w: 38, h: 104, ax: 15.5, ay: 10.7 },
       lenganB: { url: fusi_bocah_emak_lenganB, w: 86, h: 162, ax: 19.4, ay: 13.3 },
     },
@@ -1751,6 +1853,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_emak_ninja_k1, w: 132, h: 236, ax: 53.3, sx: -7.1, sy: 144.1 },
       k2: { url: fusi_emak_ninja_k2, w: 109, h: 237, ax: 46.6, sx: -7.1, sy: 144.8 },
       k3: { url: fusi_emak_ninja_k3, w: 147, h: 236, ax: 51.7, sx: -7.1, sy: 144.1 },
+      kaki: { url: fusi_emak_ninja_kaki, w: 37, h: 38, ax: 6.4 },
       lengan: { url: fusi_emak_ninja_lengan, w: 55, h: 107, ax: 32.0, ay: 11.8 },
       lenganB: { url: fusi_emak_ninja_lenganB, w: 125, h: 137, ax: 52.7, ay: 13.2 },
     },
@@ -1767,6 +1870,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_emak_pakrt_k1, w: 124, h: 225, ax: 51.6, sx: -6.7, sy: 137.0 },
       k2: { url: fusi_emak_pakrt_k2, w: 100, h: 226, ax: 42.5, sx: -6.8, sy: 138.0 },
       k3: { url: fusi_emak_pakrt_k3, w: 140, h: 225, ax: 51.1, sx: -6.7, sy: 137.0 },
+      kaki: { url: fusi_emak_pakrt_kaki, w: 36, h: 38, ax: 5.8 },
       lengan: { url: fusi_emak_pakrt_lengan, w: 36, h: 101, ax: 15.1, ay: 10.2 },
       lenganB: { url: fusi_emak_pakrt_lenganB, w: 92, h: 148, ax: 17.9, ay: 12.6 },
     },
@@ -1783,6 +1887,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_emak_silat_k1, w: 119, h: 216, ax: 49.3, sx: -6.5, sy: 131.9 },
       k2: { url: fusi_emak_silat_k2, w: 96, h: 217, ax: 40.3, sx: -6.5, sy: 132.5 },
       k3: { url: fusi_emak_silat_k3, w: 135, h: 216, ax: 49.1, sx: -6.5, sy: 131.9 },
+      kaki: { url: fusi_emak_silat_kaki, w: 35, h: 38, ax: 5.3 },
       lengan: { url: fusi_emak_silat_lengan, w: 34, h: 95, ax: 14.3, ay: 9.8 },
       lenganB: { url: fusi_emak_silat_lenganB, w: 96, h: 130, ax: 22.9, ay: 11.8 },
     },
@@ -1799,6 +1904,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_emak_ustaz_k1, w: 120, h: 217, ax: 45.1, sx: -6.5, sy: 132.0 },
       k2: { url: fusi_emak_ustaz_k2, w: 100, h: 217, ax: 40.0, sx: -6.5, sy: 132.3 },
       k3: { url: fusi_emak_ustaz_k3, w: 135, h: 217, ax: 44.8, sx: -6.5, sy: 132.3 },
+      kaki: { url: fusi_emak_ustaz_kaki, w: 35, h: 38, ax: 5.4 },
       lengan: { url: fusi_emak_ustaz_lengan, w: 35, h: 98, ax: 14.7, ay: 10.1 },
       lenganB: { url: fusi_emak_ustaz_lenganB, w: 141, h: 146, ax: 69.7, ay: 12.4 },
     },
@@ -1811,6 +1917,7 @@ export const ART: Partial<Record<string, Art>> = {
       pukul: { url: fusi_jamu_silat_pukul, w: 160, h: 215, ax: 32.2 },
       balik: { url: fusi_jamu_silat_balik, w: 154, h: 224, ax: 72.6 },
       kena: { url: fusi_jamu_silat_kena, w: 193, h: 214, ax: 122.1 },
+      kaki: { url: fusi_jamu_silat_kaki, w: 41, h: 39, ax: 7.1 },
     },
   },
   fusi_kunti_sundel: {
@@ -1855,6 +1962,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_ninja_samurai_k1, w: 140, h: 240, ax: 66.8, sx: -7.2, sy: 156.0 },
       k2: { url: fusi_ninja_samurai_k2, w: 127, h: 241, ax: 67.6, sx: -7.2, sy: 156.3 },
       k3: { url: fusi_ninja_samurai_k3, w: 165, h: 241, ax: 70.4, sx: -7.2, sy: 156.7 },
+      kaki: { url: fusi_ninja_samurai_kaki, w: 38, h: 41, ax: 7.0 },
       lengan: { url: fusi_ninja_samurai_lengan, w: 41, h: 112, ax: 15.3, ay: 13.6 },
       lenganB: { url: fusi_ninja_samurai_lenganB, w: 123, h: 144, ax: 32.9, ay: 15.6 },
     },
@@ -1871,6 +1979,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_alkemis_hansip_k1, w: 132, h: 245, ax: 58.5, sx: -7.4, sy: 154.4 },
       k2: { url: fusi_alkemis_hansip_k2, w: 107, h: 246, ax: 50.6, sx: -7.4, sy: 154.8 },
       k3: { url: fusi_alkemis_hansip_k3, w: 149, h: 245, ax: 57.4, sx: -7.4, sy: 154.4 },
+      kaki: { url: fusi_alkemis_hansip_kaki, w: 44, h: 44, ax: 8.6 },
       lengan: { url: fusi_alkemis_hansip_lengan, w: 39, h: 109, ax: 15.9, ay: 11.1 },
       lenganB: { url: fusi_alkemis_hansip_lenganB, w: 105, h: 155, ax: 24.8, ay: 13.7 },
     },
@@ -1887,6 +1996,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_bocah_hansip_k1, w: 140, h: 264, ax: 60.3, sx: -7.9, sy: 166.2 },
       k2: { url: fusi_bocah_hansip_k2, w: 115, h: 265, ax: 52.8, sx: -7.9, sy: 166.9 },
       k3: { url: fusi_bocah_hansip_k3, w: 158, h: 264, ax: 57.2, sx: -7.9, sy: 166.5 },
+      kaki: { url: fusi_bocah_hansip_kaki, w: 44, h: 42, ax: 8.8 },
       lengan: { url: fusi_bocah_hansip_lengan, w: 39, h: 117, ax: 14.9, ay: 11.3 },
       lenganB: { url: fusi_bocah_hansip_lenganB, w: 86, h: 175, ax: 22.5, ay: 14.4 },
     },
@@ -1903,6 +2013,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_hansip_ksatria_k1, w: 133, h: 258, ax: 58.5, sx: -7.7, sy: 162.4 },
       k2: { url: fusi_hansip_ksatria_k2, w: 99, h: 261, ax: 50.5, sx: -7.8, sy: 165.7 },
       k3: { url: fusi_hansip_ksatria_k3, w: 149, h: 259, ax: 57.5, sx: -7.8, sy: 163.2 },
+      kaki: { url: fusi_hansip_ksatria_kaki, w: 45, h: 43, ax: 8.8 },
       lengan: { url: fusi_hansip_ksatria_lengan, w: 43, h: 111, ax: 15.6, ay: 14.0 },
       lenganB: { url: fusi_hansip_ksatria_lenganB, w: 130, h: 161, ax: 31.9, ay: 17.1 },
     },
@@ -1919,6 +2030,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_hansip_miko_k1, w: 131, h: 242, ax: 57.8, sx: -7.3, sy: 152.3 },
       k2: { url: fusi_hansip_miko_k2, w: 105, h: 242, ax: 50.5, sx: -7.3, sy: 152.6 },
       k3: { url: fusi_hansip_miko_k3, w: 147, h: 242, ax: 57.5, sx: -7.3, sy: 152.3 },
+      kaki: { url: fusi_hansip_miko_kaki, w: 44, h: 43, ax: 11.5 },
       lengan: { url: fusi_hansip_miko_lengan, w: 35, h: 104, ax: 15.8, ay: 11.0 },
       lenganB: { url: fusi_hansip_miko_lenganB, w: 171, h: 136, ax: 73.7, ay: 12.8 },
     },
@@ -1935,6 +2047,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_hansip_ninja_k1, w: 141, h: 261, ax: 61.6, sx: -7.8, sy: 164.5 },
       k2: { url: fusi_hansip_ninja_k2, w: 127, h: 261, ax: 66.2, sx: -7.8, sy: 164.8 },
       k3: { url: fusi_hansip_ninja_k3, w: 159, h: 261, ax: 60.4, sx: -7.8, sy: 164.8 },
+      kaki: { url: fusi_hansip_ninja_kaki, w: 44, h: 43, ax: 8.7 },
       lengan: { url: fusi_hansip_ninja_lengan, w: 39, h: 112, ax: 15.1, ay: 11.9 },
       lenganB: { url: fusi_hansip_ninja_lenganB, w: 117, h: 138, ax: 25.6, ay: 13.4 },
     },
@@ -1951,6 +2064,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_hansip_pemanah_k1, w: 141, h: 261, ax: 59.1, sx: -7.8, sy: 164.4 },
       k2: { url: fusi_hansip_pemanah_k2, w: 122, h: 261, ax: 59.3, sx: -7.8, sy: 164.4 },
       k3: { url: fusi_hansip_pemanah_k3, w: 158, h: 261, ax: 57.7, sx: -7.8, sy: 164.1 },
+      kaki: { url: fusi_hansip_pemanah_kaki, w: 45, h: 44, ax: 8.6 },
       lengan: { url: fusi_hansip_pemanah_lengan, w: 70, h: 149, ax: 38.1, ay: 13.4 },
       lenganB: { url: fusi_hansip_pemanah_lenganB, w: 176, h: 123, ax: 77.2, ay: 13.0 },
     },
@@ -1967,6 +2081,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_hansip_samurai_k1, w: 143, h: 261, ax: 60.9, sx: -7.8, sy: 164.5 },
       k2: { url: fusi_hansip_samurai_k2, w: 125, h: 261, ax: 58.8, sx: -7.8, sy: 164.8 },
       k3: { url: fusi_hansip_samurai_k3, w: 166, h: 261, ax: 62.8, sx: -7.8, sy: 164.8 },
+      kaki: { url: fusi_hansip_samurai_kaki, w: 44, h: 43, ax: 8.7 },
       lengan: { url: fusi_hansip_samurai_lengan, w: 43, h: 120, ax: 15.1, ay: 14.4 },
       lenganB: { url: fusi_hansip_samurai_lenganB, w: 133, h: 154, ax: 33.5, ay: 16.1 },
     },
@@ -1983,6 +2098,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_hansip_silat_k1, w: 134, h: 252, ax: 58.2, sx: -7.6, sy: 158.6 },
       k2: { url: fusi_hansip_silat_k2, w: 108, h: 253, ax: 49.5, sx: -7.6, sy: 159.4 },
       k3: { url: fusi_hansip_silat_k3, w: 151, h: 252, ax: 56.2, sx: -7.6, sy: 158.6 },
+      kaki: { url: fusi_hansip_silat_kaki, w: 42, h: 42, ax: 8.0 },
       lengan: { url: fusi_hansip_silat_lengan, w: 38, h: 107, ax: 15.7, ay: 11.3 },
       lenganB: { url: fusi_hansip_silat_lenganB, w: 102, h: 147, ax: 23.7, ay: 13.0 },
     },
@@ -1999,6 +2115,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_hansip_sumo_k1, w: 137, h: 252, ax: 59.6, sx: -7.6, sy: 158.7 },
       k2: { url: fusi_hansip_sumo_k2, w: 110, h: 252, ax: 49.8, sx: -7.6, sy: 159.1 },
       k3: { url: fusi_hansip_sumo_k3, w: 154, h: 252, ax: 59.0, sx: -7.6, sy: 159.1 },
+      kaki: { url: fusi_hansip_sumo_kaki, w: 44, h: 43, ax: 9.8 },
       lengan: { url: fusi_hansip_sumo_lengan, w: 37, h: 119, ax: 12.8, ay: 11.5 },
       lenganB: { url: fusi_hansip_sumo_lenganB, w: 102, h: 149, ax: 26.0, ay: 14.4 },
     },
@@ -2015,6 +2132,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_hansip_ustaz_k1, w: 133, h: 240, ax: 59.0, sx: -7.2, sy: 151.4 },
       k2: { url: fusi_hansip_ustaz_k2, w: 109, h: 241, ax: 51.2, sx: -7.2, sy: 152.5 },
       k3: { url: fusi_hansip_ustaz_k3, w: 149, h: 241, ax: 58.1, sx: -7.2, sy: 151.7 },
+      kaki: { url: fusi_hansip_ustaz_kaki, w: 42, h: 42, ax: 8.8 },
       lengan: { url: fusi_hansip_ustaz_lengan, w: 41, h: 116, ax: 14.4, ay: 12.1 },
       lenganB: { url: fusi_hansip_ustaz_lenganB, w: 108, h: 173, ax: 30.4, ay: 14.7 },
     },
@@ -2031,6 +2149,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_serigala_vampir_k1, w: 190, h: 301, ax: 82.1, sx: -9.0, sy: 215.3 },
       k2: { url: fusi_serigala_vampir_k2, w: 181, h: 302, ax: 73.0, sx: -9.1, sy: 216.2 },
       k3: { url: fusi_serigala_vampir_k3, w: 217, h: 302, ax: 83.7, sx: -9.1, sy: 216.2 },
+      kaki: { url: fusi_serigala_vampir_kaki, w: 45, h: 53, ax: 18.8 },
       lengan: { url: fusi_serigala_vampir_lengan, w: 53, h: 160, ax: 17.3, ay: 17.4 },
       lenganB: { url: fusi_serigala_vampir_lenganB, w: 67, h: 187, ax: 34.6, ay: 19.9 },
     },
@@ -2047,6 +2166,7 @@ export const ART: Partial<Record<string, Art>> = {
       k1: { url: fusi_silat_ustaz_k1, w: 126, h: 240, ax: 63.5, sx: -7.2, sy: 153.4 },
       k2: { url: fusi_silat_ustaz_k2, w: 72, h: 257, ax: 32.6, sx: -7.7, sy: 170.3 },
       k3: { url: fusi_silat_ustaz_k3, w: 135, h: 253, ax: 53.8, sx: -7.6, sy: 166.9 },
+      kaki: { url: fusi_silat_ustaz_kaki, w: 28, h: 42, ax: 19.5 },
       lengan: { url: fusi_silat_ustaz_lengan, w: 32, h: 123, ax: 9.2, ay: 8.1 },
       lenganB: { url: fusi_silat_ustaz_lenganB, w: 102, h: 157, ax: 27.5, ay: 9.0 },
     },
@@ -2059,6 +2179,7 @@ export const ART: Partial<Record<string, Art>> = {
       pukul: { url: wujud_jamu_jagoan_pukul, w: 246, h: 178, ax: 60.9 },
       balik: { url: wujud_jamu_jagoan_balik, w: 165, h: 194, ax: 76.0 },
       kena: { url: wujud_jamu_jagoan_kena, w: 191, h: 188, ax: 106.9 },
+      kaki: { url: wujud_jamu_jagoan_kaki, w: 45, h: 41, ax: 5.6 },
     },
   },
   obor: {
