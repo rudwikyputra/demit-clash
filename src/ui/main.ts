@@ -1232,7 +1232,9 @@ function showShop(side: Side, back: () => void): void {
   ];
   if (__PREVIEW__) {
     parts.push(button("act", "Tambah 3000 poin (pratinjau)", () => {
-      keep({ ...state.profile, points: state.profile.points + 3000 });
+      // dunia Jepang dan Eropa sekalian dibuka, biar semua karakter bisa dibeli dan dicoba gabungannya
+      const best = Math.max(state.profile.best, ...WORLDS.map((w) => w.from));
+      keep({ ...state.profile, best, points: state.profile.points + 3000 });
       showShop(side, back);
     }));
   }
