@@ -66,11 +66,6 @@ const STEP = 0.9;
 export const FLOATERS: readonly GuardKind[] = ["kunti", "sundel", "yuki", "banas", "garuda", "gagak", "kuyang", "halimun"];
 /** yang terbang: sayap, rambut, atau kabutnya tetep gerak biarpun diem di petak */
 export const FLYERS: readonly GuardKind[] = ["garuda", "gagak", "kuyang", "halimun"];
-/** batas pinggang penunggang, diukur dari atas gambar; di bawahnya kaki, ditekuk di atas pelana */
-const SADDLED = 0.62;
-/** panjang kaki penunggang dibanding waktu berdiri, dan seberapa maju telapaknya */
-const LEG_BEND = 0.72;
-const LEG_SLOPE = 0.28;
 /** lama gambar jebakan lagi kena ditampilin */
 const SPRUNG_SECONDS = 0.8;
 /** Mbok Jamu nuang racikan lebih santai */
@@ -353,7 +348,7 @@ export function posed(view: Actor, now: number): { name: string; pose: Pose } {
  * Gambar satu karakter berpijak di (x, y). `unit` = piksel layar per piksel berkas.
  * Balikin tinggi gambar diamnya di layar, buat naruh bar darah.
  */
-export function paint(c: CanvasRenderingContext2D, art: Art, pic: Picture, x: number, y: number, unit: number, facing: 1 | -1, pose: Pose, flash = 0, ice = false, alpha = 1, gear: readonly Piece[] = [], keep = 1): number {
+export function paint(c: CanvasRenderingContext2D, art: Art, pic: Picture, x: number, y: number, unit: number, facing: 1 | -1, pose: Pose, flash = 0, ice = false, alpha = 1, gear: readonly Piece[] = []): number {
   c.save();
   c.translate(x, y);
   c.rotate(pose.turn * facing);
@@ -373,20 +368,7 @@ export function paint(c: CanvasRenderingContext2D, art: Art, pic: Picture, x: nu
   pieces(true);
   const layer = (img: CanvasImageSource, strength: number): void => {
     c.globalAlpha = alpha * strength;
-    if (keep >= 1) {
-      c.drawImage(img, -pic.ax, -pic.h, pic.w, pic.h);
-      return;
-    }
-    // penunggang: badan atas apa adanya, kakinya dipendekin dan dimiringin ke depan biar kayak duduk di sadel
-    const waist = Math.round(pic.h * keep);
-    const hip = waist - pic.h;
-    const slope = LEG_SLOPE * LEG_BEND;
-    c.save();
-    c.transform(1, 0, slope, LEG_BEND, -slope * hip, hip * (1 - LEG_BEND));
-    // mulai satu piksel di atas pinggang, biar sambungannya nggak bergaris
-    c.drawImage(img, 0, waist - 1, pic.w, pic.h - waist + 1, -pic.ax, hip - 1, pic.w, pic.h - waist + 1);
-    c.restore();
-    c.drawImage(img, 0, 0, pic.w, waist, -pic.ax, -pic.h, pic.w, waist);
+    c.drawImage(img, -pic.ax, -pic.h, pic.w, pic.h);
   };
   layer(pic.img, 1);
   if (flash > 0) layer(pic.white, flash);
@@ -395,6 +377,9 @@ export function paint(c: CanvasRenderingContext2D, art: Art, pic: Picture, x: nu
   c.restore();
   return art.size * IDLE_PX * unit * (1 - pose.squash);
 }
+
+/** Penunggang berdiri tegak ngadep samping; gambar diamnya agak ngadep depan. */
+export const mountedPose = (art: string, name: string): string => (name === "diam" && ART[art]?.frames["tegak"] ? "tegak" : name);
 
 /** Lengan lepas buat gambar jalan: yang pegang senjata di depan badan, satunya di belakang, ayunannya berlawanan. */
 export function armsOf(view: Actor, pose: string, now: number): Piece[] {
@@ -409,7 +394,7 @@ export function armsOf(view: Actor, pose: string, now: number): Piece[] {
     const art = ART[view.art]?.frames[name];
     const pic = pictureOf(view.art, name);
     if (!art || !pic) continue;
-    const turn = floating ? -1.05 + Math.sin(t * 2 + sign) * 0.14 : swing * sign;
+    const turn = floating ? -1.05 + Math.sin(t * 2 + sign) * 0.14 : pose === "tegak" ? 0 : swing * sign;
     pieces.push({ img: pic.img, x: frame.sx, y: frame.sy, w: art.w, h: art.h, turn, behind: name === "lengan", pivot: [art.ax, art.ay ?? 0] });
   }
   return pieces;
@@ -1010,7 +995,9 @@ export class FlatStage {
       this.trap(view, art, foot, unit);
       return;
     }
-    const { name, pose } = posed(view, this.now);
+    const moved = posed(view, this.now);
+    const pose = moved.pose;
+    const name = view.mount ? mountedPose(view.art, moved.name) : moved.name;
     const pic = pictureOf(view.art, name) ?? pictureOf(view.art);
     if (!pic) return;
     const x = foot.x + front * pose.reach * cw;
@@ -1025,13 +1012,14 @@ export class FlatStage {
       if (fused) oval(this.c, x, foot.y, cw * 0.46, ch * 0.17, "rgba(255,200,60,.45)");
     }
     this.pals(view, false, front);
-    const gear = fused ? gearOf(view, name) : armsOf(view, name, this.now);
+    // gambar samping nggak bertangan, jadi lengannya tetep ditempel biarpun udah fusion
+    const gear = [...armsOf(view, name, this.now), ...(fused ? gearOf(view, name) : [])];
     const hit = this.now - view.hitAt;
     const flash = since < 0.3 ? 1 - since / 0.3 : hit >= 0 && hit < 0.12 ? 0.6 * (1 - hit / 0.12) : 0;
     const ground = foot.y - pose.lift * ch;
     const saddle = view.mount ? this.mounted(view, x, ground, unit * pop, front, pose, flash) : null;
     const high = saddle
-      ? paint(this.c, art, pic, saddle.x, saddle.y, unit * pop, front, pose, flash, view.frozen, 1, gear, SADDLED)
+      ? paint(this.c, art, pic, saddle.x, saddle.y, unit * pop, front, pose, flash, view.frozen, 1, gear)
       : paint(this.c, art, pic, x, ground, unit * pop, front, pose, flash, view.frozen, 1, gear);
     view.top = (saddle?.y ?? ground) - high;
     this.pals(view, true, front);
@@ -1056,8 +1044,7 @@ export class FlatStage {
   }
 
   /**
-   * Gambar tunggangan di petaknya, balikin titik "kaki semu" penunggangnya: kalau badan atas digambar dari situ,
-   * potongan pinggulnya pas jatuh di sadel.
+   * Gambar tunggangan di petaknya, balikin titik di atas sadelnya: penunggangnya berdiri di situ, badan utuh.
    */
   private mounted(view: View, x: number, y: number, unit: number, front: 1 | -1, pose: Pose, flash: number): { x: number; y: number } | null {
     const mount = view.mount;
@@ -1076,10 +1063,8 @@ export class FlatStage {
     if (!frame || !pic) return null;
     const hover = flying ? (0.07 + Math.sin(t * 2.2) * 0.04) * this.plan.ch : 0;
     paint(this.c, art, pic, x, y - hover, unit, front, { ...pose, lift: 0 }, flash, view.frozen);
-    const rider = ART[view.art];
     const seat = y - hover - (frame.sy ?? 0) * unit * (1 - pose.squash);
-    const cut = (rider?.frames["diam"]?.h ?? 0) * (1 - SADDLED);
-    return { x: x + front * (frame.sx ?? 0) * unit, y: seat + cut * unit * (1 - pose.squash) };
+    return { x: x + front * (frame.sx ?? 0) * unit, y: seat };
   }
 
   /** Jebakan rata di tanah: siap, lagi kena, atau kosong nunggu diisi lagi. */

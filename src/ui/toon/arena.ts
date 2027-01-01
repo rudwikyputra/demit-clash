@@ -15,7 +15,7 @@ import { ART, BATTLE_YARD, IDLE_PX, YARDS } from "./art.ts";
 import { ITEMS, TIERS } from "./item-art.ts";
 import { FlatFx, type Project } from "./fx.ts";
 import { DEATH_SECONDS, FUSION_COLOR, type Loan, MELEE, type Quality } from "./look.ts";
-import { type Actor, armsOf, bodyArt, gearOf, load, oval, paint, palsOf, pictureOf, type Pose, posed, prop, rays, still } from "./stage.ts";
+import { type Actor, armsOf, bodyArt, gearOf, load, oval, paint, palsOf, pictureOf, type Pose, posed, prop, rays, still, mountedPose } from "./stage.ts";
 
 export type Tone = "ok" | "gold" | "selected" | "target" | "hover" | "range";
 export interface PadMark {
@@ -643,7 +643,8 @@ export class Arena {
     if (view.fused) rays(c, x, ground - ch * 0.75, ch * size, view.aura ?? "#ffd34d", 0.34, this.now * 0.7 + view.phase);
     const hit = this.now - view.hitAt;
     const flash = hit >= 0 && hit < 0.12 ? 0.6 * (1 - hit / 0.12) : 0;
-    const gear = view.fused ? gearOf(view, name) : armsOf(view, name, this.now);
+    // gambar jalan nggak bertangan, jadi lengannya tetep ditempel biarpun udah fusion
+    const gear = [...armsOf(view, name, this.now), ...(view.fused ? gearOf(view, name) : [])];
     const feet = ground - pose.lift * ch;
     const high = paint(c, art, pic, x, feet, unit, view.facing, pose, flash, view.frozen, 1, gear);
     view.top = feet - high;
@@ -800,7 +801,8 @@ export class Arena {
     out.height = 352;
     const c = out.getContext("2d");
     if (!c) return "";
-    const tall = mount ? art.size + mount.size * 0.6 : art.size;
+    // penunggang berdiri di atas sadel: tingginya sadel ditambah badannya sendiri
+    const tall = mount ? Math.max(mount.size, art.size + (mount.frames["diam"]?.sy ?? 0) / IDLE_PX) : art.size;
     const unit = Math.min(270 / (tall * IDLE_PX), 290 / Math.max(pic.w, mountPic?.w ?? 0));
     const y = 332;
     if (parts.length > 0) rays(c, 160, y - tall * IDLE_PX * unit * 0.5, 150, actor.aura ?? "#ffd34d", 0.4, 0.3);
@@ -815,14 +817,13 @@ export class Arena {
       }
     };
     companions(false);
-    const gear = parts.length > 0 ? gearOf(actor, "diam") : armsOf(actor, "diam", 0);
+    const stance = mount ? mountedPose(actor.art, "diam") : "diam";
+    const stood = pictureOf(actor.art, stance) ?? pic;
+    const gear = [...armsOf(actor, stance, 0), ...(parts.length > 0 ? gearOf(actor, stance) : [])];
     const frame = mount?.frames["diam"];
     if (mount && mountPic && frame) {
-      // penunggangnya dipotong di pinggul, didudukin di sadel
       paint(c, mount, mountPic, 160, y, unit, 1, still);
-      const keep = 0.62;
-      const seat = y - (frame.sy ?? 0) * unit + pic.h * (1 - keep) * unit;
-      paint(c, art, pic, 160 + (frame.sx ?? 0) * unit, seat, unit, 1, still, 0, false, 1, gear, keep);
+      paint(c, art, stood, 160 + (frame.sx ?? 0) * unit, y - (frame.sy ?? 0) * unit, unit, 1, still, 0, false, 1, gear);
     } else paint(c, art, pic, 160, y, unit, 1, still, 0, false, 1, gear);
     companions(true);
     return out.toDataURL("image/png");
