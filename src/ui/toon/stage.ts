@@ -435,7 +435,9 @@ export function gearOf(view: Actor, pose: string): Piece[] {
   };
   const partner = view.partner;
   if (partner) add(ITEMS[partner], GEAR[partner] ?? { at: "waist", dx: -0.4, dy: 0, w: 0.9 });
-  const layer = view.form ? undefined : TIER_GEAR[Math.min(3, view.tier)];
+  // gambar gabungan udah keliatan naik sendiri; bantalan bahu tingkat 1 di atasnya malah ngambang
+  const drawn = !own && view.art.startsWith("fusi_") && view.tier <= 1;
+  const layer = view.form || drawn ? undefined : TIER_GEAR[Math.min(3, view.tier)];
   if (layer) add(TIERS[layer[0]], layer[1]);
   return pieces;
 }
@@ -481,7 +483,9 @@ export class FlatStage {
 
   /** Gambarnya dibaca dari awal, jadi nggak kedip waktu kartunya pertama kali ditarik. */
   warm(kinds: readonly GuardKind[]): void {
-    for (const kind of [...kinds, ...this.level.raiders, ...FUSED_ART.map((f) => f.art), ...Object.keys(ART).filter((k) => k.startsWith("wujud_"))]) for (const name of Object.keys(ART[kind]?.frames ?? {})) pictureOf(kind, name);
+    // gabungan cuma dibaca yang bahannya ikut dibawa; daftarnya udah panjang, HP bisa keberatan
+    const fused = FUSED_ART.filter((f) => f.pair.every((k) => kinds.some((mine) => mine === k))).map((f) => f.art);
+    for (const kind of [...kinds, ...this.level.raiders, ...fused, ...Object.keys(ART).filter((k) => k.startsWith("wujud_"))]) for (const name of Object.keys(ART[kind]?.frames ?? {})) pictureOf(kind, name);
     for (const item of [...Object.values(ITEMS), ...Object.values(TIERS)]) if (item) prop(item.url);
     const land = this.level.land;
     if (!yards.has(land)) {
