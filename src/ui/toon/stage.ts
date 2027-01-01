@@ -20,7 +20,7 @@ import { FlatFx, type Project } from "./fx.ts";
 import { ANCHORS } from "./anchors.ts";
 import { GEAR, TIER_GEAR, type Slot } from "./gear.ts";
 import { ITEMS, TIERS, type ItemArt } from "./item-art.ts";
-import { ART, type Art, IDLE_PX, KERANDA_ART, YARDS } from "./art.ts";
+import { ART, type Art, IDLE_PX, KERANDA_ART, KERANJANG_ART, YARDS } from "./art.ts";
 import { UI } from "./ui-art.ts";
 
 interface Plan { w: number; h: number; left: number; top: number; cw: number; ch: number }
@@ -68,6 +68,8 @@ export const FLOATERS: readonly GuardKind[] = ["kunti", "sundel", "yuki", "banas
 export const FLYERS: readonly GuardKind[] = ["garuda", "gagak", "kuyang", "halimun"];
 /** bagian badan penunggang yang keliatan (dari atas); sisanya ketutup pelana */
 const SADDLED = 0.62;
+/** lebar keranjang pelana buat penunggang seukuran orang dewasa, piksel berkas */
+const PANNIER = 100;
 /** lama gambar jebakan lagi kena ditampilin */
 const SPRUNG_SECONDS = 0.8;
 /** Mbok Jamu nuang racikan lebih santai */
@@ -395,6 +397,30 @@ export function paint(c: CanvasRenderingContext2D, art: Art, pic: Picture, x: nu
   return art.size * IDLE_PX * unit * (1 - pose.squash);
 }
 
+/**
+ * Keranjang pelana di sisi deket tunggangan, nutupin potongan pinggul penunggang, plus kakinya yang nongol di bawahnya
+ * agak ke depan. (x, y) = titik sadel di layar. Balikin `false` selagi gambarnya belum kebaca.
+ */
+export function pannier(c: CanvasRenderingContext2D, rider: string, x: number, y: number, unit: number, facing: 1 | -1, flash = 0, ice = false, alpha = 1): boolean {
+  const art = ART[rider];
+  const basket = prop(KERANJANG_ART.url);
+  const foot = art?.frames["kaki"] ? pictureOf(rider, "kaki") : null;
+  const wide = PANNIER * Math.min(1.2, Math.max(0.8, art?.size ?? 1)) * unit;
+  const high = (wide * KERANJANG_ART.h) / KERANJANG_ART.w;
+  const top = y - 12 * unit;
+  // kakinya digambar duluan: pergelangannya ketutup keranjang
+  if (art && foot) paint(c, art, foot, x + facing * wide * 0.2, top + high + foot.h * 0.66 * unit, unit, facing, still, flash, ice, alpha);
+  if (basket) {
+    c.save();
+    c.globalAlpha = alpha;
+    c.translate(x, top);
+    c.scale(facing, 1);
+    c.drawImage(basket, -wide / 2, 0, wide, high);
+    c.restore();
+  }
+  return !!basket && (!art?.frames["kaki"] || !!foot);
+}
+
 /** Lengan lepas buat gambar jalan: yang pegang senjata di depan badan, satunya di belakang, ayunannya berlawanan. */
 export function armsOf(view: Actor, pose: string, now: number): Piece[] {
   const frame = ART[view.art]?.frames[pose];
@@ -487,6 +513,7 @@ export class FlatStage {
     const fused = FUSED_ART.filter((f) => f.pair.every((k) => kinds.some((mine) => mine === k))).map((f) => f.art);
     for (const kind of [...kinds, ...this.level.raiders, ...fused, ...Object.keys(ART).filter((k) => k.startsWith("wujud_"))]) for (const name of Object.keys(ART[kind]?.frames ?? {})) pictureOf(kind, name);
     for (const item of [...Object.values(ITEMS), ...Object.values(TIERS)]) if (item) prop(item.url);
+    prop(KERANJANG_ART.url);
     const land = this.level.land;
     if (!yards.has(land)) {
       load(YARDS[land]).then((img) => {
@@ -1032,6 +1059,7 @@ export class FlatStage {
     const high = saddle
       ? paint(this.c, art, pic, saddle.x, saddle.y, unit * pop, front, pose, flash, view.frozen, 1, gear, SADDLED)
       : paint(this.c, art, pic, x, ground, unit * pop, front, pose, flash, view.frozen, 1, gear);
+    if (saddle) pannier(this.c, view.art, saddle.x, saddle.seat, unit * pop, front, flash, view.frozen);
     view.top = (saddle?.y ?? ground) - high;
     this.pals(view, true, front);
     if (view.stunned && !view.frozen) {
@@ -1058,7 +1086,7 @@ export class FlatStage {
    * Gambar tunggangan di petaknya, balikin titik "kaki semu" penunggangnya: kalau badan atas digambar dari situ,
    * potongan pinggulnya pas jatuh di sadel.
    */
-  private mounted(view: View, x: number, y: number, unit: number, front: 1 | -1, pose: Pose, flash: number): { x: number; y: number } | null {
+  private mounted(view: View, x: number, y: number, unit: number, front: 1 | -1, pose: Pose, flash: number): { x: number; y: number; seat: number } | null {
     const mount = view.mount;
     const art = mount && ART[mount.kind];
     if (!mount || !art) return null;
@@ -1078,7 +1106,7 @@ export class FlatStage {
     const rider = ART[view.art];
     const seat = y - hover - (frame.sy ?? 0) * unit * (1 - pose.squash);
     const cut = (rider?.frames["diam"]?.h ?? 0) * (1 - SADDLED);
-    return { x: x + front * (frame.sx ?? 0) * unit, y: seat + cut * unit * (1 - pose.squash) };
+    return { x: x + front * (frame.sx ?? 0) * unit, y: seat + cut * unit * (1 - pose.squash), seat };
   }
 
   /** Jebakan rata di tanah: siap, lagi kena, atau kosong nunggu diisi lagi. */
