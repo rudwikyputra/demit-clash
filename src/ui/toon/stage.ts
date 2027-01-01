@@ -66,8 +66,11 @@ const STEP = 0.9;
 export const FLOATERS: readonly GuardKind[] = ["kunti", "sundel", "yuki", "banas", "garuda", "gagak", "kuyang", "halimun"];
 /** yang terbang: sayap, rambut, atau kabutnya tetep gerak biarpun diem di petak */
 export const FLYERS: readonly GuardKind[] = ["garuda", "gagak", "kuyang", "halimun"];
-/** bagian badan penunggang yang keliatan (dari atas); sisanya ketutup pelana */
+/** batas pinggang penunggang, diukur dari atas gambar; di bawahnya kaki, ditekuk di atas pelana */
 const SADDLED = 0.62;
+/** panjang kaki penunggang dibanding waktu berdiri, dan seberapa maju telapaknya */
+const LEG_BEND = 0.72;
+const LEG_SLOPE = 0.28;
 /** lama gambar jebakan lagi kena ditampilin */
 const SPRUNG_SECONDS = 0.8;
 /** Mbok Jamu nuang racikan lebih santai */
@@ -370,26 +373,24 @@ export function paint(c: CanvasRenderingContext2D, art: Art, pic: Picture, x: nu
   pieces(true);
   const layer = (img: CanvasImageSource, strength: number): void => {
     c.globalAlpha = alpha * strength;
-    c.drawImage(img, -pic.ax, -pic.h, pic.w, pic.h);
-  };
-  if (keep < 1) {
-    // penunggang: potong di pinggul, pinggirnya melengkung biar nggak kayak digunting lurus
-    const edge = -pic.h * (1 - keep);
+    if (keep >= 1) {
+      c.drawImage(img, -pic.ax, -pic.h, pic.w, pic.h);
+      return;
+    }
+    // penunggang: badan atas apa adanya, kakinya dipendekin dan dimiringin ke depan biar kayak duduk di sadel
+    const waist = Math.round(pic.h * keep);
+    const hip = waist - pic.h;
+    const slope = LEG_SLOPE * LEG_BEND;
     c.save();
-    c.beginPath();
-    c.moveTo(-2000, -2000);
-    c.lineTo(2000, -2000);
-    c.lineTo(2000, edge - 14);
-    c.lineTo(pic.w * 0.3, edge - 14);
-    c.quadraticCurveTo(0, edge + 22, -pic.w * 0.3, edge - 14);
-    c.lineTo(-2000, edge - 14);
-    c.closePath();
-    c.clip();
-  }
+    c.transform(1, 0, slope, LEG_BEND, -slope * hip, hip * (1 - LEG_BEND));
+    // mulai satu piksel di atas pinggang, biar sambungannya nggak bergaris
+    c.drawImage(img, 0, waist - 1, pic.w, pic.h - waist + 1, -pic.ax, hip - 1, pic.w, pic.h - waist + 1);
+    c.restore();
+    c.drawImage(img, 0, 0, pic.w, waist, -pic.ax, -pic.h, pic.w, waist);
+  };
   layer(pic.img, 1);
   if (flash > 0) layer(pic.white, flash);
   if (ice) layer(pic.ice, 0.6);
-  if (keep < 1) c.restore();
   pieces(false);
   c.restore();
   return art.size * IDLE_PX * unit * (1 - pose.squash);
